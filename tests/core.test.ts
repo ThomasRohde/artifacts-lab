@@ -1,7 +1,7 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { join, resolve } from 'node:path'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { Registry, dayMs } from '../src/core/registry'
 import {
@@ -21,7 +21,9 @@ import { starter } from '../src/shared/project'
 import { archive, hashSource, unpack, compile } from '../src/core/build'
 import { decode } from '../src/core/prompt'
 function setup(t: TestContext, includeGateway = false) {
-  const dir = mkdtempSync(join(tmpdir(), 'artifacts-lab-test-'))
+  // Windows runners can expose TEMP through an alias. Resolve only the test
+  // parent so links inside a profile remain visible to the policy checks.
+  const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'artifacts-lab-test-'))
   const policy = policyFor('Personal', dir)
   const db = new Registry(policy)
   const agent = new Gateway(join(dir, 'agents'), policy)
@@ -398,6 +400,9 @@ test('approved Work packages and Copilot processes use only Work folders', (t) =
     () => checkExchange(policy, join(dir, 'Profiles', 'Personal', 'test.artifact.json')),
     /Exchange/,
   )
+  const alias = join(dir, 'linked-work')
+  symlinkSync(policy.storage, alias, 'junction')
+  assert.throws(() => exchangeFolder({ ...policy, storage: alias }), /directory links/)
   const env = copilotEnv(join(policy.storage, 'Sessions'), policy)
   for (const name of [
     'USERPROFILE',
