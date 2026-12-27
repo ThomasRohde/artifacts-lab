@@ -221,7 +221,12 @@ function App() {
                 {p.installed ? (changed(p) ? 'Update app' : 'Up to date') : 'Install'}
               </button>
             )}
-            {!p && s.discovering && (
+            {!p && page !== 'Settings' && s.update?.version && (
+              <button className="secondary" onClick={() => go('Settings')}>
+                {s.update.status === 'ready' ? 'Lab update ready' : 'Update Lab'}
+              </button>
+            )}
+            {!p && !s.update?.version && s.discovering && (
               <small className="inline">
                 <Spin />
                 Checking connections

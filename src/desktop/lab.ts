@@ -28,6 +28,7 @@ import type { ActionMap, ShellEvent, Snapshot, Settings, Project } from '../shar
 import { switches } from '../shared/profile'
 import { chrome } from './chrome'
 import { Windows } from './windows'
+import { LabUpdates } from './lab-updates'
 type Navigate = Extract<ShellEvent, { kind: 'navigate' }>
 type Commands = {
   [K in keyof ActionMap]: (arg: ActionMap[K][0]) => ActionMap[K][1] | Promise<ActionMap[K][1]>
@@ -54,6 +55,7 @@ const settingsSchema = z
     runtime: agentSchema.optional(),
     notifications: z.boolean(),
     desktop: z.boolean(),
+    autoUpdates: z.boolean(),
   })
   .partial()
   .strict()
@@ -72,6 +74,7 @@ export class Lab {
   broker: Broker
   studio: StudioService
   windows: Windows
+  private updates?: LabUpdates
   host?: BrowserWindow
   discovering = false
   closing = false
@@ -192,6 +195,7 @@ export class Lab {
         if (!this.closing) this.broker.tick('startup')
       })
     else this.broker.tick('startup')
+    this.updates = LabUpdates.forInstallation(this, this.testRoot)
     this.started = true
     this.changed()
   }
@@ -254,6 +258,7 @@ export class Lab {
     realPreview: this.broker.realPreview,
     yolo: this.broker.yolo(),
     openIds: this.windows.openIds,
+    update: this.updates?.state,
     version: app.getVersion(),
     build: app.isPackaged ? 'Windows' : 'Development',
   })
@@ -721,6 +726,10 @@ export class Lab {
     providerHelp: async (provider) => {
       requireProvider(this.policy, provider)
       await shell.openExternal(guides[provider])
+    },
+    labUpdate: async (action) => {
+      if (!this.updates) throw Error('GitHub updates require a registered Personal installation.')
+      await this.updates.run(z.enum(['check', 'download', 'install', 'notes']).parse(action))
     },
     quit: () => app.quit(),
   }

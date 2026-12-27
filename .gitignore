@@ -37,6 +37,7 @@ test-results/
 *.pfx
 *.key
 *.p12
+*.dpapi
 .npmrc
 .npm/
 .vscode/

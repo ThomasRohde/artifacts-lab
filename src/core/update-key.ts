@@ -1,0 +1,12 @@
+// Only this publisher can authorize an update for this release channel.
+export const updateKey = `-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA7EB2qIFUbSnlUWULborY
+/5vYtdDee5b96ZDemmipPYDBfBBuykX31Gev7BMVJ4TGFywam63JiGtirfPpxeCU
+WJnZEAKDYmmTA6XEWaLKXwgyLiAmJA7pE4sqVMlnmr/x2RhLHWQRkry5SD+COUC/
+k4OS5NgQg+frl/LJoaE2OlMpyyynAX0pIpvFj0gqlvvgEcBkKiLk+9a957seJeei
+rNpIBcOiyTlGWaxkdddkVZAhpMOMdqxDYzhcKnUSGhAOeoKISH5m3Eerguc8FcPr
+hHbyLa3RW/7H9rQALzPpBVcyP02v9GG9i9gAi14AXjQGKjQWp0nyD1jUFQMRYUVt
+pCeQJzUYAc6etDja2loUbk3/fGkSCxQQscAvda8k6934KFWsVGvQN+FpOAMPtn/g
+ab0VZZ/9az+lOhxNFpTMujzObthyurUL1mQxmsHSh9IQZX9ugvU82ie3hlyhKDfJ
+HbXpKw2H2qlVUkrMr7B6diQlIyHyyvn/UVpTM4FoFx81AgMBAAE=
+-----END PUBLIC KEY-----`

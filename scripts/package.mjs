@@ -2,6 +2,8 @@ import { join, resolve, dirname } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync, mkdtempSync, renameSync, rmdirSync } from 'node:fs'
 import { pkg as project, sha, version, release, temp, root, payload, prepare, assemble } from './assemble.mjs'
+const github = process.argv.includes('--github')
+if (github && process.argv.includes('--reuse')) throw Error('A GitHub release needs a fresh build.')
 const data = process.argv.includes('--reuse')
   ? JSON.parse(readFileSync(join(temp, 'build.json'), 'utf8'))
   : await assemble()
@@ -36,6 +38,13 @@ execFileSync(
   ],
   { cwd: root, stdio: 'inherit', windowsHide: true },
 )
+if (github) {
+  writeFileSync(join(stage, 'SHA256SUMS.txt'), sha(readFileSync(out)) + '  ' + filename + '\n')
+  for (const name of [filename, 'SHA256SUMS.txt']) renameSync(join(stage, name), join(release, name))
+  rmdirSync(stage)
+  console.log('GitHub installer prepared for', build)
+  process.exit(0)
+}
 const npm = join(temp, 'npm'),
   pkg = 'artifacts-lab-' + version + '.tgz'
 prepare(npm)

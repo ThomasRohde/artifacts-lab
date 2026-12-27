@@ -767,6 +767,69 @@ export function Activity() {
     </main>
   )
 }
+function Updates() {
+  const { s } = useLab()
+  const u = s.update
+  if (!u) return null
+  const working = ['checking', 'downloading', 'starting'].includes(u.status)
+  const ready = u.status === 'ready'
+  const available = u.status === 'available'
+  const message = {
+    idle: s.settings.updateCheckedAt
+      ? 'Last checked ' + new Date(s.settings.updateCheckedAt).toLocaleString()
+      : 'Stable releases from GitHub',
+    checking: 'Checking GitHub…',
+    current: 'You’re up to date.',
+    available: 'Version ' + u.version + ' is available. You can keep working during the download.',
+    downloading:
+      u.percent === 100 ? 'Verifying installer…' : 'Downloading ' + u.version + ' · ' + u.percent + '%',
+    ready:
+      'Version ' +
+      u.version +
+      ' verified. Save your work and quit Work if open. Choose Update in setup, then Open Lab.',
+    starting: 'Verifying and opening setup…',
+    error: '',
+  }[u.status]
+  return (
+    <section className="group">
+      <h2>Lab updates</h2>
+      <div className="row">
+        <div className="grow" aria-live="polite">
+          <b>Artifacts Lab {s.version}</b>
+          <small>{message}</small>
+          {u.error && <p className="warn">{u.error}</p>}
+        </div>
+        <button className="secondary" onClick={() => call('labUpdate', 'notes')}>
+          Release notes
+        </button>
+        <button
+          className={ready || available ? 'primary' : 'secondary'}
+          disabled={working}
+          onClick={() => call('labUpdate', ready ? 'install' : available ? 'download' : 'check')}
+        >
+          {ready
+            ? 'Quit & open setup'
+            : available
+              ? 'Download update'
+              : working
+                ? 'Please wait…'
+                : 'Check for updates'}
+        </button>
+      </div>
+      <label className="row">
+        <div className="grow">
+          <b>Check automatically</b>
+          <small>Check GitHub daily. You decide when to download and install.</small>
+        </div>
+        <input
+          type="checkbox"
+          checked={s.settings.autoUpdates !== false}
+          onChange={(e) => call('settings', { autoUpdates: e.target.checked })}
+        />
+      </label>
+    </section>
+  )
+}
 export function Settings() {
   const { s, pop } = useLab(),
     policy = s.policy
@@ -779,6 +842,7 @@ export function Settings() {
             Switch profile
           </button>
         </Heading>
+        <Updates />
         <section className="group">
           <h2>{policy.profile}</h2>
           <div className="row">

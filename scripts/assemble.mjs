@@ -92,7 +92,10 @@ export async function assemble() {
   const { name, description, main } = pkg
   writeFileSync(
     join(staging, 'package.json'),
-    JSON.stringify({ name, productName, main, description, version }),
+    JSON.stringify({
+      name, productName, main, description, version,
+      githubRelease: process.argv.includes('--github'),
+    }),
   )
   cpSync(join(root, 'LICENSE'), join(payload, 'Artifacts Lab License.txt'))
   writeFileSync(join(payload, 'Third-party notices.txt'), notices())

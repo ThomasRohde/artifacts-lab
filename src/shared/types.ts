@@ -131,7 +131,16 @@ export type Activity = {
 }
 export type Retention = { historyDays: 30 | 60 | 90 | 365; previewDays: 7 | 14 | 30 | 90 }
 export const defaults: Retention = { historyDays: 30, previewDays: 7 }
+export type UpdateState = {
+  status: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'starting' | 'error'
+  version?: string
+  percent?: number
+  error?: string
+}
 export type Settings = {
+  autoUpdates?: boolean
+  updateCheckedAt?: number
+  updatePending?: string
   limits?: Partial<Record<Switch, boolean>>
   retention?: Retention
   theme: 'System' | 'Light' | 'Dark'
@@ -141,6 +150,7 @@ export type Settings = {
   desktop: boolean
 }
 export type Snapshot = {
+  update?: UpdateState
   policy: Policy
   settings: Settings
   theme: 'light' | 'dark'
@@ -252,6 +262,7 @@ export type ActionMap = {
   dismiss: [string, void]
   copy: [string, void]
   providerHelp: [Provider, void]
+  labUpdate: ['check' | 'download' | 'install' | 'notes', void]
   quit: [null, void]
 }
 export type Shell = {

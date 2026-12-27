@@ -16,12 +16,12 @@ Builds are unsigned. The checksums help detect changes after a trusted local bui
 
 ## Choose a launch method
 
-- **Setup** — Run `release\Artifacts-Lab-1.0.2-Setup.exe`. Setup is per-user. It adds a Start menu entry and an uninstaller. Setup checks the current shortcut, registration and runtime before offering an action. No administrator access is requested by the installer.
+- **Setup** — Run `release\Artifacts-Lab-1.1.0-Setup.exe`. Setup is per-user. It adds a Start menu entry and an uninstaller. Setup checks the current shortcut, registration and runtime before offering an action. No administrator access is requested by the installer.
 - **Portable** — Keep `release\Windows` intact. Run `Artifacts Lab.exe`. A shortcut created here points to this copy, so keep it in place. A stable installed or npm version is preferable for long-lived shortcuts.
 - **Local npm** — Use the private tarball below. The package is named `artifacts-lab` and contains a single bin. Only the explicit tarball command is available from this project. A bare `npx artifacts-lab` could resolve an unrelated public package.
 
 ```powershell
-$tgz = (Resolve-Path .\release\artifacts-lab-1.0.2.tgz).Path
+$tgz = (Resolve-Path .\release\artifacts-lab-1.1.0.tgz).Path
 npx.cmd --yes --offline "--package=$tgz" artifacts-lab
 ```
 
@@ -44,9 +44,23 @@ A silent repeat of the current registered build exits successfully without reope
 
 Setup and npm use `%LOCALAPPDATA%\Programs\Artifacts Lab\Versions\<version>-<digest>`. Staging and rename keep half-extracted builds out of the selected runtime. npm supplies no path used by app shortcuts. Each app has a versioned executable target, a durable icon, a distinct Windows AppUserModelID, and explicit profile and artifact arguments. The Lab rebases its own known app links when a new versioned host opens the profile. A portable launch does not rewrite versioned shortcuts.
 
-One process owns a profile. Repeated launches focus it. Quit an older host from its tray menu before opening a different version. The host records the highest release version per profile to refuse an older packaged writer. Do not copy a newer database into an older release. Keep a backup before upgrade. Upgrade through the interactive installer or a newer trusted npm tarball. There is no automatic updater.
+One process owns a profile. Repeated launches focus it. Quit an older host from its tray menu before opening a different version. The host records the highest release version per profile to refuse an older packaged writer. Do not copy a newer database into an older release. Keep a backup before upgrade. Upgrade through the interactive installer or a newer trusted npm tarball. GitHub installations support in-app update checks.
 
 Libraries, settings and app data live under `%LOCALAPPDATA%\Artifacts Lab\Profiles`. npm cache changes do not remove them. Close the Lab using **Quit** before uninstall. Setup removes its shipped runtime and main Start shortcut, leaving user data. Remove unwanted individual apps from the Library before uninstall to clear their shortcuts. If a matching runtime is removed, an app shortcut needs the runtime again. Reprovision the same trusted tarball or reinstall. Clearing npm caches is unnecessary.
+
+## GitHub updates
+
+Use the [official release page](https://github.com/ThomasRohde/artifacts-lab/releases/latest) for the initial download. Compare the output of `Get-FileHash .\Artifacts-Lab-1.1.0-Setup.exe -Algorithm SHA256` with the matching line in `SHA256SUMS.txt`. The update signature is separate from Windows Authenticode. The installer has no Authenticode signature.
+
+When the GitHub build owns the Start shortcut, Personal checks the public GitHub API for the latest stable version on startup when due and roughly daily while running. GitHub receives the network request and Lab updater user agent. The request includes no project data, account credentials or profile ID. A pending update can be checked again after restarting. Turn off **Check automatically** in **Settings → Lab updates** to use manual checks only. Work, development, portable and provision-only copies have no update controls.
+
+Select **Update Lab** to review a newer version. Downloading requires a click. The host checks a signed SHA-256 manifest against the embedded [publisher key](../src/core/update-key.ts), checks GitHub asset digests and verifies the downloaded file again before launch. Close installed apps and finish active tasks, save any unsent work and quit Work if open. Choose **Quit & open setup**, then **Update** and **Open Lab**. A cancelled installer leaves your current version in place. If verification fails, Lab keeps running. Retry later or visit the official release page.
+
+### Preparing a stable release
+
+1. Bump the application version, run the checks in [Contributing](../CONTRIBUTING.md) and build with `npm run package:github`. This embeds the GitHub channel flag and skips npm packing. Ordinary `npm run package` builds stay outside this channel.
+2. On the publisher's Windows account, run `pwsh -NoProfile -File .\scripts\sign-update.ps1`. The dedicated Windows-protected RSA key is kept outside the repository. Never include a private key in source, a build or a release. Retain the publisher account and protected key for future updates. Rotate keys through a release authenticated by the previous key. Losing access requires a manual installation to establish new trust.
+3. Test the installer and publish a stable release tagged `vMAJOR.MINOR.PATCH` with exactly the matching setup executable, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. Keep the staged assets together. Verify the published download and latest-release metadata.
 
 ## Test a package
 

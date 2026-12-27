@@ -96,10 +96,10 @@ export class Connectors {
   async connect(server: Server) {
     const id = server.id
     await this.closeOne(id)
-    const client = new Client({ name: 'artifacts-lab', version: '1.0.2' }, { capabilities: {} })
+    const client = new Client({ name: 'artifacts-lab', version: '1.1.0' }, { capabilities: {} })
     try {
       if (id === deviceId) {
-        const local = (this.local = new McpServer({ name: deviceId, version: '1.0.2' }))
+        const local = (this.local = new McpServer({ name: deviceId, version: '1.1.0' }))
         local.registerTool(
           'vitals',
           {

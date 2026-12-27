@@ -2,11 +2,19 @@
 
 Build a Windows app with a coding agent, try it in a live preview and pin it to Start. When you want a change, select the part of the running app you want to improve. Studio opens with the source, selection and screenshot ready for review.
 
-**Windows x64** · [Run from source](#run-from-source) · [Examples](examples) · [SDK](docs/sdk.md) · [MIT licence](LICENSE)
+**[Download the Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/latest)** · [Run from source](#run-from-source) · [Examples](examples) · [SDK](docs/sdk.md) · [MIT licence](LICENSE)
 
 ![Artifacts Lab Studio previewing Daybreak, a coffee journal with a ratio calculator and a private brew notebook](docs/images/studio.png)
 
 *Daybreak running in Studio with the conversation panel collapsed. Press Ctrl+B to bring the conversation back.*
+
+## Install on Windows
+
+On the [latest release](https://github.com/ThomasRohde/artifacts-lab/releases/latest), open **Assets** and download the file ending in `-Setup.exe`. No Node.js installation is needed. The executable has no Windows publisher certificate. Follow your device policy and verify the checksum before running it.
+
+Choose **Install**, then **Open Lab**. Already using an older version? Quit Lab from the system tray and choose **Update**. The installer keeps your apps and data.
+
+Starting with 1.1.0, registered GitHub installations check for stable releases in Personal. Use **Settings → Lab updates** to check manually or disable automatic checks. When an update is available, choose **Download update**. Lab verifies the publisher signature and the installer before offering **Quit & open setup**. Finish in the Windows installer. [How updates work](docs/packaging.md#github-updates)
 
 ## Run from source
 

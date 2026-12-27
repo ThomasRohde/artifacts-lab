@@ -70,6 +70,9 @@ export class Broker {
     { clipboard: string; file?: { name: string; text: string } }
   >()
   private reviewing?: { id: string; signal: AbortSignal }
+  get busy() {
+    return !!(this.ai.size || this.running.size || this.websiteReads.size || this.pending.size)
+  }
   get realPreview() {
     return this.reviewing?.id
   }
