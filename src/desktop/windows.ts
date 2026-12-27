@@ -12,6 +12,7 @@ import { join, dirname, basename } from 'node:path'
 import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync, copyFileSync } from 'node:fs'
 import { type GuestContext, Guests } from './guest'
 import { Registry } from '../core/registry'
+import { windowPlacement } from './placement'
 import type { Caller, Broker } from '../core/broker'
 import type { ActionMap, Bounds, Media, Project, Selection, ShellEvent } from '../shared/types'
 import { redact } from '../agents/process'
@@ -470,11 +471,9 @@ export class Windows {
     if (!p.installed || p.archived) throw Error('This app is not installed.')
     const b = this.db.bundle(p.installed.hash),
       icon = this.icon(p)
+    const placement = windowPlacement(this.db, id)
     const owner = new BrowserWindow({
-      width: 980,
-      height: 740,
-      minWidth: 360,
-      minHeight: 320,
+      ...placement.options,
       show: false,
       title: this.title(id),
       titleBarStyle: 'hidden',
@@ -542,7 +541,7 @@ export class Windows {
       resize()
       await this.paint(item)
       if (owner.isDestroyed()) return
-      owner.show()
+      placement.show(owner)
       setTimeout(() => {
         if (!owner.isDestroyed()) void this.paint(item)
       }, 240)

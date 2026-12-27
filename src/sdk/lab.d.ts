@@ -62,6 +62,12 @@ interface Lab {
     call<T = unknown>(server: string, tool: string, args?: Record<string, unknown>): Promise<T>
   }
   readonly env: { name: string; version: number; preview: boolean; theme: 'light' | 'dark' }
+  /** Local preferences. Window size and placement are remembered by Lab automatically. */
+  settings: {
+    get<T = unknown>(key: string): Promise<T | null>
+    set(key: string, value: unknown): Promise<void>
+    remove(key: string): Promise<void>
+  }
   storage: {
     get<T = unknown>(key: string): Promise<T | null>
     set(key: string, value: unknown): Promise<void>

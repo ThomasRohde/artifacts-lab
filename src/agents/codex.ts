@@ -8,7 +8,7 @@ import {
   codexCatalog,
   type CodexTool,
 } from './codex-services'
-const clientInfo = { name: 'artifacts_lab', title: 'Artifacts Lab', version: '1.1.0' }
+const clientInfo = { name: 'artifacts_lab', title: 'Artifacts Lab', version: '1.1.1' }
 const disabled = [
   'apps',
   'plugins',

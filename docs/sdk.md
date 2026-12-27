@@ -89,7 +89,28 @@ All calls run through the host. Always handle rejected promises and cancellation
 | `lab.clipboard.read()`, `write(text)`, `lab.notify(title, body)` | Brokered clipboard text and Windows notifications. |
 | `lab.log(message)` | Local diagnostics in Activity. Avoid private information. |
 
-A private setting is just a namespaced storage key. Studio conversations and runtime calls have separate lifetimes. Runtime AI offers text and JSON, with no autonomous agent tools, user credentials or cross-app session handles.
+### Remembering preferences
+
+Since 1.1.1, the host remembers installed window size, position, display and maximized state. The same app in Work and Personal has independent layouts. The preview never moves an installed window or changes its layout.
+
+For an app’s own preferences, read the saved value before applying defaults and save it when the user changes it.
+
+```ts
+const saved = await lab.settings.get<string>('units')
+const units = saved === 'oz' ? 'oz' : 'g'
+
+// When the user chooses ounces
+await lab.settings.set('units', 'oz')
+
+// When the user resets this preference
+await lab.settings.remove('units')
+```
+
+Missing settings return `null`. These helpers use the existing private store under `settings.<key>` and share its limits, versioning and preview isolation. Use nonempty names up to 119 characters. Keep credentials, temporary form input and sensitive service data out of settings. Continue using existing storage keys when updating older apps. Neither saved preferences nor window positions are part of an exported app.
+
+### Runtime AI
+
+Studio conversations and runtime calls have separate lifetimes. Runtime AI offers text and JSON, with no autonomous agent tools, user credentials or cross-app session handles.
 
 ## Example connection and job
 

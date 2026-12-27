@@ -37,6 +37,12 @@ The first launch can download Electron. After installing dependencies, `npm run 
 
 Other examples include [Typecase](examples/Surprise.artifact.json) for offline label design, [Lookout](examples/Lookout.artifact.json) for local device readings and [Margin](examples/Margin.artifact.json) for an approved AI rewrite. Imports create new drafts without data, chat history or permissions.
 
+## Pick up where you left off
+
+Lab and installed apps remember their window size, monitor, position and maximized state separately for each profile. If a monitor is disconnected, the window reopens on the primary display. Turn off **Lab → Settings → Remember window size and position** in an installed app to forget its layout and use the default on the next launch.
+
+Ask Studio to remember preferences such as units, filters or a compact view. The [settings API](docs/sdk.md#remembering-preferences) stores those choices locally. Existing apps get window memory automatically. In-app choices depend on what the app saves.
+
 ## Build your own
 
 Open **Connections** to check a local Codex, Claude Code, Antigravity or GitHub Copilot client. Sign in through the provider's supported client. Press **Ctrl+N**, choose an agent beside the prompt and describe the app. Check the model, account and billing source before sending.

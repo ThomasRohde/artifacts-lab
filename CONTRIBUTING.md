@@ -16,7 +16,7 @@ The unit tests use controlled inputs and need no funded provider account. Add a 
 
 ## Desktop checks
 
-On an interactive Windows test desktop, run `npm run test:experience` for the frame, approvals and Markdown or `npm run test:offline` for import, installation, profile boundaries and display scales. Build first. These tests use disposable profiles and can inspect installed clients during startup. The profile tests expect Work to be unconfigured. Never change workplace policy to satisfy a test.
+On an interactive Windows test desktop, run `npm run test:experience` for the frame, approvals and Markdown or `npm run test:offline` for import, installation, profile boundaries and display scales. Use `npm run test:placement` for window and settings persistence across Electron restarts. Build first. These tests use disposable profiles and can inspect installed clients during startup. The profile tests expect Work to be unconfigured. Never change workplace policy to satisfy a test.
 
 Review other test scripts before running them. In particular, `test:desktop`, provider probes and live edit tests can consume account quota, access local account services or overwrite example exports. They are outside CI.
 

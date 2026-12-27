@@ -25,8 +25,17 @@ async function ask(prompt: string, onDelta?: (s: string) => void) {
     ipcRenderer.off('lab:delta', listener)
   }
 }
+function setting(key: string) {
+  if (typeof key !== 'string' || !key.trim()) throw Error('Choose a setting name.')
+  return 'settings.' + key
+}
 const api: Lab = {
   env: options.env,
+  settings: {
+    get: async (k) => call('get', setting(k)),
+    set: async (k, v) => call('set', setting(k), v),
+    remove: async (k) => call('remove', setting(k)),
+  },
   storage: {
     get: (k) => call('get', k),
     set: (k, v) => call('set', k, v),

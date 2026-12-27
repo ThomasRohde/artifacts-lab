@@ -42,6 +42,7 @@ export type Project = {
   installed?: { hash: string; version: number; manifest: Manifest; at: number }
   pinned: boolean
   desktop?: boolean
+  rememberWindow?: boolean
   handover?: AgentSettings
   queue: RequestItem[]
   paused: boolean
@@ -262,6 +263,7 @@ export type ActionMap = {
   dismiss: [string, void]
   copy: [string, void]
   providerHelp: [Provider, void]
+  rememberWindow: [{ id: string; enabled: boolean }, void]
   labUpdate: ['check' | 'download' | 'install' | 'notes', void]
   quit: [null, void]
 }

@@ -158,6 +158,20 @@ export class Registry {
       this.db.prepare('SELECT count(*) AS n FROM records WHERE kind=? AND app=?').get(kind, app)?.n,
     )
   }
+  windowState(id: string): unknown {
+    const row = this.db.prepare('SELECT value FROM settings WHERE id=?').get('window:' + id)
+    if (!row) return
+    try {
+      return JSON.parse(String(row.value))
+    } catch {
+      return undefined
+    }
+  }
+  saveWindowState(id: string, value: unknown) {
+    const key = 'window:' + id
+    if (value === undefined) this.db.prepare('DELETE FROM settings WHERE id=?').run(key)
+    else this.db.prepare('INSERT OR REPLACE INTO settings(id,value) VALUES(?,?)').run(key, JSON.stringify(value))
+  }
   settings(): Settings {
     const row = this.db.prepare("SELECT value FROM settings WHERE id='user'").get()
     return row
@@ -449,6 +463,7 @@ export class Registry {
       for (const share of this.all('share'))
         if (share.owner === id || share.target === id) this.delete('share', share.id)
       if (erase) {
+        this.saveWindowState(id, undefined)
         this.db.prepare('DELETE FROM records WHERE app=?').run(id)
         this.db.prepare('DELETE FROM storage WHERE app=?').run(id)
       } else {

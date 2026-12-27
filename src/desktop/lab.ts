@@ -29,6 +29,7 @@ import { switches } from '../shared/profile'
 import { chrome } from './chrome'
 import { Windows } from './windows'
 import { LabUpdates } from './lab-updates'
+import { windowPlacement } from './placement'
 type Navigate = Extract<ShellEvent, { kind: 'navigate' }>
 type Commands = {
   [K in keyof ActionMap]: (arg: ActionMap[K][0]) => ActionMap[K][1] | Promise<ActionMap[K][1]>
@@ -310,14 +311,12 @@ export class Lab {
       return
     }
     if (where) this.pending = where
+    const placement = windowPlacement(this.db, 'lab')
     const host = (this.host = new BrowserWindow({
       title: 'Artifacts Lab · ' + this.policy.profile,
       titleBarStyle: 'hidden',
       titleBarOverlay: chrome(this.theme()),
-      width: 1350,
-      height: 910,
-      minWidth: 930,
-      minHeight: 660,
+      ...placement.options,
       show: false,
       icon: join(this.dist, 'icons', 'lab.ico'),
       backgroundColor: this.theme() === 'dark' ? '#202126' : '#faf9f6',
@@ -339,7 +338,7 @@ export class Lab {
       if (k.control && ['r', '+', '=', '-', '0'].includes(k.key)) e.preventDefault()
     })
     host.once('ready-to-show', () => {
-      if (!host.isDestroyed()) host.show()
+      if (!host.isDestroyed()) placement.show(host)
     })
     host.webContents.on('render-process-gone', (_e, d) => {
       if (this.closing || host.isDestroyed() || d.reason === 'clean-exit') return
@@ -622,6 +621,13 @@ export class Lab {
       if (route) this.agents.validate(agentSchema.parse(route), true)
       p.runtime = route && this.agents.route(route)
       this.db.put('project', p)
+      this.changed()
+    },
+    rememberWindow: ({ id, enabled }) => {
+      const p = this.db.require('project', id)
+      p.rememberWindow = z.boolean().parse(enabled)
+      this.db.put('project', p)
+      if (!enabled) this.db.saveWindowState(id, undefined)
       this.changed()
     },
     shortcut: ({ id, desktop }) => {

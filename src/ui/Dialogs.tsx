@@ -654,6 +654,16 @@ export function Dialogs() {
               Desktop shortcut
             </label>
           )}
+          {p.installed && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={p.rememberWindow !== false}
+                onChange={(e) => call('rememberWindow', { id, enabled: e.target.checked })}
+              />
+              Remember window size and position
+            </label>
+          )}
           <div className="menuList">
             <button onClick={() => pop('permissions', id)}>
               <ShieldCheck />
