@@ -1,0 +1,147 @@
+import { app, protocol, session, Menu, Tray, powerMonitor, dialog } from 'electron'
+import { join, resolve, relative } from 'node:path'
+import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { guardVersion } from '../core/host-version'
+import { Lab } from './lab'
+import { machinePolicy, policyFor } from '../core/policy'
+import { redact } from '../agents/process'
+app.enableSandbox()
+app.setName('Artifacts Lab')
+const profile = process.argv.includes('--lab-profile=Work') ? 'Work' : 'Personal'
+const testRoot = process.env.ARTIFACTS_LAB_TEST_ROOT
+if (testRoot && !/^ArtifactsLab-test-[\w-]+$/i.test(relative(tmpdir(), resolve(testRoot))))
+  throw Error('Invalid isolated test directory')
+const base = testRoot || join(process.env.LOCALAPPDATA!, 'Artifacts Lab')
+const policy = policyFor(profile, base, profile === 'Work' ? machinePolicy() : undefined)
+const root = join(policy.storage, 'Shell')
+mkdirSync(root, { recursive: true })
+app.setPath('userData', root)
+app.setPath('sessionData', root)
+app.setPath('crashDumps', join(root, 'CrashDumps'))
+app.setAppUserModelId('ArtifactsLab.' + profile)
+app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp')
+app.commandLine.appendSwitch(
+  'disable-features',
+  'FileSystemAccessAPI,WebBluetooth,WebUSB,WebSerial,DirectSockets,WebOTP',
+)
+protocol.registerSchemesAsPrivileged(
+  ['lab-shell', 'artifact'].map((scheme) => ({
+    scheme,
+    privileges: { standard: true, secure: true, supportFetchAPI: true },
+  })),
+)
+const route = (argv: string[]) => argv.find((s) => /^--lab-app=[a-f0-9-]{36}$/.test(s))?.slice(10)
+let lab: Lab, tray: Tray | undefined
+let queued = route(process.argv)
+function launch(id?: string) {
+  if (!id) {
+    lab.open()
+    return
+  }
+  if (!lab.agents.agents.size) void lab.discover()
+  void lab.windows.launch(id).catch((e) => {
+    lab.db.log('error', 'Could not open application', redact(e))
+    lab.open({ kind: 'navigate', page: 'Activity' })
+  })
+}
+if (!app.requestSingleInstanceLock({ profile, id: queued || '', version: app.getVersion() })) app.quit()
+else {
+  app.on('second-instance', (_e, argv, _cwd, data) => {
+    const d = data as { profile: string; id: string; version: string }
+    if (d?.profile !== profile) return
+    const id = route(argv) || d.id
+    if (!lab) {
+      queued = id
+      return
+    }
+    if (d.version !== app.getVersion()) {
+      lab.open()
+      lab.send({
+        kind: 'toast',
+        text: 'Quit Artifacts Lab from the tray before starting a different version.',
+      })
+      return
+    }
+    launch(id)
+  })
+  app.on('window-all-closed', () => {})
+  app.on('activate', () => lab?.open())
+  app.on('before-quit', () => {
+    if (lab) {
+      lab.closing = true
+      lab.studio.pauseAll()
+      for (const id of lab.studio.active) lab.studio.cancel(id)
+      void lab.mcp.close()
+    }
+    tray?.destroy()
+  })
+  app.on('will-quit', () => lab?.db.close())
+  app
+    .whenReady()
+    .then(async () => {
+      if (app.isPackaged) guardVersion(policy.storage, app.getVersion())
+      Menu.setApplicationMenu(null)
+      session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
+      session.defaultSession.setPermissionCheckHandler(() => false)
+      session.defaultSession.on('will-download', (e) => e.preventDefault())
+      session.defaultSession.webRequest.onBeforeRequest((d, cb) =>
+        cb({
+          cancel:
+            !d.url.startsWith('lab-shell://ui/') &&
+            !d.url.startsWith('data:') &&
+            !d.url.startsWith('blob:lab-shell://ui/'),
+        }),
+      )
+      protocol.handle('lab-shell', (req) => {
+        const u = new URL(req.url)
+        if (
+          u.host !== 'ui' ||
+          !/^\/(index\.html|frame\.html|assets\/[\w.-]+\.(js|css|woff2))$/.test(u.pathname)
+        )
+          return new Response(null, { status: 404 })
+        const mime = u.pathname.endsWith('.html')
+          ? 'text/html'
+          : u.pathname.endsWith('.css')
+            ? 'text/css'
+            : u.pathname.endsWith('.js')
+              ? 'text/javascript'
+              : 'font/woff2'
+        return new Response(
+          readFileSync(
+            join(__dirname, 'ui', u.pathname === '/frame.html' ? 'index.html' : u.pathname.slice(1)),
+          ),
+          {
+            headers: {
+              'Content-Type': mime,
+              'Content-Security-Policy':
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'",
+            },
+          },
+        )
+      })
+      lab = new Lab(policy, testRoot)
+      tray = new Tray(join(__dirname, 'icons', 'lab.ico'))
+      tray.setToolTip('Artifacts Lab · ' + profile)
+      tray.on('click', () => lab.open())
+      tray.setContextMenu(
+        Menu.buildFromTemplate([
+          { label: 'Artifacts Lab · ' + profile, enabled: false },
+          { label: 'Show Library', click: () => lab.open({ kind: 'navigate', page: 'Library' }) },
+          { label: 'Activity', click: () => lab.open({ kind: 'navigate', page: 'Activity' }) },
+          { type: 'separator' },
+          { label: 'Quit ' + profile, click: () => app.quit() },
+        ]),
+      )
+      await lab.start()
+      if (!process.argv.includes('--lab-background') || queued) launch(queued)
+      else void lab.discover()
+      powerMonitor.on('resume', () => lab.broker.tick('resume'))
+      powerMonitor.on('unlock-screen', () => lab.broker.tick('unlock'))
+      setInterval(() => lab.broker.tick(), 10000).unref()
+    })
+    .catch((e) => {
+      dialog.showErrorBox('Artifacts Lab could not start', redact(e))
+      app.exit(1)
+    })
+}

@@ -1,0 +1,465 @@
+.manage .tabs {
+  display: flex;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.tabs button {
+  border-radius: 0;
+  padding: 10px 4px 13px;
+  margin: 0 12px -1px 0;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  font-size: 15px;
+}
+.tabs button:hover {
+  color: var(--ink);
+  background: transparent;
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--blueText);
+  border-bottom-color: currentColor;
+  font-weight: 600;
+}
+.sectionHint {
+  margin-bottom: 14px;
+  color: var(--muted);
+}
+.group {
+  margin: 0 0 23px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 20px 24px;
+  background: var(--panel);
+}
+.group h2 {
+  margin-bottom: 11px;
+}
+.group p,
+.agentDetail p,
+.statusGrid small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.group p.warn,
+.agentDetail p.warn {
+  color: var(--orange);
+}
+.agentRow {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+.agentSummary {
+  display: grid;
+  width: 100%;
+  padding: 20px;
+  grid-template-columns:
+    42px minmax(105px, 1fr) minmax(155px, 1.3fr) minmax(108px, 0.82fr) minmax(108px, 0.8fr)
+    16px;
+  gap: 15px;
+  text-align: left;
+  border-radius: 0;
+}
+.agentSummary:hover {
+  background: var(--bg);
+}
+.agentSummary:focus-visible {
+  outline-offset: -3px;
+}
+.agentSummary[aria-expanded='true'] > svg {
+  transform: rotate(45deg);
+}
+.agentSummary .agentMark {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.agentSummary .agentMark svg {
+  width: 23px;
+  height: 23px;
+}
+.agentSummary b {
+  font-weight: 550;
+  font-size: 14px;
+}
+.agentSummary small,
+.keyline small,
+.statusGrid small,
+.profileChoice small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.agentDetail {
+  padding: 0 23px 20px;
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.statusGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.keyline {
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.secret {
+  padding: 0 23px 23px;
+}
+.agentDetail details,
+.group details {
+  font-size: 13px;
+}
+summary {
+  cursor: pointer;
+  color: var(--blueText);
+  width: fit-content;
+}
+details[open] summary {
+  margin-bottom: 6px;
+}
+.group details {
+  padding: 7px 0;
+}
+.group .row:last-child {
+  padding-bottom: 3px;
+}
+.manage .row {
+  gap: 15px;
+}
+.manage .row > .form {
+  max-width: 48%;
+  gap: 3px;
+}
+.segments {
+  display: flex;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  gap: 3px;
+  border-radius: 11px;
+  padding: 3px;
+}
+
+.profileChoice,
+.menuIntro {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 13px;
+  padding: 15px;
+  overflow-wrap: anywhere;
+}
+.menuIntro {
+  padding: 4px 0 16px;
+}
+.menuList {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 1px;
+}
+.menuList button {
+  padding: 10px;
+  justify-content: flex-start;
+  gap: 12px;
+  font-weight: 450;
+}
+.menuList kbd {
+  margin-left: auto;
+}
+.approval {
+  overflow-wrap: anywhere;
+}
+.approval pre,
+.log {
+  font: 12px/1.53 var(--mono);
+  white-space: pre-wrap;
+  overflow: auto;
+  word-break: break-word;
+  max-height: 200px;
+  margin: 3px 0;
+}
+.approval pre {
+  max-height: 38vh;
+  margin-top: 10px;
+}
+.group .approval {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.clamp {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.form textarea.source {
+  height: 55vh;
+  resize: none;
+  font: 14px/1.6 var(--mono);
+  tab-size: 2;
+  background: var(--bg);
+}
+.photo {
+  position: relative;
+  max-height: 60vh;
+  overflow: auto;
+  display: grid;
+  justify-items: center;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.photo img {
+  display: block;
+  max-height: 59vh;
+  max-width: 100%;
+  grid-area: 1/1;
+}
+.photo .before {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.photo.zoom {
+  display: block;
+}
+.photo.zoom img {
+  max-width: none;
+  max-height: none;
+}
+.photo .rule {
+  width: 3px;
+  background: var(--blue);
+  height: 100%;
+  position: absolute;
+  top: 0;
+  box-shadow: 0 0 5px #0001;
+}
+.photo + div input[type='range'] {
+  padding: 0;
+}
+.row b,
+.well b {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1050px) {
+  .agentSummary {
+    gap: 9px;
+    padding: 14px;
+  }
+  .group {
+    padding: 16px;
+  }
+}
+.permission {
+  display: grid;
+  gap: 13px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.permission h3 {
+  font-size: 20px;
+  letter-spacing: -0.026em;
+}
+.permissionMeta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.permissionMeta b {
+  color: var(--ink);
+  font-size: 14px;
+}
+.permissionNote {
+  font-size: 13px;
+  color: var(--muted);
+}
+.permission .serviceName {
+  color: var(--blueText);
+  margin-top: -7px;
+}
+.permission .permissionDetail {
+  font:
+    13px/1.53 'Segoe UI',
+    sans-serif;
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 24vh;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-radius: 8px;
+  margin: 0;
+}
+.permission .actions {
+  padding: 0;
+  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  border: 0;
+}
+.permission .actions button {
+  flex-grow: 1;
+  font-size: 13px;
+}
+.permission .advancedAccess {
+  font-size: 12px;
+  padding: 0;
+}
+.permission .advancedAccess summary {
+  color: var(--muted);
+}
+.permission .advancedAccess .link {
+  padding-left: 0;
+}
+.appApproval[open] {
+  width: min(454px, calc(100% - 28px));
+  max-width: 100%;
+  max-height: calc(100vh - 65px);
+  padding: 21px 24px;
+  overflow: auto;
+  border-radius: 16px;
+}
+.appApproval > .permissionMeta {
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+  color: var(--blueText);
+  font-weight: 550;
+}
+@media (max-width: 500px) {
+  .appApproval[open] {
+    padding: 14px;
+  }
+  .permission .actions button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}
+.appAccess .spread h2 {
+  margin-bottom: 0;
+}
+.accessDefault {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 16px;
+  margin: 15px 0 9px;
+  border-radius: 12px;
+  background: var(--tint);
+}
+.accessDefault svg {
+  color: var(--blueText);
+}
+.accessRule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 1;
+  min-width: 0;
+  padding: 13px 0;
+}
+.accessRule small,
+.localPolicy small {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.41;
+  overflow-wrap: anywhere;
+}
+.accessRule small {
+  font-size: 12.5px;
+}
+.accessDefault .accessRule small {
+  color: var(--ink);
+}
+.appAccess h3 {
+  margin-top: 23px;
+  font-size: 15px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 40px;
+}
+.rules .accessRule {
+  border-bottom: 1px solid var(--line);
+}
+.rules .accessRule:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+.accessSwitch {
+  position: relative;
+  padding: 0;
+  min-height: 23px;
+  height: 23px;
+  width: 42px;
+  border-radius: 30px;
+  background: var(--faint);
+  border: 0;
+  flex: none;
+}
+.accessSwitch span {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 17px;
+  height: 17px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0002;
+  transition: transform 0.15s;
+}
+.accessSwitch:hover {
+  background: var(--muted);
+}
+.accessSwitch[aria-checked='true'] {
+  background: var(--blue);
+}
+.accessSwitch[aria-checked='true']:hover {
+  background: var(--hot);
+}
+.accessSwitch[aria-checked='true'] span {
+  transform: translateX(19px);
+}
+.managedValue {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  flex: none;
+}
+.localPolicy .grow {
+  min-width: 0;
+}
+.localPolicy .row button {
+  flex: none;
+}
+@media (max-width: 970px) {
+  .rules {
+    gap: 0 25px;
+  }
+  .accessRule {
+    gap: 9px;
+  }
+}

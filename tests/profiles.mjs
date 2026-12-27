@@ -1,0 +1,171 @@
+import { desktop, isolated, until, delay } from './electron.mjs'
+import { Registry } from '../src/core/registry.ts'
+import { policyFor } from '../src/core/policy.ts'
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { writeFileSync, readFileSync, existsSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const root = isolated('profiles', { fresh: true })
+const db = new Registry(policyFor('Personal', root))
+const p = db.add('A private personal draft', { provider: 'codex' })
+db.write(p.id, 'installed', 'record', 'Personal only')
+db.log('info', 'Personal log', 'Visible to Personal', p.id)
+db.close()
+const personal = await desktop(root)
+let work
+const proof = []
+const check = (msg) => {
+  console.log(msg)
+  proof.push(msg)
+}
+const visible = (test) =>
+  test.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.isVisible()))
+const switchTo = async (test, name) => {
+  await test.page.locator('header .profile').click()
+  await test.page.locator('.profileChoice').filter({ hasText: name }).click()
+  await until(async () => !(await visible(test)))
+}
+try {
+  await personal.ready()
+  const { call, state } = personal
+  const dummy = 'sk-fixture-' + randomUUID()
+  await call('key', { command: 'save', label: 'Private key', value: dummy, model: 'gpt-5.4' })
+  let a = await state()
+  const route = { provider: 'copilot', keyId: a.key.id, model: a.key.model }
+  await call('settings', { runtime: route })
+  const media = await call('attach', {
+    mime: 'text/plain',
+    name: 'personal.txt',
+    data: Buffer.from('synthetic personal note').toString('base64'),
+  })
+  await call('preferences', { id: p.id, settings: route })
+  // The unconfirmed handover holds this queue. Never submit the synthetic key.
+  await call('queue', { id: p.id, action: 'pause' })
+  await call('send', { id: p.id, input: { text: 'Personal queue item', media: [media] } })
+  await call('preferences', { id: p.id, settings: { provider: 'codex' } })
+  assert.ok((await state()).projects[0].handover)
+  await call('queue', { id: p.id, action: 'resume' })
+  await call('draft', { id: p.id, input: { text: 'Personal unsent input', media: [] } })
+  a = await state()
+  assert.ok(!a.projects[0].paused && a.projects[0].handover)
+  assert.equal(a.projects[0].queue[0].route.keyId, a.key.id)
+  assert.ok(!JSON.stringify(a).includes(dummy))
+  assert.ok(!readFileSync(join(root, 'Profiles/Personal/Keys/openai.dpapi'), 'utf8').includes(dummy))
+  const ciphertext = JSON.parse(
+    readFileSync(join(root, 'Profiles/Personal/Keys/openai.dpapi'), 'utf8'),
+  ).sealed
+  assert.ok(
+    await personal.app.evaluate(
+      async ({ safeStorage }, { ciphertext, dummy }) => {
+        const { result } = await safeStorage.decryptStringAsync(Buffer.from(ciphertext, 'base64'))
+        const record = JSON.parse(result)
+        return record.value === dummy && record.profile === 'Personal'
+      },
+      { ciphertext, dummy },
+    ),
+  )
+  check(
+    'Windows encrypted key read back in Personal and queued metered model identified. Zero requests submitted.',
+  )
+  work = await desktop(root, { args: ['.', '--lab-profile=Work'] })
+  await work.ready()
+  await switchTo(personal, 'Work')
+  await until(() => visible(work))
+  assert.ok((await state()).projects[0].paused)
+  let b = await work.state()
+  assert.equal(b.policy.profile, 'Work')
+  assert.equal(b.settings.preferred, 'copilot')
+  assert.ok(
+    !b.key &&
+      !b.settings.runtime &&
+      !b.projects.length &&
+      !b.activity.length &&
+      !b.tools.length &&
+      !b.grants.length &&
+      !b.jobs.length,
+  )
+  assert.ok(!b.policy.telemetry && !b.policy.yolo && !b.policy.background)
+  assert.ok(!b.policy.everyday && !b.policy.publicData && !b.policy.codexUsage && !b.policy.codexTools)
+  assert.ok(!b.tools.some((t) => t.server === 'lab-codex' || t.server.startsWith('codex.')))
+  for (const key of [
+    'everyday',
+    'publicData',
+    'codexUsage',
+    'codexTools',
+    'yolo',
+    'background',
+    'localPackages',
+  ]) {
+    await assert.rejects(work.call('policy', { key, enabled: true }), /Personal|managed/)
+  }
+  await assert.rejects(work.call('retention', { historyDays: 60, previewDays: 14 }), /managed/)
+  await assert.rejects(work.call('access', { id: p.id, mode: 'everyday' }), /managed/)
+  assert.ok(b.agents.length === 4 && b.agents.every((a) => !a.available && a.auth === 'Policy blocked'))
+  assert.ok(!JSON.stringify(b).includes(a.key.id))
+  await work.click('Connections')
+  await work.shot('work-connections', '.local')
+  check(
+    'Switched using the profile picker. Personal queue paused. Work opened its own empty library, no inherited jobs, permissions, keys, activity or runtime route.',
+  )
+  const denied = [
+    ['source', { id: p.id }],
+    ['studio', { id: p.id, limit: 10 }],
+    ['draft', { id: p.id, input: { text: 'Work', media: [] } }],
+    ['launch', p.id],
+    ['media', media.hash],
+    ['key', { command: 'save', value: dummy, model: 'gpt-5.4', label: 'blocked' }],
+    ['settings', { runtime: route }],
+    ['settings', { preferred: 'codex' }],
+    ['server', { action: 'add' }],
+    ['importApp'],
+    ['copy', 'test'],
+    ['share', { owner: p.id, target: p.id, key: 'x', write: false }],
+  ]
+  for (const [cmd, v] of denied)
+    await assert.rejects(() => work.call(cmd, v), /policy|in this profile|unavailable|blocked/i)
+  assert.ok(!existsSync(join(root, 'Profiles/Work/Keys/openai.dpapi')))
+  check(
+    'Denied ' +
+      denied.length +
+      ' host requests for another profile or blocked actions, including Personal API key, connector and package paths.',
+  )
+  const w = await work.call('create', {
+    settings: { provider: 'copilot' },
+    input: { text: 'Test the blocked Work connection', media: [] },
+  })
+  await until(async () => !(await work.state()).projects[0].active)
+  const messages = (await work.call('studio', { id: w, limit: 10 })).messages
+  assert.equal(messages.length, 1)
+  assert.equal(messages[0].request.text, 'Test the blocked Work connection')
+  assert.match(messages[0].response, /blocked by Work policy/i)
+  assert.equal(messages[0].provider, 'copilot')
+  assert.equal(messages[0].stage, 'failure')
+  await work.click('Library')
+  await work.page.locator('.tile').first().click()
+  await work.page
+    .getByText(/blocked by Work policy/i)
+    .first()
+    .waitFor()
+  await work.shot('work-blocked')
+  await work.call('draft', { id: w, input: { text: 'Work only', media: [] } })
+  await switchTo(work, 'Personal')
+  await until(() => visible(personal))
+  await delay(500)
+  a = await state()
+  assert.equal(a.projects.length, 1)
+  assert.equal(a.projects[0].queue.length, 1)
+  assert.ok(a.projects[0].paused)
+  assert.equal(a.projects[0].input.text, 'Personal unsent input')
+  assert.ok(!JSON.stringify(a).includes('Work only'))
+  await assert.rejects(() => call('source', { id: w }), /in this profile/i)
+  check(
+    'Blocked Work Copilot retained prompt. No personal fallback. Returned to Personal with draft, attachment and queue held.',
+  )
+  await call('key', { command: 'remove' })
+  await assert.rejects(() => call('runtime', { id: p.id, route }), /changed/i)
+  check('Removed key leaves the old billing route unusable.')
+  writeFileSync('evidence/profiles.json', JSON.stringify(proof, null, 2))
+} finally {
+  await work?.app.close()
+  await personal.app.close()
+}

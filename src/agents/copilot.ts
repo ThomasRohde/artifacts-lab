@@ -1,0 +1,311 @@
+import { CopilotClient, RuntimeConnection } from '@microsoft/copilot-sdk'
+import { join, parse } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import type { Agent, Turn } from '../shared/agent'
+import type { Policy } from '../shared/profile'
+import { requireProvider } from '../core/policy'
+import { executable, cleanEnv, validateResult, redact } from './process'
+
+export function copilotHome(policy: Policy) {
+  return policy.profile === 'Work' ? join(policy.storage, 'Copilot') : join(homedir(), '.copilot')
+}
+type Auth = { isAuthenticated: boolean; login?: string; authType?: string; host?: string }
+export function identity(info: Auth, policy: Policy) {
+  requireProvider(policy, 'copilot')
+  if (!info.isAuthenticated || !info.login)
+    throw Error('Sign in with copilot login for this profile, then refresh. No GitHub CLI fallback.')
+  if (info.authType !== 'user' && info.authType !== 'account')
+    throw Error('Direct Copilot login required. Environment, API and gh credentials are not used.')
+  const host = (info.host || 'github.com')
+    .replace(/^https:\/\//, '')
+    .replace(/\/$/, '')
+    .toLowerCase()
+  if (
+    host !== policy.copilotHost ||
+    (policy.copilotLogin && policy.copilotLogin.toLowerCase() !== info.login.toLowerCase())
+  )
+    throw Error('Account does not match the permitted Copilot identity.')
+  return info.login + '@' + host
+}
+type Allowance = {
+  isUnlimitedEntitlement: boolean
+  remainingPercentage: number
+  overageAllowedWithExhaustedQuota: boolean
+}
+export function includedUsage(snapshots: Record<string, Allowance | undefined>) {
+  const items = Object.entries(snapshots)
+    .filter(([key]) => /premium|credit/i.test(key))
+    .map(([, value]) => value)
+  if (
+    !items.length ||
+    items.some((x) => !x || (!x.isUnlimitedEntitlement && !Number.isFinite(x.remainingPercentage)))
+  )
+    throw Error(
+      'Copilot could not confirm included usage. Check your plan, then refresh. No other route was tried.',
+    )
+  if (items.some((x) => x && !x.isUnlimitedEntitlement && x.remainingPercentage <= 0))
+    throw Error(
+      'Copilot quota exhausted. Wait for renewal or explicitly choose another connection. No other account or payment method was tried.',
+    )
+  if (items.some((x) => x && !x.isUnlimitedEntitlement && x.overageAllowedWithExhaustedQuota !== false))
+    throw Error('Paid Copilot overage may apply. This route is paused. Review the plan before refreshing.')
+}
+export function copilotEnv(cwd: string, policy: Policy) {
+  requireProvider(policy, 'copilot')
+  const env: Record<string, string> = {
+    ...cleanEnv(),
+    COPILOT_TELEMETRY_DISABLED: 'true',
+    COPILOT_OTEL_ENABLED: 'false',
+    COPILOT_DISABLE_LOGIN_SHELL_ENV: '1',
+    COPILOT_GH_HOST: policy.copilotHost,
+    GH_CONFIG_DIR: join(cwd, 'empty-gh'),
+    PATH: join(process.env.SYSTEMROOT!, 'System32'),
+    COPILOT_CACHE_HOME: join(policy.storage, 'CopilotCache'),
+  }
+  if (policy.profile === 'Work') {
+    const home = join(policy.storage, 'Account')
+    const local = join(home, 'Local'),
+      roaming = join(home, 'Roaming')
+    for (const dir of [home, local, roaming]) mkdirSync(dir, { recursive: true })
+    const drive = parse(home).root.slice(0, 2)
+    Object.assign(env, {
+      COPILOT_HOME: copilotHome(policy),
+      USERPROFILE: home,
+      HOME: home,
+      HOMEDRIVE: drive,
+      HOMEPATH: home.slice(2),
+      APPDATA: roaming,
+      LOCALAPPDATA: local,
+      TEMP: cwd,
+      TMP: cwd,
+    })
+  }
+  return env
+}
+async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
+  const env = copilotEnv(cwd, policy)
+  const c = new CopilotClient({
+    mode: 'empty',
+    github: { useLoggedInUser: true },
+    runtime: RuntimeConnection.forSpawnedStdio({
+      path: executable('copilot'),
+      workingDirectory: cwd,
+      baseDirectory: copilotHome(policy),
+      env,
+      args: ['--disable-client-telemetry', '--disable-builtin-mcps', '--no-custom-instructions'],
+    }),
+  })
+  const stop = () => void c.forceStop().catch(() => {})
+  signal.throwIfAborted()
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    await c.start()
+    const account = identity(await c.getAuthStatus(), policy)
+    let issue: string | undefined
+    const list = await c.listModels().catch(() => {
+      issue = 'Signed in, but Copilot could not confirm model access. Review organization policy and refresh.'
+      return []
+    })
+    const models = list
+      .filter((m) => m.policy?.state === 'enabled' && m.provider?.kind === 'copilot')
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        images: !!m.capabilities.supports?.vision,
+        efforts: m.supportedReasoningEfforts || [],
+      }))
+    if (!models.length && !issue)
+      issue = 'Signed in, but no GitHub Copilot models are enabled. Check organization policy.'
+    if (models.length)
+      try {
+        includedUsage((await c.rpc.account.getQuota({})).quotaSnapshots)
+      } catch (e) {
+        issue = /^(Copilot (quota|could)|Paid Copilot)/.test(redact(e))
+          ? redact(e)
+          : 'Signed in, but included Copilot usage could not be verified. No paid overage will be attempted.'
+      }
+    return {
+      c,
+      account,
+      models,
+      issue,
+      close: async () => {
+        signal.removeEventListener('abort', stop)
+        await c.stop().catch(stop)
+      },
+    }
+  } catch (e) {
+    signal.removeEventListener('abort', stop)
+    stop()
+    throw e
+  }
+}
+export async function inspectCopilot(
+  cwd: string,
+  signal: AbortSignal,
+  policy: Policy,
+): Promise<Partial<Agent>> {
+  const handle = await connect(cwd, policy, signal)
+  try {
+    const { models, account, issue } = handle
+    return {
+      auth: 'GitHub · ' + account,
+      identity: account,
+      available: !!models.length && !issue,
+      authorized: !!models.length,
+      runtime: false,
+      models,
+      issue,
+    }
+  } finally {
+    await handle.close()
+  }
+}
+export async function copilot(t: Turn, policy: Policy, expected?: string) {
+  requireProvider(policy, 'copilot', t.runtime)
+  const handle = await connect(t.cwd, policy, AbortSignal.any([t.signal, AbortSignal.timeout(600000)]))
+  const { c, account, models } = handle
+  try {
+    if (!expected || expected !== account)
+      throw Error('The active Copilot account changed. Refresh and review it first.')
+    if (handle.issue) throw Error(handle.issue)
+    const model = t.model || models[0]?.id
+    if (!model || !models.some((m) => m.id === model)) throw Error('Model not authorized by Copilot policy.')
+    t.signal.throwIfAborted()
+    return await runSession(c, t, model)
+  } finally {
+    await handle.close()
+  }
+}
+export async function runSession(
+  c: CopilotClient,
+  t: Turn,
+  model: string,
+  byok?: { baseUrl: string; token: () => Promise<string> },
+) {
+  const s = await c.createSession({
+    model: byok ? 'openai/' + model : model,
+    workingDirectory: t.cwd,
+    github: byok ? { capi: { enabled: false } } : undefined,
+    enableConfigDiscovery: false,
+    systemMessage: { mode: 'replace', content: t.system },
+    inference: byok
+      ? {
+          defaultProvider: 'openai',
+          providers: [
+            {
+              name: 'openai',
+              type: 'openai',
+              baseUrl: byok.baseUrl,
+              wireApi: 'responses',
+              bearerTokenProvider: async (args) => {
+                if (args.providerName !== 'openai') throw Error('Unexpected provider.')
+                return byok.token()
+              },
+              allowRequestRewrites: false,
+            },
+          ],
+          models: [{ provider: 'openai', id: model, wireModel: model }],
+        }
+      : { reasoningEffort: t.effort || undefined },
+    tools: { availableTools: [] },
+    hooks: { enableRepositoryHooks: false, enableHostHooks: false },
+    extensions: { enabled: false },
+    mcp: { servers: {} },
+    events: { streaming: true },
+    state: { enableCrossSessionStore: false, memory: { enabled: false } },
+    permissions: {
+      onRequest: async (req) => {
+        t.emit({ kind: 'warning', text: 'Tool denied by Studio', detail: redact(req.kind) })
+        return { kind: 'user-not-available' }
+      },
+    },
+  })
+  let text = ''
+  const cancel = () => {
+    void s.abort().catch(() => c.forceStop())
+  }
+  t.signal.addEventListener('abort', cancel, { once: true })
+  try {
+    t.emit({ kind: 'session', model, id: s.sessionId })
+    s.on('assistant.message_delta', (e) => {
+      text += e.data.deltaContent
+      t.emit({ kind: 'delta', text: e.data.deltaContent })
+    })
+    s.on('tool.execution_start', (e) => t.emit({ kind: 'tool', text: redact(e.data.toolName) }))
+    s.on('assistant.usage', (e) =>
+      t.emit({ kind: 'usage', tokens: (e.data.inputTokens || 0) + (e.data.outputTokens || 0) }),
+    )
+    t.signal.throwIfAborted()
+    const answer = await s.sendAndWait(
+      {
+        prompt: t.prompt,
+        attachments: t.images.map((x) => ({
+          type: 'blob' as const,
+          mimeType: x.mime,
+          data: x.data,
+          displayName: x.name,
+        })),
+      },
+      590000,
+    )
+    return validateResult(answer?.data.content || text, t.signal)
+  } finally {
+    t.signal.removeEventListener('abort', cancel)
+    await s.disconnect().catch(() => {})
+    await c.deleteSession(s.sessionId).catch(() => {})
+  }
+}
+
+export async function byok(
+  t: Turn,
+  policy: Policy,
+  token: () => Promise<string>,
+  baseUrl = 'https://api.openai.com/v1',
+) {
+  if (policy.profile !== 'Personal' || !t.keyId || !t.model || t.provider !== 'copilot')
+    throw Error('Personal OpenAI route required.')
+  requireProvider(policy, 'copilot')
+  if (baseUrl !== 'https://api.openai.com/v1' && !/^http:\/\/127\.0\.0\.1:\d+\/v1$/.test(baseUrl))
+    throw Error('Invalid inference endpoint.')
+  const cwd = t.cwd
+  const env = {
+    ...cleanEnv(),
+    COPILOT_TELEMETRY_DISABLED: 'true',
+    COPILOT_OTEL_ENABLED: 'false',
+    COPILOT_DISABLE_LOGIN_SHELL_ENV: '1',
+    GH_CONFIG_DIR: join(cwd, 'empty-gh'),
+    PATH: join(process.env.SYSTEMROOT!, 'System32'),
+    COPILOT_CACHE_HOME: join(cwd, 'cache'),
+    COPILOT_HOME: join(cwd, 'private'),
+  }
+  const c = new CopilotClient({
+    mode: 'empty',
+    github: { useLoggedInUser: false },
+    runtime: RuntimeConnection.forSpawnedStdio({
+      path: executable('copilot'),
+      workingDirectory: cwd,
+      baseDirectory: join(cwd, 'private'),
+      env,
+      args: ['--disable-client-telemetry', '--disable-builtin-mcps', '--no-custom-instructions'],
+    }),
+  })
+  const stop = () => void c.forceStop().catch(() => {})
+  t.signal.throwIfAborted()
+  t.signal.addEventListener('abort', stop, { once: true })
+  try {
+    await c.start()
+    return await runSession(c, t, t.model, { baseUrl, token })
+  } catch (e) {
+    const reason = redact(e)
+    if (/429|quota|rate limit|billing/i.test(reason))
+      throw Error('OpenAI API quota or rate limit reached. No other billing route was tried.')
+    if (/401|403|unauthori[sz]ed/i.test(reason))
+      throw Error('OpenAI denied this key or model. Review the connection. No account fallback.')
+    throw Error('Copilot with OpenAI could not complete the request. ' + reason)
+  } finally {
+    t.signal.removeEventListener('abort', stop)
+    await c.stop().catch(stop)
+  }
+}

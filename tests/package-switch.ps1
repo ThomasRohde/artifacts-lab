@@ -1,0 +1,178 @@
+param([string]$Cirro,[string]$Resume,[switch]$VerifyOnly)
+$ErrorActionPreference='Stop'
+. "$PSScriptRoot\ui-automation.ps1"
+$repo=Split-Path $PSScriptRoot -Parent
+$build=Get-Content "$repo\out\build.json" -Raw | ConvertFrom-Json
+$tgz=(Resolve-Path "$repo\release\artifacts-lab-$($build.version).tgz").Path
+$setup=(Resolve-Path "$repo\release\Artifacts-Lab-$($build.version)-Setup.exe").Path
+if ($Resume) {$root=Get-LabTestPath $Resume} else {
+ $root=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-switch-$([guid]::NewGuid().ToString('N'))")
+ New-Item $root -ItemType Directory | Out-Null
+ $root | Add-Content -LiteralPath "$repo\.local\packaging.paths"
+}
+$env:ARTIFACTS_LAB_TEST_ROOT=$root
+$program=Join-Path $root 'Programs\Artifacts Lab'
+$exe=Join-Path $program "Versions\$($build.build)\Artifacts Lab.exe"
+$env:npm_config_cache=Join-Path $root 'tool-cache'
+$results=[ordered]@{build=$build.build;windows=[Environment]::OSVersion.Version.ToString();node=(& node --version);npm=(& npm.cmd --version);events=@()}
+$env:npm_config_userconfig=Join-Path $root 'blank.npmrc'
+$env:npm_config_update_notifier='false'
+New-Item $env:npm_config_userconfig -ItemType File -Force | Out-Null
+function Add-Proof([string]$Event){
+ Write-Host $Event
+ $results.events+=$Event
+ $results | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$repo\evidence\package-switch.json" -Encoding utf8
+}
+function Get-TestHost([string]$Profile='Personal'){
+ $deadline=(Get-Date).AddSeconds(35)
+ do{
+ $found=@(Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowTitle -eq "Artifacts Lab · $Profile" })
+ if ($found.Count -eq 1){ $w=$found[0];$null=Get-LabElement $w 'Library';return $w }
+ Start-Sleep -Milliseconds 250
+ }while((Get-Date) -lt $deadline)
+ throw 'No verified Lab Library window found for this test build'
+}
+function Confirm-Work([System.Diagnostics.Process]$Client,[switch]$Initialize){
+ Invoke-LabControl $Client 'Settings'
+ Invoke-LabControl $Client 'Switch profile'
+ Invoke-LabControl $Client 'Open Work profile'
+ $work=Get-TestHost 'Work'
+ if($work.Id -eq $Client.Id){throw 'Expected dedicated Work instance'}
+ $null=Get-LabElement $work 'Build your first app'
+ Invoke-LabControl $work 'Settings'
+ $dark=Get-LabElement $work 'Dark'
+ $toggle=$dark.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+ if($Initialize -and $toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On){$toggle.Toggle()}
+ Start-Sleep -Milliseconds 500
+ if($toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On){throw 'Work appearance did not survive the change in launch path'}
+ Invoke-LabControl $work 'Quit Work'
+ if(!$work.WaitForExit(15000)){throw 'Work did not quit'}
+ Add-Proof 'Separate Work process showed an empty library and persisted its own dark theme, independent of Personal.'
+}
+function Start-FromNpm([string]$Label){
+ $cache=Join-Path $root "cache $Label"
+ $dir=Join-Path $root "clean $Label"
+ New-Item -ItemType Directory -Path $cache,$dir | Out-Null
+ Push-Location $dir
+ try{
+ $output=& npx.cmd --yes --offline --cache "$cache" "--package=$tgz" artifacts-lab 2>&1
+ $output | ForEach-Object { Write-Host $_ }
+ if($LASTEXITCODE -ne 0){throw "npx failed with code $LASTEXITCODE"}
+ if((Get-ChildItem -Force).Count){throw 'npx modified the launch directory'}
+ }finally{Pop-Location}
+ return Get-TestHost
+}
+function Get-SharedApp([System.Diagnostics.Process]$Client,[string]$Label){
+ $library=[System.Windows.Automation.AutomationElement]::FromHandle($Client.MainWindowHandle)
+ Invoke-LabControl $Client 'Daybreak'
+ $deadline=(Get-Date).AddSeconds(15)
+ $proof=$null
+ $clientCondition=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty,$Client.Id)
+ $nameCondition=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Reuse Continuity roast')
+ do{
+ $top=[System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,$clientCondition)
+ foreach($element in $top){
+ if($element.Current.Name -ne 'Daybreak'){continue}
+ $proof=$element.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$nameCondition)
+ if($proof){break}
+ }
+ if($proof){break}
+ Start-Sleep -Milliseconds 300
+ }while((Get-Date) -lt $deadline)
+ if(!$proof){throw 'The installed app did not show its saved brew in Windows'}
+ if($Cirro) { & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo ".local\$Label.png") -WindowId $element.Current.NativeWindowHandle -Title 'Daybreak' | Out-Host }
+ Add-Proof "$Label rendered Daybreak and the same saved brew."
+ $element.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+ Start-Sleep -Milliseconds 400
+ $Client.Refresh()
+ if($Client.MainWindowHandle -ne $library.Current.NativeWindowHandle){throw 'Library window was unexpectedly replaced'}
+}
+function Confirm-Continuity{
+ & node --import tsx tests/seed.ts verify
+ if($LASTEXITCODE -ne 0){throw 'State check failed'}
+}
+if(!$Resume){
+ if(Test-Path $program){throw 'Expected no prior installation in the test profile'}
+ $w=Start-FromNpm 'a'
+ Add-Proof 'First offline npx launch from an empty directory, empty cache and blank profile. Accessible Library window.'
+ if(Test-Path "$program\Uninstall.exe"){throw 'Launcher registered an installer'}
+ Confirm-Work $w -Initialize
+ $again=Start-FromNpm 'b'
+ if($again.Id -ne $w.Id){throw 'Second launch did not reuse the active host'}
+ Add-Proof 'Second npx launch with a new cache focused the same process.'
+ Invoke-LabControl $again 'Library'
+ Start-Sleep -Milliseconds 600
+ if($Cirro) { & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo .local\npx-first.png) -WindowId $w.MainWindowHandle.ToInt64() }
+ Stop-LabTest $w
+ & node --import tsx tests/seed.ts create
+ if($LASTEXITCODE -ne 0){throw 'Could not load generated example'}
+ Add-Proof 'Loaded a Studio-generated Daybreak export, test brew and preference into the closed test registry.'
+}
+if(!$VerifyOnly){
+ $w=Start-FromNpm ('c'+[guid]::NewGuid().ToString('N').Substring(0,6))
+ Get-SharedApp $w 'npx-before-setup'
+ Invoke-LabControl $w 'Manage Daybreak'
+ Invoke-LabControl $w 'Edit in Studio'
+ Invoke-LabControl $w 'Edit source'
+ $null=Get-LabElement $w 'Source code'
+ Invoke-LabControl $w 'Build draft'
+ $null=Get-LabElement $w 'Build and preview checks passed.'
+ Add-Proof 'Packaged compiler and sandboxed preview rebuilt Daybreak through Studio.'
+ Invoke-LabControl $w 'Library'
+ Invoke-LabControl $w 'Manage Daybreak'
+ Invoke-LabControl $w 'App settings'
+ $shortcut=Get-LabElement $w 'Desktop shortcut'
+ $shortcut.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+ Start-Sleep -Milliseconds 600
+ Invoke-LabControl $w 'Close'
+ $appLink=Join-Path $root 'Desktop\Daybreak.lnk'
+ $shell=New-Object -ComObject WScript.Shell
+ $appShort=$shell.CreateShortcut($appLink)
+ if($appShort.TargetPath -ne $exe -or $appShort.Arguments -notmatch '^--lab-profile=Personal --lab-app='){ throw 'App shortcut not bound to version and profile' }
+ Add-Proof 'App shortcut points to durable verified runtime and Personal profile outside every npm cache.'
+ Stop-LabTest $w
+ Confirm-Continuity
+ $run=Start-Process -FilePath $setup -ArgumentList '/S' -WorkingDirectory $root -WindowStyle Hidden -PassThru
+ if(!$run.WaitForExit(240000) -or $run.ExitCode -ne 0){throw "Installer failed $($run.ExitCode)"}
+ Add-Proof 'Per-user setup completed in the isolated root without modifying the real Start menu or registry.'
+}
+$labLink=Join-Path $root 'Start Menu\Artifacts Lab\Artifacts Lab.lnk'
+if(!(Test-Path $labLink)){throw 'Installer shortcut missing'}
+$shell=New-Object -ComObject WScript.Shell
+if($shell.CreateShortcut($labLink).TargetPath -ne $exe){throw 'Unexpected installed executable'}
+Start-Sleep -Milliseconds 750
+Start-Process -FilePath $labLink -WindowStyle Normal
+$w=Get-TestHost
+Get-SharedApp $w 'installer-launch'
+Confirm-Work $w
+Start-Process -FilePath $labLink -WindowStyle Normal
+$w=Get-TestHost
+Stop-LabTest $w
+Confirm-Continuity
+$appLink=Join-Path $root 'Desktop\Daybreak.lnk'
+$desktopShortcut=$shell.CreateShortcut($appLink)
+if($desktopShortcut.TargetPath -ne $exe -or $desktopShortcut.Arguments -notmatch '^--lab-profile=Personal --lab-app='){ throw 'Wrong shortcut' }
+Start-Process -FilePath $appLink -WindowStyle Normal
+$deadline=(Get-Date).AddSeconds(30)
+do {
+ $appHost=Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowTitle -eq 'Daybreak' } | Select-Object -first 1
+ if($appHost){break}
+ Start-Sleep -Milliseconds 250
+}while((Get-Date) -lt $deadline)
+if(!$appHost){throw 'Could not open independent Daybreak shortcut'}
+$null=Get-LabElement $appHost 'Reuse Continuity roast'
+Add-Proof 'Started Daybreak directly from its Windows desktop shortcut with no running Lab or Studio window. Saved brew still present.'
+if($Cirro) { & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo .local\independent.png) -WindowId $appHost.MainWindowHandle.ToInt64() -Title 'Daybreak' | Out-Host }
+$appHost.CloseMainWindow() | Out-Null
+Start-Sleep -Milliseconds 700
+Start-Process -FilePath $labLink -WindowStyle Normal
+$again=Get-TestHost
+if($again.Id -ne $appHost.Id){throw 'Tray host was not reused.'}
+Stop-LabTest $again
+Confirm-Continuity
+Add-Proof 'Tray host reused by installer shortcut. Closed and verified data.'
+$w=Start-FromNpm ('d'+[guid]::NewGuid().ToString('N').Substring(0,6))
+Get-SharedApp $w 'npx-after-setup'
+Stop-LabTest $w
+Confirm-Continuity
+Add-Proof 'PASS. Settings, app ID, source hash and stored data survived both directions and process restarts.'

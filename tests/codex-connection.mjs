@@ -1,0 +1,104 @@
+// Optional integration with a signed-in Codex CLI. Add one fixture for the
+// lifespan of these child processes. Never edit config, read keys or run a model.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { resolve, join } from 'node:path'
+import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { isolated } from './electron.mjs'
+import { inspectCodex } from '../src/agents/codex.ts'
+import { Gateway } from '../src/agents/index.ts'
+import { Registry } from '../src/core/registry.ts'
+import { Broker } from '../src/core/broker.ts'
+import { policyFor } from '../src/core/policy.ts'
+import { Connectors } from '../src/core/connectors.ts'
+import { hashSource } from '../src/core/build.ts'
+import { starter } from '../src/shared/project.ts'
+const root = isolated('codex-connection', { fresh: true })
+const policy = policyFor('Personal', root)
+const gateway = new Gateway(join(root, 'zero'), policy)
+const db = new Registry(policy)
+const connectors = new Connectors(db, gateway)
+const noop = () => {}
+const broker = new Broker(db, connectors, gateway, {
+  changed: noop,
+  approvals: noop,
+  attention: noop,
+  native: noop,
+  storage: noop,
+  shares: noop,
+})
+const p = db.add('Read word count', { provider: 'codex' }, 'studio')
+const hash = hashSource(starter)
+db.publishDraft(p.id, { hash, source: starter, js: '/*fixture*/' }, p.goal)
+db.release(p.id, hash)
+const caller = {
+  appId: p.id,
+  target: 'installed',
+  windowId: 3,
+  signal: AbortSignal.timeout(60000),
+  focused: () => true,
+  activated: () => true,
+  hash,
+  delta: noop,
+}
+const server = 'fixture_' + randomUUID().replaceAll('-', '')
+const orig = childProcess.spawn
+let processes = 0
+childProcess.spawn = function (binary, args, opts) {
+  assert.ok(binary.endsWith('codex.exe') && args[0] === 'app-server')
+  const prefix = 'mcp_servers.' + server + '.'
+  processes++
+  return orig(
+    binary,
+    [
+      ...args,
+      '-c',
+      prefix + 'command=' + JSON.stringify(process.execPath),
+      '-c',
+      prefix + 'args=' + JSON.stringify([resolve('tests/mcp-fixture.mjs')]),
+    ],
+    opts,
+  )
+}
+syncBuiltinESMExports()
+try {
+  await inspectCodex(
+    root,
+    caller.signal,
+    (all) => (gateway.connections = all.filter((t) => t.server === server)),
+  )
+  assert.equal(gateway.connections.length, 1, 'Codex did not export the synthetic tool')
+  const tool = gateway.connections[0].public
+  assert.equal(tool.tool, 'count_words')
+  assert.equal(tool.server, 'codex.' + server)
+  const exec = () => broker.call(caller, 'tool', [tool.server, tool.tool, { text: 'one two three' }])
+  const denied = exec()
+  assert.equal(processes, 1)
+  broker.respond(broker.approvals()[0].id, 'deny')
+  await assert.rejects(denied, /denied/)
+  assert.equal(processes, 1)
+  const accepted = exec()
+  const a = broker.approvals()[0]
+  assert.ok(a.detail.includes('one two three'))
+  broker.respond(a.id, 'allow')
+  assert.equal((await accepted).count, 3)
+  assert.equal(processes, 2)
+  assert.equal((await exec()).count, 3)
+  assert.equal(processes, 3)
+  assert.equal(db.all('grant', p.id)[0].binding, gateway.connections[0].fingerprint)
+  gateway.connections[0].fingerprint = 'changed'
+  await assert.rejects(exec(), /changed/)
+  assert.equal(processes, 3)
+  db.setPolicy('codexTools', false)
+  broker.reconcile()
+  assert.ok(!connectors.tools.find((t) => t.server === tool.server))
+  await assert.rejects(exec(), /policy|blocked|disabled|off/i)
+  console.log(
+    'PASS real Codex CLI discovery and tool calls. Local word count only. Denied, remembered, changed binding and disabled by policy. No model turn.',
+  )
+} finally {
+  childProcess.spawn = orig
+  syncBuiltinESMExports()
+  db.close()
+}

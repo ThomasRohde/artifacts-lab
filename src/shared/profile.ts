@@ -1,0 +1,43 @@
+import type { Provider } from './agent'
+export type Profile = 'Personal' | 'Work'
+export const switches = [
+  'everyday',
+  'publicData',
+  'codexUsage',
+  'codexTools',
+  'device',
+  'handover',
+  'attachments',
+  'background',
+  'localPackages',
+  'sharing',
+  'nativeFiles',
+  'clipboard',
+  'yolo',
+  'customMcp',
+] as const
+export type Switch = (typeof switches)[number]
+export type Policy = {
+  everyday: boolean
+  publicData: boolean
+  codexUsage: boolean
+  codexTools: boolean
+  device: boolean
+  profile: Profile
+  managed: boolean
+  providers: Provider[]
+  copilotLogin?: string
+  copilotHost: string
+  handover: boolean
+  tools: string[]
+  localPackages: boolean
+  nativeFiles: boolean
+  clipboard: boolean
+  sharing: boolean
+  attachments: boolean
+  background: boolean
+  yolo: boolean
+  telemetry: false
+  customMcp: boolean
+  storage: string
+}

@@ -1,0 +1,475 @@
+Unicode true
+RequestExecutionLevel user
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!include "x64.nsh"
+Name "Artifacts Lab"
+OutFile "${OUTPUT}"
+Icon "..\dist\icons\lab.ico"
+UninstallIcon "..\dist\icons\lab.ico"
+SetCompressor /SOLID lzma
+SetCompressorDictSize 32
+ShowInstDetails nevershow
+InstallDir "$LOCALAPPDATA\Programs\Artifacts Lab"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey /LANG=1033 "ProductName" "Artifacts Lab"
+VIAddVersionKey /LANG=1033 "FileDescription" "Artifacts Lab installer"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Artifacts Lab · local build"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
+!define MUI_ICON "..\dist\icons\lab.ico"
+!define MUI_UNICON "..\dist\icons\lab.ico"
+!include "Win\COM.nsh"
+!include "WordFunc.nsh"
+!include "nsDialogs.nsh"
+!define REGROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtifactsLab"
+!define RUNTIME "$INSTDIR\Versions\${BUILD}"
+!define APP "${RUNTIME}\Artifacts Lab.exe"
+!define LINK "$StartFolder\Artifacts Lab.lnk"
+!define PROFILE "--lab-profile=Personal"
+
+Var TestRoot
+Var StartFolder
+Var Only
+Var Stage
+Var State
+Var Choice
+Var Target
+Var Installed
+Var ProfileVersion
+Var TitleText
+Var ActionText
+Var Description
+Var Note
+Var Sheet
+Var Logo
+Var Detail
+
+ManifestDPIAware true
+BrandingText " "
+!insertmacro MUI_PAGE_INIT
+!insertmacro MUI_PAGE_FUNCTION_FULLWINDOW
+Page custom Welcome ContinueSetup
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW Progress
+!insertmacro MUI_PAGE_INSTFILES
+Page custom Finish OpenLab
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+; Read the shell link without executing it or asking Windows to resolve a missing file.
+Function InspectLink
+  StrCpy $Target ""
+  StrCpy $3 ""
+  StrCpy $4 ""
+  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+  ${If} $0 P<> 0
+    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+    ${If} $1 P<> 0
+      ${IPersistFile::Load} $1 '("${LINK}",0).r2'
+      ${If} $2 = 0
+        ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,4).r2'
+        ${If} $2 = 0
+          ${IShellLink::GetArguments} $0 '(.r4,${NSIS_MAX_STRLEN}).r2'
+          ${If} $2 = 0
+          ${AndIf} $4 == "${PROFILE}"
+            StrCpy $Target $3
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      ${IUnknown::Release} $1 ""
+    ${EndIf}
+    ${IUnknown::Release} $0 ""
+  ${EndIf}
+FunctionEnd
+
+; A filename alone is never permission to replace a shortcut or uninstaller.
+Function Detect
+  StrCpy $State "conflict"
+  StrCpy $Target ""
+  StrCpy $Installed ""
+  IfFileExists "$INSTDIR\Artifacts Lab.exe" done
+  IfFileExists "${RUNTIME}\*.*" 0 inspectStart
+  IfFileExists "${APP}" 0 done
+  IfFileExists "${RUNTIME}\resources\app.asar" 0 done
+  IfFileExists "${RUNTIME}\resources\esbuild.exe" 0 done
+  ClearErrors
+  FileOpen $2 "${RUNTIME}\.lab-build" r
+  IfErrors done
+  FileRead $2 $3 13
+  FileClose $2
+  StrCmp $3 "Artifacts Lab" 0 done
+  ClearErrors
+  ${GetFileVersion} "${APP}" $2
+  IfErrors done
+  StrCmp $2 "${VERSION}.0" 0 done
+inspectStart:
+  IfFileExists "${LINK}" owned
+  IfFileExists "$INSTDIR\Uninstall.exe" done
+  ${If} $TestRoot == ""
+    ReadRegStr $0 HKCU "${REGROOT}" "UninstallString"
+    StrCmp $0 "" +2
+    Return
+  ${EndIf}
+  StrCpy $State "install"
+  IfFileExists "${APP}" 0 checkProfile
+  StrCpy $State "register"
+  Goto checkProfile
+owned:
+  IfFileExists "$INSTDIR\Uninstall.exe" 0 done
+  ${If} $TestRoot == ""
+    ReadRegStr $0 HKCU "${REGROOT}" "InstallLocation"
+    StrCmp $0 "$INSTDIR" 0 done
+    ReadRegStr $0 HKCU "${REGROOT}" "UninstallString"
+    StrCmp $0 '"$INSTDIR\Uninstall.exe"' 0 done
+  ${EndIf}
+  ClearErrors
+  Call InspectLink
+  StrCmp $Target "" done
+  ${GetParent} "$Target" $0
+  ${GetFileName} "$0" $1
+  StrCmp $Target "$INSTDIR\Versions\$1\Artifacts Lab.exe" 0 done
+  IfFileExists "$0\resources\app.asar" 0 done
+  ClearErrors
+  FileOpen $2 "$0\.lab-build" r
+  IfErrors done
+  FileRead $2 $3 13
+  FileClose $2
+  StrCmp $3 "Artifacts Lab" 0 done
+  ClearErrors
+  GetDLLVersion "$Target" $2 $3
+  IfErrors done
+  IntOp $4 $2 >> 16
+  IntOp $5 $2 & 65535
+  IntOp $6 $3 >> 16
+  StrCpy $Installed "$4.$5.$6"
+  StrCpy $4 $1 -13
+  StrCmp $4 "$Installed" 0 done
+  ${VersionCompare} "$Installed" "${VERSION}" $2
+  ${If} $2 == 1
+    StrCpy $State "newer"
+  ${ElseIf} $2 == 2
+    StrCpy $State "upgrade"
+  ${ElseIf} $Target == "${APP}"
+    StrCpy $State "current"
+  ${EndIf}
+checkProfile:
+  ; Even a portable or npm launch may have moved Personal past this installer.
+  ClearErrors
+  FileOpen $0 "$ProfileVersion" r
+  IfErrors done
+  FileRead $0 $1 32
+  FileClose $0
+  ${VersionCompare} "$1" "${VERSION}" $2
+  ${If} $2 == 1
+    ${VersionCompare} "$1" "$Installed" $2
+    ${If} $2 == 1
+      StrCpy $State "protected"
+    ${EndIf}
+  ${EndIf}
+done:
+  ClearErrors
+FunctionEnd
+
+Function .onInit
+  SetShellVarContext current
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "This build requires 64-bit Windows." /SD IDOK
+    Abort
+  ${EndIf}
+  SetRegView 64
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Artifacts Lab"
+  StrCpy $StartFolder "$SMPROGRAMS\Artifacts Lab"
+  StrCpy $ProfileVersion "$LOCALAPPDATA\Artifacts Lab\Profiles\Personal\host-version.txt"
+  ReadEnvStr $TestRoot "ARTIFACTS_LAB_TEST_ROOT"
+  ${If} $TestRoot != ""
+    StrCpy $INSTDIR "$TestRoot\Programs\Artifacts Lab"
+    StrCpy $StartFolder "$TestRoot\Start Menu\Artifacts Lab"
+    StrCpy $ProfileVersion "$TestRoot\Profiles\Personal\host-version.txt"
+  ${EndIf}
+  StrCpy $Only "no"
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/ProvisionOnly" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Only "yes"
+    Return
+  ${EndIf}
+  Call Detect
+  StrCpy $Choice $State
+FunctionEnd
+
+Function RenderPage
+  nsDialogs::Create 1044
+  Pop $Sheet
+  SetCtlColors $Sheet "" "FFFFFF"
+  ${NSD_CreateIcon} 20u 18u 26u 26u ""
+  Pop $0
+  SetCtlColors $0 "" "FFFFFF"
+  ${NSD_SetIconFromInstaller} $0 $Logo
+  ${NSD_CreateLabel} 48u 21u 245u 18u "Artifacts Lab"
+  Pop $0
+  CreateFont $1 "Segoe UI" 12 600
+  SendMessage $0 ${WM_SETFONT} $1 0
+  SetCtlColors $0 "192337" "FFFFFF"
+  ${NSD_CreateLabel} 20u 59u 282u 27u "$TitleText"
+  Pop $0
+  CreateFont $1 "Segoe UI" 17 600
+  SendMessage $0 ${WM_SETFONT} $1 0
+  SetCtlColors $0 "182137" "FFFFFF"
+  ${NSD_CreateLabel} 21u 92u 274u 46u "$Description"
+  Pop $0
+  CreateFont $1 "Segoe UI" 10 400
+  SendMessage $0 ${WM_SETFONT} $1 0
+  SetCtlColors $0 "414E65" "FFFFFF"
+  ${NSD_CreateLabel} 21u 148u 274u 34u "$Note"
+  Pop $Detail
+  CreateFont $1 "Segoe UI" 9 500
+  SendMessage $Detail ${WM_SETFONT} $1 0
+  SetCtlColors $Detail "335FC1" "FFFFFF"
+  Call muiPageLoadFullWindow
+  GetDlgItem $0 $HWNDPARENT 3
+  ShowWindow $0 ${SW_HIDE}
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:$ActionText"
+  GetDlgItem $0 $HWNDPARENT 2
+  ${If} $ActionText == "Open Lab"
+    EnableWindow $0 1
+    SendMessage $0 ${WM_SETTEXT} 0 "STR:Close"
+  ${ElseIf} $ActionText == "Close"
+    ShowWindow $0 ${SW_HIDE}
+  ${EndIf}
+  nsDialogs::Show
+  Call muiPageUnloadFullWindow
+  ${NSD_FreeIcon} $Logo
+FunctionEnd
+
+Function Welcome
+  StrCpy $ActionText "Open Lab"
+  StrCpy $Note "Version $Installed for Windows"
+  ${If} $Choice == "current"
+    StrCpy $TitleText "You're up to date"
+    StrCpy $Description "Open your library now, or find Artifacts Lab in the Start menu when you're ready."
+  ${ElseIf} $Choice == "newer"
+    StrCpy $TitleText "You have a newer version"
+    StrCpy $Description "This installer is for ${VERSION}. Open your installed copy to continue."
+  ${ElseIf} $Choice == "upgrade"
+    StrCpy $TitleText "Update Artifacts Lab"
+    StrCpy $Description "Your apps, data and settings stay in place. If Lab is open, quit it from the system tray before updating."
+    StrCpy $Note "From version $Installed to ${VERSION}"
+    StrCpy $ActionText "Update"
+  ${ElseIf} $Choice == "register"
+    StrCpy $TitleText "Add Lab to Start"
+    StrCpy $Description "Setup found Artifacts Lab ${VERSION} on this PC. Use the existing copy and add a shortcut to the Start menu."
+    StrCpy $Note "Your library and settings stay in place."
+    StrCpy $ActionText "Add to Start"
+  ${ElseIf} $Choice == "install"
+    StrCpy $TitleText "Install Artifacts Lab"
+    StrCpy $Description "Create and run your own Windows apps. Setup adds Artifacts Lab to the Start menu for this Windows account."
+    StrCpy $Note "Version ${VERSION} for Windows x64"
+    StrCpy $ActionText "Install"
+  ${Else}
+    StrCpy $ActionText "Close"
+    StrCpy $Note "Setup hasn't changed any files."
+    ${If} $Choice == "protected"
+      StrCpy $TitleText "Your library needs a newer Lab"
+      StrCpy $Description "Reopen the copy you used most recently, or run its installer. This version is too old for your Personal library."
+    ${Else}
+      StrCpy $TitleText "Check your installation"
+      StrCpy $Description "Setup couldn't verify an existing shortcut or program file. Check Artifacts Lab in Windows Settings under Apps before trying again."
+    ${EndIf}
+  ${EndIf}
+  Call RenderPage
+FunctionEnd
+
+Function OpenLab
+  ClearErrors
+  ${GetParent} "$Target" $0
+  SetOutPath "$0"
+  Exec '"$Target" ${PROFILE}'
+  IfErrors 0 opened
+  MessageBox MB_ICONEXCLAMATION "Windows couldn't open Artifacts Lab. Try opening it from the Start menu."
+  Abort
+opened:
+  SetErrorLevel 0
+  Quit
+FunctionEnd
+
+Function ContinueSetup
+  ${If} $ActionText == "Close"
+    SetErrorLevel 3
+    Quit
+  ${EndIf}
+  Call Detect
+  ${If} $Choice != $State
+    MessageBox MB_ICONINFORMATION "The installation changed while setup was open. Reopen setup to check the new version."
+    Quit
+  ${EndIf}
+  ${If} $ActionText == "Open Lab"
+    Call OpenLab
+  ${EndIf}
+  ${If} $Choice == "upgrade"
+    ; OPEN_EXISTING, no writes. Windows denies write access to an active image.
+    System::Call 'kernel32::CreateFileW(w "$Target",i 0x40000000,i 7,p 0,i 3,i 0,p 0)p.r0'
+    ${If} $0 P= -1
+      MessageBox MB_ICONINFORMATION "Quit Artifacts Lab from the system tray, then choose Update again. If Lab is closed, check access to the install folder."
+      Abort
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
+  ${EndIf}
+FunctionEnd
+
+Function Progress
+  SetAutoClose true
+  ${If} $Choice == "upgrade"
+    !insertmacro MUI_HEADER_TEXT "Updating Artifacts Lab" "Preparing version ${VERSION} for your Windows account."
+  ${Else}
+    !insertmacro MUI_HEADER_TEXT "Installing Artifacts Lab" "Preparing version ${VERSION} for your Windows account."
+  ${EndIf}
+  ShowWindow $mui.InstFilesPage.Text ${SW_HIDE}
+FunctionEnd
+
+Function Finish
+  StrCpy $Target "${APP}"
+  StrCpy $TitleText "Artifacts Lab is ready"
+  StrCpy $Description "Open your library now or find Artifacts Lab in the Start menu whenever you're ready."
+  StrCpy $Note "Version ${VERSION} for Windows"
+  StrCpy $ActionText "Open Lab"
+  Call RenderPage
+FunctionEnd
+
+Section "Windows application"
+  SetShellVarContext current
+  ${If} $Only != "yes"
+    Call Detect
+    StrCmp $State $Choice 0 occupied
+    StrCmp $State "current" success
+    StrCmp $State "newer" success
+    StrCmp $State "protected" occupied
+    StrCmp $State "conflict" occupied
+    ${If} $State == "upgrade"
+      ; A registered upgrade requires the explicit Update action.
+      IfSilent occupied
+    ${EndIf}
+  ${EndIf}
+  SetDetailsPrint none
+  CreateDirectory "$INSTDIR\Versions"
+  IfFileExists "${APP}" provisioned
+  GetTempFileName $Stage "$INSTDIR\Versions"
+  Delete "$Stage"
+  CreateDirectory "$Stage"
+  SetOutPath "$Stage"
+  SetOverwrite off
+  ClearErrors
+  File /r "${PAYLOAD}\*"
+  IfErrors failed
+  SetOutPath "$INSTDIR"
+  ClearErrors
+  Rename "$Stage" "${RUNTIME}"
+  IfErrors race
+  Goto provisioned
+race:
+  IfFileExists "${APP}" provisioned failed
+provisioned:
+  ${If} $Only == "yes"
+    Goto success
+  ${EndIf}
+  Call Detect
+  StrCmp $State "current" success
+  ${If} $Choice == "upgrade"
+    StrCmp $State "upgrade" 0 occupied
+  ${Else}
+    StrCmp $State "register" 0 occupied
+  ${EndIf}
+  SetOutPath "${RUNTIME}"
+  CreateDirectory "$StartFolder"
+  ; Stage both entries before switching. Never overwrite another setup's backups.
+  IfFileExists "${LINK}.previous" occupied
+  IfFileExists "$INSTDIR\Uninstall.exe.previous" occupied
+  IfFileExists "$StartFolder\Lab-${BUILD}.lnk" occupied
+  IfFileExists "$INSTDIR\Uninstall-${BUILD}.exe" occupied
+  ClearErrors
+  CreateShortcut "$StartFolder\Lab-${BUILD}.lnk" "${APP}" "${PROFILE}"
+  IfErrors failed
+  WriteUninstaller "$INSTDIR\Uninstall-${BUILD}.exe"
+  IfErrors cleanup
+  ${If} $Choice == "upgrade"
+    Rename "${LINK}" "${LINK}.previous"
+    IfErrors cleanup
+    Rename "$INSTDIR\Uninstall.exe" "$INSTDIR\Uninstall.exe.previous"
+    IfErrors undoLink
+  ${EndIf}
+  Rename "$INSTDIR\Uninstall-${BUILD}.exe" "$INSTDIR\Uninstall.exe"
+  IfErrors undo
+  Rename "$StartFolder\Lab-${BUILD}.lnk" "${LINK}"
+  IfErrors undoNew
+  ${If} $TestRoot == ""
+    SetRegView 64
+    WriteRegStr HKCU "${REGROOT}" "DisplayName" "Artifacts Lab"
+    WriteRegStr HKCU "${REGROOT}" "DisplayVersion" "${VERSION}"
+    WriteRegStr HKCU "${REGROOT}" "InstallLocation" "$INSTDIR"
+    WriteRegStr HKCU "${REGROOT}" "DisplayIcon" "${APP}"
+    WriteRegStr HKCU "${REGROOT}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+    WriteRegDWORD HKCU "${REGROOT}" "NoModify" 1
+    WriteRegDWORD HKCU "${REGROOT}" "NoRepair" 1
+  ${EndIf}
+  ${If} $Choice == "upgrade"
+    Delete "${LINK}.previous"
+    Delete "$INSTDIR\Uninstall.exe.previous"
+  ${EndIf}
+  Goto success
+undoNew:
+  Delete "$INSTDIR\Uninstall.exe"
+undo:
+  ${If} $Choice == "upgrade"
+    Rename "$INSTDIR\Uninstall.exe.previous" "$INSTDIR\Uninstall.exe"
+undoLink:
+    Rename "${LINK}.previous" "${LINK}"
+  ${EndIf}
+cleanup:
+  Delete "$StartFolder\Lab-${BUILD}.lnk"
+  Delete "$INSTDIR\Uninstall-${BUILD}.exe"
+  Goto failed
+occupied:
+  MessageBox MB_ICONINFORMATION "Setup couldn't verify this installation. Reopen setup to review your options." /SD IDOK
+  SetErrorLevel 3
+  Abort
+failed:
+  MessageBox MB_ICONSTOP "Setup could not finish. Check available disk space and access to your local Programs folder." /SD IDOK
+  SetErrorLevel 2
+  Abort
+success:
+  SetErrorLevel 0
+SectionEnd
+
+Section "Uninstall"
+  SetShellVarContext current
+  StrCpy $StartFolder "$SMPROGRAMS\Artifacts Lab"
+  ReadEnvStr $TestRoot "ARTIFACTS_LAB_TEST_ROOT"
+  ${If} $TestRoot != ""
+    StrCpy $StartFolder "$TestRoot\Start Menu\Artifacts Lab"
+    StrCmp $INSTDIR "$TestRoot\Programs\Artifacts Lab" unvalid unstop
+  ${EndIf}
+  StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Artifacts Lab" unvalid unstop
+unstop:
+  Abort
+unvalid:
+  ; Keep user data and any other versions intact. Delete only the shipped files.
+  ClearErrors
+  Delete "$INSTDIR\Versions\${BUILD}\Artifacts Lab.exe"
+  ${If} ${Errors}
+    MessageBox MB_ICONSTOP "Quit Artifacts Lab and all of its apps from the tray first." /SD IDOK
+    Abort
+  ${EndIf}
+  !include "..\out\uninstall-files.nsh"
+  Delete "$StartFolder\Artifacts Lab.lnk"
+  RMDir "$StartFolder"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR\Versions"
+  RMDir "$INSTDIR"
+  ${If} $TestRoot == ""
+    SetRegView 64
+    DeleteRegKey HKCU "${REGROOT}"
+  ${EndIf}
+SectionEnd

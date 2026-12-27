@@ -1,0 +1,139 @@
+import { execFileSync } from 'node:child_process'
+import { join, resolve, dirname } from 'node:path'
+import { existsSync, mkdirSync, lstatSync, realpathSync } from 'node:fs'
+import { z } from 'zod'
+import { providers, type Provider } from '../shared/agent'
+import type { Profile, Policy, Switch } from '../shared/profile'
+import { usageTool, activityTool, usageServer } from '../shared/capabilities'
+
+const work = z
+  .object({
+    copilotLogin: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/)
+      .optional(),
+    copilotHost: z
+      .string()
+      .regex(/^(github\.com|[a-z0-9-]+\.ghe\.com)$/)
+      .default('github.com'),
+    providers: z.array(z.literal('copilot')).default([]),
+    tools: z.array(z.literal('lab-device/vitals')).default([]),
+    localPackages: z.boolean().default(false),
+    attachments: z.boolean().default(false),
+    sharing: z.boolean().default(false),
+    background: z.boolean().default(false),
+  })
+  .strict()
+
+export function policyFor(profile: Profile, base: string, document?: string): Policy {
+  const storage = join(resolve(base), 'Profiles', profile)
+  if (profile === 'Personal')
+    return {
+      profile,
+      storage,
+      managed: false,
+      everyday: true,
+      publicData: true,
+      codexUsage: true,
+      codexTools: true,
+      device: true,
+      providers: [...providers],
+      handover: true,
+      tools: ['*'],
+      localPackages: true,
+      nativeFiles: true,
+      clipboard: true,
+      sharing: true,
+      attachments: true,
+      background: true,
+      yolo: true,
+      telemetry: false,
+      customMcp: true,
+      copilotHost: 'github.com',
+    }
+  let cfg = work.parse({}),
+    managed = false
+  if (document)
+    try {
+      cfg = work.parse(JSON.parse(document))
+      managed = true
+    } catch {}
+  return {
+    profile,
+    storage,
+    managed,
+    ...cfg,
+    everyday: false,
+    publicData: false,
+    codexUsage: false,
+    codexTools: false,
+    device: cfg.tools.includes('lab-device/vitals'),
+    providers: cfg.copilotLogin ? cfg.providers : [],
+    handover: false,
+    nativeFiles: false,
+    clipboard: false,
+    yolo: false,
+    customMcp: false,
+    telemetry: false,
+  }
+}
+export function exchangeFolder(policy: Policy) {
+  requireOption(policy, 'localPackages')
+  if (policy.profile !== 'Work') return
+  const folder = join(policy.storage, 'Exchange')
+  mkdirSync(folder, { recursive: true })
+  if (
+    lstatSync(folder).isSymbolicLink() ||
+    realpathSync.native(folder).toLowerCase() !== folder.toLowerCase()
+  )
+    throw Error('Use the Work Exchange folder without directory links.')
+  return folder
+}
+export function checkExchange(policy: Policy, path: string) {
+  const folder = exchangeFolder(policy)
+  if (
+    folder &&
+    (dirname(resolve(path)).toLowerCase() !== folder.toLowerCase() ||
+      path.slice(2).includes(':') ||
+      (existsSync(path) && (lstatSync(path).isSymbolicLink() || lstatSync(path).nlink !== 1)))
+  )
+    throw Error('Work packages must stay directly inside the Work Exchange folder.')
+}
+export function machinePolicy() {
+  try {
+    const out = execFileSync(
+      join(process.env.SystemRoot!, 'System32', 'reg.exe'),
+      ['query', 'HKLM\\SOFTWARE\\Artifacts Lab', '/v', 'WorkPolicy', '/reg:64'],
+      { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 },
+    )
+    return out.match(/WorkPolicy\s+REG_SZ\s+(.+)/)?.[1]?.trim()
+  } catch {
+    return undefined
+  }
+}
+export function requireProvider(policy: Policy, id: Provider, runtime = false) {
+  if (!policy.providers.includes(id))
+    throw Error('Blocked by ' + policy.profile + ' policy. No credentials were loaded.')
+  if (runtime && (policy.profile === 'Work' || id !== 'codex'))
+    throw Error('Runtime AI is not enabled for this account and profile.')
+}
+export function canUseTool(policy: Policy, server: string, tool: string) {
+  if (!policy.tools.some((k) => k === '*' || k === server + '/' + tool)) return false
+  if (server === 'lab-device') return policy.device && tool === 'vitals'
+  if (server === usageServer)
+    return (
+      policy.profile === 'Personal' &&
+      policy.codexUsage &&
+      policy.providers.includes('codex') &&
+      (tool === usageTool || tool === activityTool)
+    )
+  if (server.startsWith('codex.'))
+    return policy.profile === 'Personal' && policy.codexTools && policy.providers.includes('codex')
+  return policy.customMcp
+}
+export function requireTool(policy: Policy, server: string, tool: string) {
+  if (!canUseTool(policy, server, tool)) throw Error('Tool blocked by ' + policy.profile + ' policy.')
+}
+export function requireOption(policy: Policy, key: Switch) {
+  if (!policy[key]) throw Error('Blocked by ' + policy.profile + ' policy · ' + key)
+}

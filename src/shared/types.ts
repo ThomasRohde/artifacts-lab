@@ -1,0 +1,261 @@
+import type { Source, Manifest, JobPlan } from './project'
+import type { Provider, Agent, AgentSettings, Attachment, KeyRecord, Billing } from './agent'
+import type { Policy, Profile, Switch } from './profile'
+
+export type Media = { name: string; mime: string; hash: string }
+export type Selection = { path: string; tag: string; text: string }
+export type RequestDraft = { text: string; media: Media[]; selection?: Selection }
+export type RequestItem = RequestDraft & { id: string; route?: AgentSettings }
+export type ConversationEvent = { title: string; detail?: string; error?: boolean; time: number }
+export type Message = {
+  id: string
+  appId: string
+  at: number
+  provider: Provider
+  billing?: Billing
+  model?: string
+  request: RequestItem
+  response: string
+  finished?: number
+  stage: 'running' | 'complete' | 'failure' | 'stopped' | 'handover'
+  events: ConversationEvent[]
+  context?: { tokens: number; limit?: number }
+  changed?: string[]
+  before?: Media
+  after?: Media
+  hash?: string
+  review?: boolean
+}
+export type Project = {
+  id: string
+  created: number
+  modified: number
+  goal: string
+  origin?: 'studio' | 'import'
+  access?: 'everyday' | 'ask'
+  askFor?: string[]
+  manifest: Manifest
+  settings: AgentSettings
+  runtime?: AgentSettings
+  draftHash?: string
+  failed?: string
+  installed?: { hash: string; version: number; manifest: Manifest; at: number }
+  pinned: boolean
+  desktop?: boolean
+  handover?: AgentSettings
+  queue: RequestItem[]
+  paused: boolean
+  active?: string
+  previewAt?: number
+  archived?: boolean
+  input: RequestDraft
+  lastSelection?: Selection
+}
+export type Version = {
+  id: string
+  appId: string
+  at: number
+  label: string
+  hash: string
+  kind: 'auto' | 'manual' | 'release'
+  data?: string
+  version?: number
+  schema: number
+}
+export type Job = JobPlan & {
+  id: string
+  appId: string
+  enabled: boolean
+  next: number
+  scheduleOnce?: boolean
+  blocked?: string
+  last?: number
+  error?: string
+  busy?: boolean
+}
+export type Grant = {
+  id: string
+  appId: string
+  action: string
+  at: number
+  service?: string
+  automatic?: boolean
+  binding?: string
+}
+export type Share = { id: string; owner: string; target: string; key: string; write: boolean }
+export type Choice = 'allow' | 'once' | 'deny' | 'yolo' | 'allowMetered'
+export type Approval = {
+  windowId?: number
+  yolo?: boolean
+  metered?: boolean
+  summary?: string
+  mayWrite?: boolean
+  service?: string
+
+  id: string
+  appId: string
+  action: string
+  detail: string
+  job?: string
+  preview: boolean
+  time: number
+  onceOnly: boolean
+}
+export type Server = {
+  id: string
+  name: string
+  command: string
+  args: string[]
+  error?: string
+  enabled: boolean
+}
+export type Tool = {
+  server: string
+  tool: string
+  description: string
+  inputSchema: object
+  service?: string
+  label?: string
+  source?: 'built-in' | 'codex' | 'local'
+  readOnly?: boolean
+}
+export type Activity = {
+  id: string
+  appId?: string
+  at: number
+  title: string
+  detail: string
+  kind: 'done' | 'error' | 'running' | 'info'
+  job?: string
+  turn?: string
+}
+export type Retention = { historyDays: 30 | 60 | 90 | 365; previewDays: 7 | 14 | 30 | 90 }
+export const defaults: Retention = { historyDays: 30, previewDays: 7 }
+export type Settings = {
+  limits?: Partial<Record<Switch, boolean>>
+  retention?: Retention
+  theme: 'System' | 'Light' | 'Dark'
+  runtime?: AgentSettings
+  preferred: Provider
+  notifications: boolean
+  desktop: boolean
+}
+export type Snapshot = {
+  policy: Policy
+  settings: Settings
+  theme: 'light' | 'dark'
+  projects: Project[]
+  agents: Agent[]
+  key?: KeyRecord
+  discovering: boolean
+  tools: Tool[]
+  servers: Server[]
+  grants: Grant[]
+  shares: Share[]
+  jobs: Job[]
+  approvals: Approval[]
+  activity: Activity[]
+  realPreview?: string
+  openIds: string[]
+  yolo: string[]
+  version: string
+  build: string
+}
+export type StudioData = { messages: Message[]; versions: Version[]; count: number; keys: string[] }
+export type Bounds = { x: number; y: number; width: number; height: number }
+export type ShellEvent =
+  | { kind: 'change' }
+  | { kind: 'message'; message: Message }
+  | {
+      kind: 'navigate'
+      page: 'Studio' | 'Activity' | 'Connections' | 'Settings' | 'Library'
+      appId?: string
+      panel?: string
+    }
+  | { kind: 'toast'; text: string }
+  | { kind: 'preview'; appId: string; state: string }
+  | { kind: 'backdrop'; appId: string; url: string }
+  | { kind: 'previewShortcut'; appId: string; key: 'toggle' | 'select' }
+  | { kind: 'selection'; appId: string; value: Selection | null }
+export type ActionMap = {
+  key: [{ command: 'save' | 'remove'; value?: string; model?: string; label?: string }, void]
+  snapshot: [null, Snapshot]
+  studio: [{ id: string; limit: number }, StudioData]
+  refresh: [null, void]
+  profile: [Profile, void]
+  settings: [Partial<Settings>, void]
+  policy: [{ key: Switch; enabled: boolean }, void]
+  retention: [Retention, void]
+  dataFolder: [null, void]
+  access: [{ id: string; mode: 'default' | 'everyday' | 'ask' }, void]
+  preferences: [{ id: string; settings: AgentSettings }, void]
+  create: [{ input: RequestDraft; settings: AgentSettings }, string]
+  send: [{ id: string; input: RequestDraft }, void]
+  cancel: [string, void]
+  queue: [
+    {
+      id: string
+      action: 'remove' | 'edit' | 'up' | 'down' | 'pause' | 'resume'
+      item?: string
+      text?: string
+    },
+    void,
+  ]
+  draft: [{ id: string; input: RequestDraft }, void]
+  handover: [{ id: string; summary?: string; cancel?: boolean }, void]
+  capture: [string, Media]
+  attach: [Attachment, Media]
+  media: [string, string]
+  reviewNative: [{ id: string; enabled: boolean }, void]
+  preview: [
+    {
+      id?: string
+      bounds?: Bounds
+      select?: boolean
+      hide?: boolean
+      restart?: boolean
+      reset?: boolean
+    },
+    void,
+  ]
+  source: [{ id: string; hash?: string }, Source]
+  saveSource: [{ id: string; source: Source }, void]
+  openFolder: [string, void]
+  saveCheckpoint: [{ id: string; label: string }, void]
+  deleteCheckpoint: [{ id: string; version: string }, void]
+  restore: [{ id: string; version: string; replace?: boolean }, void]
+  install: [{ id: string; desktop: boolean }, void]
+  launch: [string, void]
+  pin: [string, void]
+  runtime: [{ id: string; route?: AgentSettings }, void]
+  shortcut: [{ id: string; desktop: boolean }, void]
+  remove: [{ id: string; erase: boolean }, void]
+  recover: [string, void]
+  importApp: [null, string | undefined]
+  exportApp: [{ id: string; installed: boolean }, boolean]
+  respond: [{ id: string; choice: Choice }, void]
+  revoke: [string, void]
+  yolo: [{ id: string; on: boolean }, void]
+  share: [Omit<Share, 'id'>, void]
+  unshare: [string, void]
+  job: [{ id: string; action: 'run' | 'cancel' | 'toggle' | 'remove' }, void]
+  server: [
+    {
+      action: 'add' | 'remove' | 'retry'
+      id?: string
+      command?: string
+      args?: string[]
+      name?: string
+    },
+    void,
+  ]
+  dismiss: [string, void]
+  copy: [string, void]
+  providerHelp: [Provider, void]
+  quit: [null, void]
+}
+export type Shell = {
+  call: <K extends keyof ActionMap>(key: K, value: ActionMap[K][0]) => Promise<ActionMap[K][1]>
+  on: (handler: (event: ShellEvent) => void) => () => void
+}
+export const emptyDraft = (): RequestDraft => ({ text: '', media: [] })
