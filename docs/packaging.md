@@ -16,12 +16,12 @@ Builds are unsigned. The checksums help detect changes after a trusted local bui
 
 ## Choose a launch method
 
-- **Setup** — Run `release\Artifacts-Lab-1.2.1-Setup.exe`. Setup is per-user. It adds a Start menu entry and an uninstaller. Setup checks the current shortcut, registration and runtime before offering an action. No administrator access is requested by the installer.
+- **Setup** — Run `release\Artifacts-Lab-1.2.2-Setup.exe`. Setup is per-user. It adds a Start menu entry and an uninstaller. Setup checks the current shortcut, registration and runtime before offering an action. No administrator access is requested by the installer.
 - **Portable** — Keep `release\Windows` intact. Run `Artifacts Lab.exe`. A shortcut created here points to this copy, so keep it in place. A stable installed or npm version is preferable for long-lived shortcuts.
 - **Local npm** — Use the private tarball below. The package is named `artifacts-lab` and contains a single bin. Only the explicit tarball command is available from this project. A bare `npx artifacts-lab` could resolve an unrelated public package.
 
 ```powershell
-$tgz = (Resolve-Path .\release\artifacts-lab-1.2.1.tgz).Path
+$tgz = (Resolve-Path .\release\artifacts-lab-1.2.2.tgz).Path
 npx.cmd --yes --offline "--package=$tgz" artifacts-lab
 ```
 
@@ -50,7 +50,7 @@ Libraries, settings and app data live under `%LOCALAPPDATA%\Artifacts Lab\Profil
 
 ## GitHub updates
 
-Use the [official release page](https://github.com/ThomasRohde/artifacts-lab/releases/latest) for the initial download. Compare the output of `Get-FileHash .\Artifacts-Lab-1.2.1-Setup.exe -Algorithm SHA256` with the matching line in `SHA256SUMS.txt`. The update signature is separate from Windows Authenticode. The installer has no Authenticode signature.
+Use the [official release page](https://github.com/ThomasRohde/artifacts-lab/releases/latest) for the initial download. Compare the output of `Get-FileHash .\Artifacts-Lab-1.2.2-Setup.exe -Algorithm SHA256` with the matching line in `SHA256SUMS.txt`. The update signature is separate from Windows Authenticode. The installer has no Authenticode signature.
 
 When the GitHub build owns the Start shortcut, Personal checks the public GitHub API for the latest stable version on startup when due and roughly daily while running. GitHub receives the network request and Lab updater user agent. The request includes no project data, account credentials or profile ID. A pending update can be checked again after restarting. Turn off **Check automatically** in **Settings → Lab updates** to use manual checks only. Work, development, portable and provision-only copies have no update controls.
 

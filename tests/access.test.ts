@@ -13,9 +13,11 @@ import {
 } from '../src/agents/codex-services'
 
 test('windows keep a legible frame, and transient preview capture errors retry only while visible', async () => {
-  assert.equal(chrome('light', true, '#111122').symbolColor, '#ffffff')
-  assert.equal(chrome('dark', true, '#F9FAFB').symbolColor, '#14161b')
-  assert.equal(chrome('light', true, 'url(https://example.org)').color, '#faf9f6')
+  assert.equal(chrome('light').height, 40)
+  assert.equal(chrome('dark', '#111122').height, 40)
+  assert.equal(chrome('light', '#111122').symbolColor, '#ffffff')
+  assert.equal(chrome('dark', '#F9FAFB').symbolColor, '#14161b')
+  assert.equal(chrome('light', 'url(https://example.org)').color, '#faf9f6')
   let calls = 0
   const result = { isEmpty: () => false }
   const wc = {

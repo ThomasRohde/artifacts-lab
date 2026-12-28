@@ -182,7 +182,7 @@ function App() {
       <div className={'shell ' + (expanded ? 'expanded ' : '') + (profile === 'Work' ? 'work' : '')}>
         <nav>
           <button title="Artifacts Lab home" className="home" onClick={() => go('Library')}>
-            <Art size={38} />
+            <Art size={26} />
             {expanded && <b>Artifacts Lab</b>}
           </button>
           {(['Library', 'Studio', 'Connections', 'Activity'] as const).map(navButton)}
@@ -212,7 +212,7 @@ function App() {
               <>
                 <ChevronDown className="crumb" size={14} />
                 <button className="appTitle" onClick={() => pop('menu', p.id)}>
-                  <Art m={p.manifest} size={29} />
+                  <Art m={p.manifest} size={22} />
                   <b>{p.manifest.name}</b>
                   <Ellipsis size={15} />
                 </button>

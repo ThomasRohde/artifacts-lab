@@ -41,10 +41,18 @@ for (const scale of [1, 1.25, 1.5, 2]) {
         )
           clipped.push([e.ariaLabel || e.title || e.innerText, r.x, r.y, r.width, r.height])
       }
+      const bar = document.querySelector('.workspace > header').getBoundingClientRect()
+      const logo = document.querySelector('nav .logo').getBoundingClientRect()
+      const rail = document.querySelector('nav').getBoundingClientRect()
+      const firstIcon = document.querySelector('.tileImage')?.getBoundingClientRect()
       const guest = document.querySelector('.guest')?.getBoundingClientRect()
       return {
         css: [innerWidth, innerHeight],
         scale: devicePixelRatio,
+        barHeight: bar.height,
+        railWidth: rail.width,
+        logoOffset: Math.abs(logo.top + logo.height / 2 - bar.height / 2),
+        firstIconY: firstIcon?.top,
         clipped,
         space: document.documentElement.scrollWidth - innerWidth,
         guest: guest && [guest.x, guest.y, guest.width, guest.height],
@@ -117,6 +125,10 @@ for (const scale of [1, 1.25, 1.5, 2]) {
   }
 }
 for (const row of report) {
+  assert.ok(row.barHeight >= 39 && row.barHeight <= 42 && row.logoOffset <= 2, JSON.stringify(row))
+  if (row.mode === 'minimum library') {
+    assert.ok(row.railWidth <= 56 && row.firstIconY < 240, JSON.stringify(row))
+  }
   assert.ok(
     row.space === 0 && !row.clipped.length && (row.alignment == null || row.alignment <= 2),
     JSON.stringify(row),

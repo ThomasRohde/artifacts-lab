@@ -44,9 +44,9 @@
   align-items: center;
 }
 .chatHead {
-  padding: 9px 0;
+  padding: 6px 0;
   gap: 8px;
-  min-height: 55px;
+  min-height: 50px;
 }
 .chatHead h2 {
   font-size: 17px;
@@ -468,11 +468,11 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 20px;
+  padding: 0 14px;
   container-type: inline-size;
 }
 .toolbar {
-  min-height: 68px;
+  min-height: 50px;
   gap: 7px;
   font-size: 13px;
 }
@@ -594,11 +594,9 @@
   }
 }
 @media (max-height: 760px) {
-  .toolbar {
-    min-height: 54px;
-  }
+  .toolbar,
   .chatHead {
-    min-height: 47px;
+    min-height: 46px;
   }
   .timeline {
     font-size: 13px;

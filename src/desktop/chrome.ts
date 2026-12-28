@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import type { WindowStyle } from '../shared/frame'
-export function chrome(theme: string, installed = false, rgb?: unknown): WindowStyle {
+export function chrome(theme: string, rgb?: unknown): WindowStyle {
   const fallback = theme === 'dark' ? '#1b1c20' : '#faf9f6'
   const color = typeof rgb === 'string' && /^#[\da-f]{6}$/i.test(rgb) ? rgb : fallback
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -8,7 +8,7 @@ export function chrome(theme: string, installed = false, rgb?: unknown): WindowS
     return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
   })
   const dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.18
-  return { color, symbolColor: dark ? '#ffffff' : '#14161b', height: installed ? 40 : 64 }
+  return { color, symbolColor: dark ? '#ffffff' : '#14161b', height: 40 }
 }
 
 // Read only a colour from a separate isolated world. Titles, menus and prompts

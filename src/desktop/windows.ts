@@ -256,7 +256,7 @@ export class Windows {
     const ctx = live.ctx
     const color = await surface(ctx.wc)
     if (ctx !== live.ctx || live.owner.isDestroyed()) return
-    const next = chrome(this.hooks.theme(), true, color)
+    const next = chrome(this.hooks.theme(), color)
     if (live.style?.color === next.color) {
       this.sync(live)
       return
@@ -295,7 +295,7 @@ export class Windows {
     const state: FrameState = {
       manifest: installed.manifest,
       theme: this.hooks.theme(),
-      style: live.style || chrome(this.hooks.theme(), true),
+      style: live.style || chrome(this.hooks.theme()),
       profile: this.db.policy.profile,
       pick: this.selecting === id,
       grants: this.db.count('grant', id),
@@ -484,7 +484,7 @@ export class Windows {
       show: false,
       title: this.title(id),
       titleBarStyle: 'hidden',
-      titleBarOverlay: chrome(this.hooks.theme(), true),
+      titleBarOverlay: chrome(this.hooks.theme()),
       icon,
       backgroundColor: this.hooks.theme() === 'dark' ? '#202126' : '#faf9f6',
       webPreferences: {

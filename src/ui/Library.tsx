@@ -156,7 +156,7 @@ export function Tile({ p, draft = false }: { p: Project; draft?: boolean }) {
         title={m.description + ' · ' + (draft ? 'Edit draft' : 'Open v' + p.installed?.version)}
       >
         <div className="tileImage">
-          <Art m={m} size={82} />
+          <Art m={m} size={64} />
           {(alert || changed(p)) && <i className={'dot ' + (alert ? '' : 'blue')} />}
         </div>
         <span>{m.name}</span>
