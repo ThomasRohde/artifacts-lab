@@ -19,6 +19,16 @@ const groups: [string, [Switch, string, string][]][] = [
         'Public websites',
         'Approve public text and data per site. Apps never receive browser cookies.',
       ],
+      [
+        'externalAI',
+        'Runtime AI',
+        'Let approved apps send requests to the selected model. Separate from Studio.',
+      ],
+      [
+        'serviceAccess',
+        'Service accounts',
+        'Allow reviewed access to connected calendars, mail, tasks and repositories.',
+      ],
       ['device', 'Device vitals', 'Read CPU load, memory and uptime.'],
       ['nativeFiles', 'File dialogs', 'Read and save text files you choose in Windows.'],
       ['clipboard', 'Clipboard', 'Copy text. Reading the clipboard requires approval.'],

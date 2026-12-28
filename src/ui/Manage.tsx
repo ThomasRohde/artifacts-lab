@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { ServiceHub } from './ServiceHub'
+import { RuntimeActivity } from './Accounts'
+import { Published, FileAccess } from './Published'
+import { useState } from 'react'
 import {
-  ArrowRight,
   ArrowUpRight,
   Check,
   LockKeyhole,
-  Pause,
-  Play,
   Square,
   Plus,
   RefreshCw,
@@ -21,7 +21,7 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { developmentRoute, selectedModel, names, providers, type Provider } from '../shared/agent'
-import type { Project, Activity as Entry, Job, Share } from '../shared/types'
+import type { Project, Activity as Entry, Job } from '../shared/types'
 import {
   actionName,
   useLab,
@@ -301,7 +301,7 @@ function Servers() {
         <p>
           {s.policy.profile === 'Work'
             ? 'Only services allowed by Work policy appear here.'
-            : 'Apps can use the built-in services and supported connections below. Codex usage requires a signed-in ChatGPT account.'}
+            : 'Advanced access. A connector’s description and safety claims are supplied by its author. Review a mapping to make it available to apps.'}
         </p>
         {s.policy.customMcp && (
           <button className="secondary" onClick={() => show(true)}>
@@ -398,57 +398,12 @@ function Servers() {
     </>
   )
 }
-function Sharing({ share }: { share: Share }) {
-  const { s } = useLab(),
-    [confirm, ask] = useState(false)
-  const name = (id: string) => s.projects.find((p) => p.id === id)?.manifest.name
-  return (
-    <div className="row">
-      <div className="grow">
-        <b className="inline">
-          {name(share.owner)} <ArrowRight size={13} /> {name(share.target)}
-        </b>
-        <small>
-          {share.key} · {share.write ? 'Read and write' : 'Read only'}
-        </small>
-        {confirm && <p>Allow this app to change the owner’s live data?</p>}
-      </div>
-      <button
-        className="link"
-        onClick={() => {
-          if (!confirm && !share.write) ask(true)
-          else {
-            void call('share', {
-              owner: share.owner,
-              target: share.target,
-              key: share.key,
-              write: !share.write,
-            })
-            ask(false)
-          }
-        }}
-      >
-        {confirm ? 'Confirm write' : share.write ? 'Read only' : 'Allow writes'}
-      </button>
-      <button className="link" onClick={() => call('unshare', share.id)}>
-        Revoke
-      </button>
-    </div>
-  )
-}
 export function Permissions({ p }: { p: Project }) {
   const { s } = useLab(),
     id = p.id,
     on = s.yolo.includes(id)
   const [confirm, ask] = useState(false),
-    [keys, set] = useState<string[]>([]),
-    [key, choose] = useState(''),
-    [target, to] = useState('')
-  const targets = available(s).filter((a) => a.id !== id && a.installed),
-    grants = s.grants.filter((g) => g.appId === id)
-  useEffect(() => {
-    void call('studio', { id, limit: 1 }).then((d) => set(d.keys))
-  }, [s, id])
+    grants = s.grants.filter((g) => g.appId === id && g.capability)
   return (
     <div className="form">
       <div className="menuIntro">
@@ -464,7 +419,8 @@ export function Permissions({ p }: { p: Project }) {
               <b>{actionName(g.action)}</b>
               {g.service && <small>{g.service}</small>}
               <small>
-                {g.automatic ? 'Everyday access' : 'Always allowed'} · {date(g.at)}
+                {g.automatic ? 'Everyday access' : 'Always allowed'} · {g.metered ? 'Metered · ' : ''}
+                {date(g.at)}
               </small>
             </div>
             <button className="link" onClick={() => call('revoke', g.id)}>
@@ -478,9 +434,8 @@ export function Permissions({ p }: { p: Project }) {
         <div className="well">
           <h4>YOLO · {on ? 'On' : 'Off'}</h4>
           <p>
-            Skip prompts for connected actions including writes, public websites, clipboard access and
-            subscription AI while this window is in front. Expires on close. Jobs and metered requests
-            stay separate.
+            Skip eligible prompts in this foreground window until it closes. Policy, publication, billing
+            and background approvals still apply.
           </p>
           <button
             className={on || confirm ? 'danger' : 'secondary'}
@@ -503,59 +458,17 @@ export function Permissions({ p }: { p: Project }) {
           </button>
         </div>
       )}
+      <FileAccess appId={id} />
       <div>
-        <h4>Live sharing</h4>
-        {s.shares
-          .filter((x) => x.owner === id || x.target === id)
-          .map((x) => (
-            <Sharing key={x.id} share={x} />
-          ))}
+        <h4>Published views</h4>
+        <Published appId={id} />
       </div>
-      {!s.policy.sharing ? (
-        <small>Sharing is blocked in this profile.</small>
-      ) : keys.length && targets.length ? (
-        <div className="form">
-          <label>
-            Saved key
-            <select value={key} onChange={(e) => choose(e.target.value)}>
-              <option value="">Select a key</option>
-              {keys.map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Receiving app
-            <select value={target} onChange={(e) => to(e.target.value)}>
-              <option value="">Select an app</option>
-              {targets.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {display(a).name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            className="secondary"
-            disabled={!key || !target}
-            onClick={async () => {
-              await call('share', { owner: id, target, key, write: false })
-              to('')
-              choose('')
-            }}
-          >
-            Share read-only
-          </button>
-        </div>
-      ) : (
-        <small>Save data in this app and install another app to start sharing.</small>
-      )}
     </div>
   )
 }
-export function Connections({ permissions }: { permissions: boolean }) {
+export function Connections({ permissions, services }: { permissions: boolean; services: boolean }) {
   const { s, pop } = useLab(),
-    [tab, pick] = useState(permissions ? 'Permissions' : 'Agents')
+    [tab, pick] = useState(permissions ? 'Permissions' : services ? 'Services' : 'Agents')
   return (
     <main className="scroll">
       <div className="page manage">
@@ -582,7 +495,9 @@ export function Connections({ permissions }: { permissions: boolean }) {
             ))}
           </>
         ) : tab === 'Services' ? (
-          <Servers />
+          <ServiceHub>
+            <Servers />
+          </ServiceHub>
         ) : tab === 'Permissions' ? (
           available(s).length ? (
             available(s).map((p) => (
@@ -609,12 +524,8 @@ export function Connections({ permissions }: { permissions: boolean }) {
               Review access here after creating an app.
             </Empty>
           )
-        ) : s.shares.length ? (
-          s.shares.map((x) => <Sharing key={x.id} share={x} />)
         ) : (
-          <Empty icon={ArrowRight} title="No shared data">
-            Share individual storage keys from an app’s permissions.
-          </Empty>
+          <Published />
         )}
       </div>
     </main>
@@ -641,26 +552,6 @@ function JobRow({ j }: { j: Job }) {
       </div>
       <div className="actions">
         <Glyph label="Open Studio" icon={ArrowUpRight} onClick={() => go('Studio', j.appId)} />
-        {j.busy ? (
-          <button onClick={() => run('cancel')}>
-            <Square />
-            Stop
-          </button>
-        ) : (
-          !j.blocked && (
-            <>
-              <button className="secondary" onClick={() => run('run')}>
-                <Play />
-                {j.error ? 'Retry' : 'Run now'}
-              </button>
-              <Glyph
-                icon={j.enabled ? Pause : Play}
-                label={j.enabled ? 'Pause job' : 'Resume job'}
-                onClick={() => run('toggle')}
-              />
-            </>
-          )
-        )}
         <Glyph icon={Trash2} label="Remove job" onClick={() => run('remove')} />
       </div>
     </div>
@@ -723,7 +614,7 @@ function EventRow({ x }: { x: Entry }) {
   )
 }
 export function Activity() {
-  const { s } = useLab()
+  const { s, go } = useLab()
   const failures = s.activity.filter((x) => x.kind === 'error'),
     active = s.activity.filter((x) => x.kind === 'running'),
     rest = s.activity.filter((x) => !['error', 'running'].includes(x.kind))
@@ -732,7 +623,7 @@ export function Activity() {
       <div className="page manage">
         <Heading title="Activity">
           <small>
-            {s.policy.profile} · {active.length + s.jobs.filter((j) => j.busy).length} running
+            {s.policy.profile} · {active.length + s.executions.filter((e) => !e.end).length} running
           </small>
         </Heading>
         {!!s.approvals.length && (
@@ -743,6 +634,7 @@ export function Activity() {
             ))}
           </section>
         )}
+        <RuntimeActivity />
         {!!failures.length && (
           <section className="group">
             <h2>Needs attention</h2>
@@ -759,9 +651,25 @@ export function Activity() {
             ))}
           </section>
         )}
+        {!!s.flows.length && (
+          <section className="group">
+            <div className="row">
+              <div className="grow">
+                <h2>Automations</h2>
+                <small>
+                  {s.flows.filter((x) => x.enabled).length} enabled ·{' '}
+                  {s.executions.filter((x) => !x.end).length} running
+                </small>
+              </div>
+              <button className="secondary" onClick={() => go('Automations')}>
+                View runs
+              </button>
+            </div>
+          </section>
+        )}
         {!!s.jobs.length && (
           <section className="group">
-            <h2>Background jobs</h2>
+            <h2>Previous schedules · paused for migration</h2>
             {s.jobs.map((j) => (
               <JobRow key={j.id} j={j} />
             ))}
@@ -774,7 +682,11 @@ export function Activity() {
               <EventRow key={x.id} x={x} />
             ))}
           </section>
-        ) : !s.approvals.length && !active.length && !failures.length && !s.jobs.length ? (
+        ) : !s.approvals.length &&
+          !active.length &&
+          !failures.length &&
+          !s.flows.length &&
+          !s.jobs.length ? (
           <Empty icon={Check} title="All caught up">
             Requests, approvals and background jobs appear here.
           </Empty>
@@ -956,6 +868,21 @@ export function Settings() {
             </div>
             <RuntimePicker />
           </div>
+          {s.policy.externalAI && (
+            <label className="row">
+              <div className="grow">
+                <b>If a runtime request fails</b>
+                <small>Lab never switches accounts, models or billing automatically.</small>
+              </div>
+              <select
+                value={s.settings.recovery || 'stop'}
+                onChange={(e) => call('settings', { recovery: e.target.value as 'ask' | 'stop' })}
+              >
+                <option value="stop">Stop and show the error</option>
+                <option value="ask">Offer to review the route</option>
+              </select>
+            </label>
+          )}
           <label className="row">
             <b>Desktop shortcut by default</b>
             <input

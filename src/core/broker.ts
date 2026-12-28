@@ -1,83 +1,138 @@
+import { canReviewInPreview, playgroundId } from '../shared/explore'
+import { serviceIds } from '../contracts/services'
+import { Services } from './services'
+import { Intelligence } from './intelligence'
+import { Automations } from './automations'
 import { randomUUID } from 'node:crypto'
-import { publicEndpoint, readPublic } from './public-data'
-import { z } from 'zod'
-import type { Approval, Job, Share, Choice } from '../shared/types'
-import type { Target } from '../shared/project'
-import type { Registry, Scope } from './registry'
+import type { Approval, Choice, Grant, Job } from '../shared/types'
+import type { Manifest } from '../shared/project'
+import type { Registry } from './registry'
 import type { Connectors } from './connectors'
 import type { Gateway } from '../agents'
 import { forReview, redact, serviceData } from '../agents/process'
-import { billingLine } from '../shared/agent'
-import {
-  builtin,
-  toolAction,
-  usageServer,
-  usageTool,
-  activityTool,
-  everyday,
-  refreshAction,
-} from '../shared/capabilities'
-import { canUseTool, requireOption, requireTool } from './policy'
-export type Caller = {
-  appId: string
-  target: Target
-  hash: string
-  windowId: number
-  signal: AbortSignal
-  activated?: () => boolean
-  focused: () => boolean
-  delta: (key: number, s: string) => void
+import { everyday } from '../shared/capabilities'
+import { requireOption } from './policy'
+import { catalogue, contracts } from '../contracts/catalog'
+import type { Contract } from '../contracts/definition'
+import { declared, resources } from '../contracts/manifest'
+import { safeJSON, validate } from '../contracts/schema'
+import { CapabilityError, stop, errorOf } from '../contracts/errors'
+import { Publications } from './publications'
+import { desktopAdapter } from './desktop-adapter'
+import { FileHandles } from './handles'
+import { dataAdapter } from './collections'
+import { basicAdapter } from './basic-adapter'
+import { usageAdapter, usesApiMeter } from './usage'
+import { opaque } from './meter'
+import { exampleResult, exampleValue, simulate, scenarioError } from './simulation'
+import type {
+  Adapter,
+  Caller,
+  Connection,
+  Environment,
+  Hooks,
+  Plan,
+  Request,
+  SourceBinding,
+  Dependency,
+} from './adapter'
+export type { Caller }
+type Pending = {
+  record: Approval
+  caller: Caller
+  current: () => void
+  finish: (approved: boolean) => void
 }
-type Hooks = {
-  simulated?: (method: string) => void
-  changed: () => void
-  attention: (title: string, body: string) => void
-  approvals: () => void
-  storage: (appId: string, scope: Scope, key: string) => void
-  shares: (target: string, revoke: boolean) => void
-  accessChanged?: (appId?: string) => void
-  native: (c: Caller, method: string, args: unknown[]) => Promise<unknown>
-}
-const keySchema = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[^\p{Cc}]+$/u)
-const name = z.string().regex(/^[\w.-]{1,128}$/)
-const argsSchema = z.record(z.string(), z.unknown())
-const planSchema = z
-  .object({
-    name: keySchema,
-    trigger: z.enum(['interval', 'resume', 'unlock', 'startup']),
-    minutes: z.number().int().min(1).max(43200).optional(),
-    server: name,
-    tool: name,
-    args: argsSchema,
-    key: keySchema,
-  })
-  .strict()
-type Pending = { caller?: Caller; record: Approval; finish?: (allow: boolean) => void }
+type Flight = { abort: AbortController; app: string; dependencies: Dependency[]; window: number }
 export class Broker {
   private pending = new Map<string, Pending>()
-  private recent = new WeakMap<AbortSignal, { action: string; at: number }>()
   private temporary = new Map<number, string>()
-  private running = new Map<string, AbortController>()
-  private ai = new Set<number>()
-  private websiteReads = new Map<AbortController, { appId: string; action: string }>()
-  private websiteTimes = new WeakMap<AbortSignal, number[]>()
-  private nativeCopy = new WeakMap<
-    AbortSignal,
-    { clipboard: string; file?: { name: string; text: string } }
-  >()
+  private running = new Map<string, Flight>()
+  private adapters = new Map<string, Adapter>()
   private reviewing?: { id: string; signal: AbortSignal }
+  private scenarios = new Map<string, string>()
+  readonly publications: Publications
+  readonly ai: Intelligence
+  readonly flows: Automations
+  readonly services: Services
+  readonly files: FileHandles
+  readonly env: Environment
+  constructor(
+    public db: Registry,
+    mcp: Connectors,
+    gateway: Gateway,
+    public hooks: Hooks,
+  ) {
+    const env = (this.env = { db, mcp, gateway, hooks })
+    this.ai = new Intelligence(env)
+    this.services = new Services(env)
+    this.flows = new Automations(this)
+    this.files = new FileHandles(db, (app, ids) => {
+      const resources = new Set(ids.map((id) => opaque(id)))
+      this.invalidate(
+        (g) =>
+          g.appId === app &&
+          !!g.resource &&
+          resources.has(g.resource) &&
+          !!g.capability &&
+          ['files.', 'documents.', 'shell.item.'].some((n) => g.capability!.startsWith(n)),
+      )
+    })
+    this.publications = new Publications(env, (owner, name, binding) => {
+      this.invalidate(
+        (g) =>
+          g.binding === binding ||
+          (g.appId === owner && !!g.capability?.endsWith('.publish') && g.resource === opaque(name)),
+      )
+    })
+    for (const a of [
+      basicAdapter(env),
+      usageAdapter(env),
+      dataAdapter(env),
+      desktopAdapter(env, this.files),
+      this.publications.adapter(),
+      this.flows.adapter(),
+      ...this.ai.adapters(),
+      ...this.services.adapters(),
+    ])
+      this.register(a)
+    // 1.x permissions and scheduled commands never authorize semantic operations.
+    for (const j of db.all('job'))
+      if (j.enabled || j.blocked)
+        db.put('job', {
+          ...j,
+          enabled: false,
+          blocked: undefined,
+          error: 'Paused for migration. Recreate this schedule in Automations.',
+        })
+  }
+  // Host code only. Neither a guest nor a connector can register contracts.
+  register(a: Adapter) {
+    for (const k of a.ids)
+      if (!catalogue.has(k) || this.adapters.has(k)) throw Error('Invalid adapter registration ' + k)
+    for (const k of a.ids) this.adapters.set(k, a)
+  }
   get busy() {
-    return !!(this.ai.size || this.running.size || this.websiteReads.size || this.pending.size)
+    return !!(this.running.size || this.pending.size)
   }
   get realPreview() {
     return this.reviewing?.id
   }
+  get previewScenarios() {
+    return Object.fromEntries(this.scenarios)
+  }
+  scenario(id: string) {
+    return this.scenarios.get(id) || 'Connected'
+  }
+  setScenario(id: string, value: string) {
+    this.db.require('project', id)
+    scenarioError(value)
+    this.scenarios.set(id, value)
+    this.reviewing = undefined
+    this.hooks.changed()
+  }
   reviewNative(c: Caller, enabled: boolean) {
-    if (c.target !== 'preview' || c.signal.aborted) throw Error('Open the preview first.')
+    if (c.target !== 'preview' || c.signal.aborted) stop('INVALID', 'Open the preview first.')
     this.reviewing = enabled ? { id: c.appId, signal: c.signal } : undefined
     if (enabled)
       c.signal.addEventListener(
@@ -92,43 +147,6 @@ export class Broker {
       )
     this.hooks.changed()
   }
-  private simulate(c: Caller, method: string, a: string, b: string) {
-    const state = this.nativeCopy.get(c.signal) || { clipboard: '' }
-    this.nativeCopy.set(c.signal, state)
-    if (method === 'copy') state.clipboard = a
-    if (method === 'save') state.file = { name: a, text: b }
-    this.db.log('info', 'Simulated · ' + method, 'Preview only. No Windows action ran.', c.appId)
-    this.hooks.simulated?.(method)
-    this.hooks.changed()
-    if (method === 'paste') return state.clipboard
-    if (method === 'open') return state.file || null
-    if (method === 'save') return true
-  }
-  constructor(
-    public db: Registry,
-    private mcp: Connectors,
-    private gateway: Gateway,
-    private hooks: Hooks,
-  ) {
-    // Narrow the old profile's app-wide scheduling permission to the
-    // service actions its owner had already scheduled.
-    for (const g of db.all('grant').filter((g) => g.action === 'schedule')) {
-      db.atomic(() => {
-        for (const j of db.all('job', g.appId)) {
-          const action = refreshAction(j.server, j.tool)
-          if (!this.allowed(g.appId, action)) this.grant(g.appId, action)
-        }
-        db.delete('grant', g.id)
-      })
-    }
-    for (const job of db.all('job'))
-      if (job.blocked)
-        this.jobApproval(
-          job,
-          job.blocked === 'schedule' ? refreshAction(job.server, job.tool) : job.blocked,
-          false,
-        )
-  }
   approvals() {
     return [...this.pending.values()].map((p) => p.record)
   }
@@ -138,10 +156,11 @@ export class Broker {
   temporaryGrant(c: Caller, on: boolean) {
     requireOption(this.db.policy, 'yolo')
     if (c.target !== 'installed' || c.signal.aborted)
-      throw Error('Only open installed windows can use YOLO.')
+      stop('DENIED', 'Only open installed windows can use YOLO.')
     if (on) {
       this.temporary.set(c.windowId, c.appId)
-      c.signal.addEventListener(
+      const signal = c.session || c.signal
+      signal.addEventListener(
         'abort',
         () => {
           this.temporary.delete(c.windowId)
@@ -153,212 +172,168 @@ export class Broker {
     this.hooks.changed()
   }
   allowed(id: string, action: string) {
-    const grant = this.db.get('grant', id + ':' + action)
-    return !!grant && (!grant.automatic || everyday(this.db.require('project', id), this.db.policy))
+    const g = this.db.get('grant', id + ':' + action)
+    return !!g?.capability && (!g.automatic || everyday(this.db.require('project', id), this.db.policy))
   }
-  private grant(appId: string, action: string, automatic = false, service?: string) {
+  private save(a: Approval, automatic = false) {
+    const old = this.db.get('grant', a.appId + ':' + a.action)
     this.db.put('grant', {
-      id: appId + ':' + action,
-      appId,
-      action,
+      id: a.appId + ':' + a.action,
+      appId: a.appId,
       at: Date.now(),
+      action: a.action,
+      service: a.service ? redact(a.service).slice(0, 240) : undefined,
+      capability: a.capability,
+      connection: a.connection,
+      resource: a.resource,
+      background: a.background,
+      workflow: a.workflow,
+      metered: a.metered,
       automatic,
-      service: service ? redact(service) : undefined,
+      binding: a.binding || old?.binding,
     })
-    if (action.startsWith('tool/')) this.hooks.accessChanged?.(appId)
+    if (a.connection && a.capability && serviceIds.includes(a.capability) && !a.background)
+      this.db.db
+        .prepare('INSERT OR IGNORE INTO settings VALUES(?,?)')
+        .run('account:' + opaque(a.appId, a.capability), a.connection)
+    this.hooks.accessChanged?.(a.appId)
+    this.hooks.changed()
   }
-  private bind(id: string, action: string) {
-    const key = id + ':' + action
-    const saved = this.db.get('grant', key)
-    return (binding: string) => {
-      // A dashboard can combine these readings only for the same account.
+  private invalidate(test: (scope: SourceBinding) => boolean, preserveAccount = false) {
+    this.flows.invalidate(test)
+    for (const g of this.db.all('grant'))
+      if (test(g) && this.db.get('grant', g.id)) this.revoke(g.id, preserveAccount)
+    for (const f of this.running.values())
+      if (f.dependencies.some((d) => test(d.scope)))
+        f.abort.abort(
+          new CapabilityError('CHANGED', 'A source is no longer available. Review its connection.'),
+        )
+  }
+  refreshConnections(id?: string) {
+    const cache = new Map<string, Set<string>>()
+    this.invalidate((g) => {
+      if ((id && g.appId !== id) || !g.capability || !g.connection) return false
+      const def = catalogue.get(g.capability)
+      if (!def) return true
+      if (this.blocked(def)) return true
+      if (!serviceIds.includes(def.id) && !def.id.startsWith('ai.')) return false
+      // Discovery starts empty. An explicit key removal must still retire its paid route immediately.
       if (
-        action === toolAction(usageServer, activityTool) ||
-        action === toolAction(usageServer, usageTool)
-      ) {
-        const sibling = action === toolAction(usageServer, activityTool) ? usageTool : activityTool
-        const other = this.db.get('grant', id + ':' + toolAction(usageServer, sibling))
-        if (other?.binding && other.binding !== binding)
-          throw Error('This app’s Codex connection has changed. Check its permissions and reconnect.')
-      }
-      if (!saved) return
-      const current = this.db.get('grant', key)
-      if (!current || current.at !== saved.at || !this.allowed(id, action))
-        throw Error('Permission changed. Try again.')
-      if (current.binding && current.binding !== binding)
-        throw Error('This account or connection changed. Revoke its permission and connect again.')
-      if (!current.binding) this.db.put('grant', { ...current, binding })
-    }
-  }
-  private direct(c: Caller, action: string) {
-    const project = this.db.require('project', c.appId)
-    if (
-      c.target !== 'installed' ||
-      !everyday(project, this.db.policy) ||
-      project.askFor?.includes(action)
-    )
-      return false
-    const [kind, server, tool] = action.split('/')
-    // An ordinary click on Connect authorizes current limits only. Neither
-    // account-wide history nor a schedule for it can inherit that choice.
-    if (server === usageServer && tool === activityTool) return false
-    const recent = this.recent.get(c.signal)
-    if (kind === 'refresh')
-      return (
-        !!builtin(server, tool) &&
-        !!recent &&
-        recent.action === toolAction(server, tool) &&
-        Date.now() - recent.at < 8000 &&
-        this.allowed(c.appId, recent.action) &&
-        c.focused()
+        def.id.startsWith('ai.') &&
+        !this.env.gateway.agents.size &&
+        !g.metered &&
+        !usesApiMeter(g.connection)
       )
-    if (!c.focused()) return false
-    if (action === 'notify' || action === 'tool/lab-device/vitals') return true
-    if (!c.activated?.()) return false
-    return ['open', 'save', 'copy'].includes(action) || (kind === 'tool' && !!builtin(server, tool))
+        return false
+      const key = g.appId + ':' + g.capability
+      if (!cache.has(key)) cache.set(key, new Set(this.offers(def, g.appId).map((x) => x.id)))
+      return !cache.get(key)!.has(g.connection)
+    }, true) // Keep a disconnected preference until the user chooses another account.
+  }
+  reconcileSharing(owner?: string) {
+    // Recovery, schema replacement and crash recovery may have removed export rows atomically.
+    const owners = owner
+      ? [owner]
+      : this.db.db
+          .prepare('SELECT DISTINCT app FROM lab_exports')
+          .all()
+          .map((row) => String(row.app))
+    for (const id of owners) this.publications.reconcile(id)
+    const active = this.publications.available()
+    const published = new Set(active.map((x) => x.owner + ':' + opaque(x.pub.id)))
+    const readable = new Set(active.map((x) => opaque(x.binding)))
+    this.invalidate((g) => {
+      if (g.capability?.endsWith('.publish') && g.resource)
+        return !published.has(g.appId + ':' + g.resource)
+      return (
+        !!g.binding &&
+        ['actions.invoke', 'apps.open', 'datasets.read', 'datasets.write'].includes(
+          g.capability || '',
+        ) &&
+        !readable.has(g.binding)
+      )
+    })
   }
   reconcile(id?: string) {
-    const policy = this.db.policy
-    if (!policy.yolo) this.temporary.clear()
-    if (!policy.publicData) for (const ctrl of this.websiteReads.keys()) ctrl.abort()
-    // Never let an earlier confirmation authorize an action after a policy change.
-    for (const [key, item] of this.pending) {
-      if (id && id !== item.record.appId) continue
-      this.pending.delete(key)
-      item.finish?.(false)
-    }
-    for (const g of this.db.all('grant', id)) {
-      if (g.automatic && !everyday(this.db.require('project', g.appId), policy)) {
-        this.db.delete('grant', g.id)
-        this.pauseRelated(g.appId, g.action)
+    this.refreshConnections(id)
+    this.flows.reconcile(id)
+    this.files.stop(id)
+    if (!this.db.policy.yolo) this.temporary.clear()
+    for (const f of this.running.values())
+      if (!id || f.app === id) f.abort.abort(new CapabilityError('CHANGED'))
+    for (const [key, p] of this.pending)
+      if (!id || p.record.appId === id) {
+        this.pending.delete(key)
+        p.finish(false)
       }
-    }
-    for (const j of this.db.all('job', id)) {
-      if (!policy.background || !canUseTool(policy, j.server, j.tool)) {
-        this.running.get(j.id)?.abort()
-        j.enabled = false
-        j.error = 'Paused by profile settings'
-        delete j.blocked
-        this.db.put('job', j)
-      } else if (j.blocked) this.jobApproval(j, j.blocked, false)
-    }
+    for (const g of this.db.all('grant', id))
+      if (g.automatic && !everyday(this.db.require('project', g.appId), this.db.policy))
+        this.db.delete('grant', g.id)
     this.hooks.accessChanged?.(id)
     this.hooks.changed()
   }
-  revoke(id: string) {
-    const g = this.db.require('grant', id)
-    this.db.delete('grant', id)
-    const p = this.db.require('project', g.appId)
-    if (!p.askFor?.includes(g.action)) {
-      p.askFor = [...(p.askFor || []), g.action]
-      this.db.put('project', p)
-    }
-    for (const [ctrl, r] of this.websiteReads)
-      if (r.appId === g.appId && r.action === g.action) ctrl.abort()
-    this.pauseRelated(g.appId, g.action)
-    if (g.action.startsWith('tool/')) this.hooks.accessChanged?.(g.appId)
+  disconnect(appId: string, connection: string) {
+    this.invalidate((g) => g.appId === appId && g.connection === connection)
+    for (const d of contracts)
+      this.db.db
+        .prepare('DELETE FROM settings WHERE id=? AND value=?')
+        .run('account:' + opaque(appId, d.id), connection)
+    if (this.offers(this.definition('ai.usage.read'), appId).some((x) => x.id === connection))
+      this.db.db.prepare('DELETE FROM settings WHERE id=?').run('binding:' + connection)
+    this.hooks.accessChanged?.(appId)
     this.hooks.changed()
   }
-  private pauseRelated(appId: string, action: string) {
-    for (const j of this.db.all('job', appId)) {
-      if (action !== toolAction(j.server, j.tool) && action !== refreshAction(j.server, j.tool)) continue
-      this.running.get(j.id)?.abort()
-      j.enabled = false
-      j.error = 'Paused because the permission changed'
-      delete j.blocked
-      this.db.put('job', j)
-      for (const [key, pending] of this.pending)
-        if (pending.record.job === j.id) this.pending.delete(key)
-    }
-  }
-  private async permit(
-    c: Caller,
-    action: string,
-    detail: string,
-    metered = false,
-    summary?: string,
-    service?: string,
-    mayWrite = false,
-  ) {
-    c.signal.throwIfAborted()
-    const { appId, windowId } = c,
-      preview = c.target === 'preview'
-    if (c.target !== 'installed' && !preview) throw Error('Action not available in this context.')
-    const yolo =
-      !preview &&
-      !metered &&
-      this.db.policy.yolo &&
-      !action.startsWith('refresh/') &&
-      action !== 'schedule'
-    const saved = this.db.get('grant', appId + ':' + action)
-    if (
-      !preview &&
-      this.allowed(appId, action) &&
-      (!metered || c.focused()) &&
-      (!saved?.automatic || this.direct(c, action) || action.startsWith('tool/'))
-    )
-      return
-    if (yolo && this.temporary.get(windowId) === appId && c.focused()) return
-    if (!preview && !metered && this.direct(c, action)) {
-      this.grant(appId, action, true)
-      this.hooks.changed()
-      return
-    }
-    if (this.approvals().filter((a) => a.appId === appId).length >= 4)
-      throw Error('Too many pending permission requests.')
-    const id = randomUUID()
-    const ok = await new Promise<boolean>((resolve) => {
-      const cancel = () => {
-        this.pending.delete(id)
-        resolve(false)
-        this.hooks.changed()
+  revoke(id: string, preserveAccount = false) {
+    const g = this.db.require('grant', id)
+    this.db.delete('grant', id)
+    if (!preserveAccount && g.connection && g.capability)
+      this.db.db
+        .prepare('DELETE FROM settings WHERE id=? AND value=?')
+        .run('account:' + opaque(g.appId, g.capability), g.connection)
+    this.flows.revoke(g)
+    this.publications.revoke(g)
+    if (g.capability === 'files.folder.watch') this.files.stop(g.appId)
+    const p = this.db.require('project', g.appId)
+    p.askFor = [...new Set([...(p.askFor || []), g.action])].slice(-2048)
+    this.db.put('project', p)
+    for (const f of this.running.values())
+      if (f.app === p.id && f.dependencies.some((x) => x.scope.action === g.action))
+        f.abort.abort(new CapabilityError('DENIED', 'Access was revoked.'))
+    for (const [key, v] of this.pending)
+      if (v.record.appId === p.id && v.record.action === g.action) {
+        this.pending.delete(key)
+        v.finish(false)
       }
-      this.pending.set(id, {
-        caller: c,
-        record: {
-          windowId,
-          yolo,
-          metered,
-          summary,
-          mayWrite,
-          service,
-          id,
-          appId,
-          action,
-          detail: forReview(detail),
-          preview,
-          time: Date.now(),
-          onceOnly: preview,
-        },
-        finish: (allow) => {
-          c.signal.removeEventListener('abort', cancel)
-          resolve(allow)
-        },
-      })
-      c.signal.addEventListener('abort', cancel, { once: true })
-      this.hooks.changed()
-      this.hooks.approvals()
-    })
-    if (!ok || c.signal.aborted)
-      throw Error(preview ? 'Preview only. No external action was performed.' : 'Permission denied.')
+    this.hooks.accessChanged?.(p.id)
+    this.hooks.changed()
   }
   respond(id: string, choice: Choice) {
-    const pending = this.pending.get(id)
-    if (!pending) throw Error('This request has expired.')
-    const a = pending.record
+    const p = this.pending.get(id)
+    if (!p) stop('NOT_FOUND', 'This request expired.')
+    const a = p.record
     if (
       !['deny', 'once', 'allow', 'allowMetered', 'yolo'].includes(choice) ||
       (a.onceOnly && choice !== 'once' && choice !== 'deny') ||
-      (a.job && choice === 'once') ||
       (choice === 'allow' && a.metered) ||
       (choice === 'allowMetered' && !a.metered) ||
-      (choice === 'yolo' && (!a.yolo || !pending.caller || a.job || a.preview || a.metered))
+      (choice === 'yolo' && (!a.yolo || a.metered || a.background || a.preview))
     )
-      throw Error('This approval is not available.')
-    if (choice === 'yolo') this.temporaryGrant(pending.caller!, true)
+      stop('DENIED', 'This approval is not available.')
+    if (choice !== 'deny') {
+      try {
+        p.caller.signal.throwIfAborted()
+        p.current()
+      } catch (error) {
+        this.pending.delete(id)
+        p.finish(false)
+        this.hooks.changed()
+        throw error
+      }
+    }
+    if (choice === 'yolo') this.temporaryGrant(p.caller, true)
     this.pending.delete(id)
-    if (choice === 'allow' || choice === 'allowMetered') this.grant(a.appId, a.action, false, a.service)
-    pending.finish?.(choice !== 'deny')
+    if (choice === 'allow' || choice === 'allowMetered') this.save(a)
+    p.finish(choice !== 'deny')
     this.db.log(
       'info',
       choice === 'deny'
@@ -368,466 +343,501 @@ export class Broker {
           : choice === 'yolo'
             ? 'YOLO enabled for this window'
             : 'Permission saved',
-      a.action,
+      a.summary,
       a.appId,
     )
-    if (a.job) {
-      const j = this.db.get('job', a.job)
-      if (j) {
-        delete j.blocked
-        j.enabled = choice === 'allow'
-        this.db.put('job', j)
-        if (j.enabled) void this.run(j.id)
-      }
-    }
     this.hooks.changed()
   }
-  share(s: Omit<Share, 'id'>) {
-    requireOption(this.db.policy, 'sharing')
-    if (
-      s.owner === s.target ||
-      ![s.owner, s.target].every((id) => {
-        const p = this.db.require('project', id)
-        return p.installed && !p.archived
-      }) ||
-      !this.db.keys(s.owner, 'installed').includes(s.key)
+  private definition(id: string) {
+    const d = catalogue.get(id)
+    if (!d) stop('UNSUPPORTED', 'Unknown capability. Browse supported actions in Explorer.')
+    return d
+  }
+  private blocked(d: Contract) {
+    const p = this.db.policy
+    return !!((d.policy && !p[d.policy]) || (d.personal && p.profile !== 'Personal'))
+  }
+  offers(d: Contract, appId: string): Connection[] {
+    if (this.blocked(d)) return []
+    const a = this.adapters.get(d.id)
+    if (!a) return []
+    return a.connections
+      ? a.connections(d, appId)
+      : [{ id: opaque(appId, a.name, d.id), name: d.implementations[0], connected: true }]
+  }
+  inventory() {
+    return contracts.map((d) => {
+      const choices = this.offers(d, playgroundId)
+      const blocked = this.blocked(d)
+      const available = choices.some((v) => v.connected)
+      return { id: d.id, blocked, available, choices }
+    })
+  }
+  inspect(manifest: Manifest, app: string, d: Contract, installed = true, grants: Grant[] = []) {
+    const blocked = this.blocked(d),
+      exists = this.adapters.has(d.id),
+      requested = declared(manifest, d)
+    const connections = this.offers(d, app),
+      connected = connections.some((x) => x.connected),
+      approval = d.access !== 'private'
+    const permitted =
+      !blocked &&
+      requested &&
+      (!approval ||
+        (installed &&
+          grants.some(
+            (g) =>
+              g.capability === d.id &&
+              !g.background &&
+              (!g.connection || connections.some((x) => x.id === g.connection)),
+          )))
+    const reason = blocked
+      ? 'POLICY'
+      : !exists
+        ? 'UNSUPPORTED'
+        : !requested
+          ? 'UNDECLARED'
+          : !connected
+            ? 'UNAVAILABLE'
+            : !permitted
+              ? 'APPROVAL'
+              : undefined
+    return {
+      id: d.id,
+      name: d.name,
+      version: d.version,
+      available: !blocked && exists && connected,
+      connected,
+      declared: requested,
+      permitted,
+      approval: approval && !permitted,
+      billing: d.billing,
+      reason,
+      recovery: reason
+        ? reason === 'UNDECLARED'
+          ? 'Add this capability in Studio.'
+          : new CapabilityError(reason).recovery
+        : undefined,
+      background: d.background && this.db.policy.background,
+      operations: [d.path],
+    }
+  }
+  list(r: Request) {
+    const grants = r.scope === 'installed' ? this.db.all('grant', r.caller.appId) : []
+    return contracts.map((c) => this.describe(r, c.id, grants))
+  }
+  describe(r: Request, id: string, grants?: Grant[]) {
+    const d = this.definition(id),
+      app = r.caller.appId
+    const info = this.inspect(
+      r.manifest,
+      app,
+      d,
+      r.scope === 'installed',
+      grants || this.db.all('grant', app),
     )
-      throw Error('Choose a saved key and a different installed app.')
-    const existing = this.db
-      .all('share')
-      .find((x) => x.target === s.target && x.owner === s.owner && x.key === s.key)
-    this.db.put('share', { ...s, id: existing?.id || randomUUID() })
-    this.hooks.shares(s.target, false)
-    this.hooks.changed()
-  }
-  unshare(id: string) {
-    const s = this.db.require('share', id)
-    this.db.delete('share', id)
-    this.hooks.shares(s.target, true)
-    this.hooks.changed()
-  }
-  private store(app: string, scope: Scope, key: string, value: unknown) {
-    this.db.write(app, scope, key, value)
-    this.hooks.storage(app, scope, key)
-    if (scope === 'installed')
-      for (const s of this.db.all('share'))
-        if (s.owner === app && s.key === key) this.hooks.shares(s.target, false)
-  }
-  async call(c: Caller, method: string, args: unknown[]) {
-    c.signal.throwIfAborted()
-    const id = c.appId,
-      scope = c.target
-    const [a, b, d] = args
-    if (scope === 'check') {
-      if (method === 'get') return null
-      if (['keys', 'shares', 'tools', 'jobs'].includes(method)) return []
-      if (['log', 'set', 'remove'].includes(method)) return
-      throw Error('External action blocked during validation.')
+    if (
+      r.scope === 'preview' &&
+      !this.blocked(d) &&
+      (d.access !== 'private' || d.restricted || d.simulation || d.id === 'ai.usage.sources')
+    ) {
+      const issue = scenarioError(this.scenario(app))
+      info.available = info.connected = !issue
+      info.permitted = !issue && info.declared
+      info.approval = false
+      info.reason = issue
+      info.recovery = issue ? new CapabilityError(issue).recovery : undefined
     }
-    if (scope !== 'installed' && scope !== 'preview') throw Error('Unsupported request.')
-    const p = this.db.require('project', id)
-    if (p.archived || c.hash !== (scope === 'installed' ? p.installed?.hash : p.draftHash))
-      throw Error('This view is out of date. Reopen it.')
-    const policy = this.db.policy
-    switch (method) {
-      case 'keys':
-        return this.db.keys(id, scope)
-      case 'get':
-        return this.db.read(id, scope, keySchema.parse(a))
-      case 'set':
-      case 'remove':
-        return this.store(id, scope, keySchema.parse(a), method === 'set' ? b : undefined)
-      case 'web': {
-        requireOption(policy, 'publicData')
-        const url = publicEndpoint(a)
-        const action = 'web/' + url.hostname
-        await this.permit(c, action, url.href)
+    return info
+  }
+  private async select(c: Caller, def: Contract, list: Connection[], wanted?: string, force = false) {
+    const key = 'account:' + opaque(c.appId, def.id)
+    const remember = (item: Connection) => {
+      if (c.target === 'installed' && force && serviceIds.includes(def.id))
+        this.db.db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run(key, item.id)
+      return item
+    }
+    if (wanted) {
+      const found = list.find((x) => x.id === wanted)
+      if (!found) stop('CHANGED')
+      if (!found.connected) stop('SIGN_IN')
+      return remember(found)
+    }
+    const prior =
+      c.target === 'installed' || c.target === 'background'
+        ? this.db.db.prepare('SELECT value FROM settings WHERE id=?').get(key)
+        : undefined
+    if (prior && !force) {
+      const saved = list.find((x) => x.id === prior.value && x.connected)
+      if (!saved) stop('CHANGED')
+      return saved
+    }
+    let available = list.filter((x) => x.connected)
+    if (!available.length) {
+      if (!c.ifGranted && c.target === 'installed' && c.focused() && (force || c.activated?.())) {
+        await this.hooks.native(c, 'connect', [def.id, force])
         c.signal.throwIfAborted()
-        requireOption(policy, 'publicData')
-        const now = Date.now(),
-          times = (this.websiteTimes.get(c.signal) || []).filter((t) => t > now - 60000)
-        if (
-          times.length >= 30 ||
-          [...this.websiteReads.values()].filter((r) => r.appId === id).length >= 4
-        )
-          throw Error('Wait a moment before requesting more data.')
-        this.websiteTimes.set(c.signal, [...times, now])
-        const controller = new AbortController()
-        this.websiteReads.set(controller, { appId: id, action })
-        try {
-          const text = await readPublic(
-            url,
-            AbortSignal.any([controller.signal, c.signal, AbortSignal.timeout(15000)]),
-          )
-          requireOption(policy, 'publicData')
-          this.db.log('done', 'Read public data', url.hostname, id)
-          this.hooks.changed()
-          return text
-        } finally {
-          this.websiteReads.delete(controller)
-        }
+        available = this.offers(def, c.appId).filter((x) => x.connected)
       }
-      case 'tools':
-        return this.mcp.tools
-          .filter((t) => canUseTool(policy, t.server, t.tool))
-          .map((t) => ({
-            ...t,
-            granted: scope === 'installed' && this.allowed(id, toolAction(t.server, t.tool)),
+      if (!available.length) stop(list.length ? 'SIGN_IN' : 'UNAVAILABLE')
+    }
+    if (available.length === 1) return remember(available[0])
+    if (c.ifGranted || c.target === 'background' || c.target === 'check' || !c.focused())
+      stop('NO_ACCOUNT')
+    const index = Number(
+      await this.hooks.native(c, 'choose', [
+        def.name,
+        available.map((x) => [x.name, x.account, x.billing].filter(Boolean).join(' · ')),
+      ]),
+    )
+    c.signal.throwIfAborted()
+    const result = available[index]
+    if (!result) stop('CANCELLED')
+    if (c.target === 'installed')
+      this.db.db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)').run(key, result.id)
+    return result
+  }
+  async connection(r: Request, select: boolean) {
+    const { input, caller, manifest } = r
+    const def = this.definition(input.capability)
+    if (!declared(manifest, def)) stop('DENIED', 'Declare this operation before connecting.')
+    if (this.blocked(def)) stop('POLICY')
+    if (r.scope === 'preview') {
+      const error = scenarioError(this.scenario(caller.appId))
+      if (error && select) stop(error)
+      const fixtures = error
+        ? []
+        : exampleResult('ai.usage.sources', this.scenario(caller.appId)).map((x: any, i: number) => ({
+            id: def.id.startsWith('ai.usage.') ? x.id : 'sample-' + i,
+            name: def.implementations[0] + ' · Simulation',
+            account: x.account,
+            connected: true,
           }))
-      case 'tool': {
-        const s = name.parse(a),
-          t = s === usageServer && b === 'codex_get_rate_limits' ? usageTool : name.parse(b),
-          params = argsSchema.parse(d)
-        requireTool(policy, s, t)
-        const tool = this.mcp.tools.find((x) => x.server === s && x.tool === t)
-        if (!tool) throw Error('This action is unavailable. Refresh Connections in the Lab.')
-        const action = toolAction(s, t)
-        serviceData(params)
-        if (builtin(s, t) && Object.keys(params).length) throw Error('This action takes no arguments.')
-        const initiated = c.focused() && c.activated?.()
-        await this.permit(
-          c,
-          action,
-          tool.description + (Object.keys(params).length ? '\n' + JSON.stringify(params, null, 2) : ''),
-          false,
-          tool.label,
-          tool.service,
-          !tool.readOnly,
-        )
-        requireTool(policy, s, t)
-        let value: unknown
-        try {
-          value = await this.mcp.invoke(
-            s,
-            t,
-            params,
-            c.signal,
-            scope === 'installed' ? this.bind(id, action) : undefined,
-          )
-        } catch (error) {
-          // A failed first sign-in cannot create a reusable account permission.
-          if (s === usageServer && scope === 'installed') {
-            const grant = this.db.get('grant', id + ':' + action)
-            if (grant && !grant.binding) {
-              this.db.delete('grant', grant.id)
-              this.hooks.accessChanged?.(id)
-              this.hooks.changed()
-            }
-          }
-          throw error
-        }
-        c.signal.throwIfAborted()
-        requireTool(policy, s, t)
-        if (initiated && builtin(s, t)) this.recent.set(c.signal, { action, at: Date.now() })
-        this.db.log('done', tool.label || t, tool.service || s, id)
+      if (select && !fixtures.length) stop('NO_ACCOUNT')
+      return select ? fixtures[0] : fixtures
+    }
+    const list = this.offers(def, caller.appId)
+    if (!select) return list
+    return this.select(caller, def, list, input.connection, true)
+  }
+  private current(c: Caller) {
+    c.signal.throwIfAborted()
+    if (
+      (c.target === 'check' ||
+        (c.target === 'preview' && c.appId === playgroundId && c.windowId === -1 && c.checkpoint)) &&
+      c.manifest
+    )
+      return c.manifest
+    const p = this.db.require('project', c.appId),
+      preview = c.target === 'preview'
+    if (p.archived || !c.hash || c.hash !== (preview ? p.draftHash : p.installed?.hash))
+      stop('CHANGED', 'This view is out of date. Reopen it.')
+    const m = preview ? p.manifest : p.installed!.manifest
+    if (m.sdkVersion !== 2) stop('VERSION')
+    return m
+  }
+  private check(c: Caller, d: Contract) {
+    const manifest = this.current(c)
+    if (this.blocked(d)) stop('POLICY')
+    if (!declared(manifest, d)) stop('DENIED', 'Declare ' + d.id + ' in the app manifest first.')
+    if (
+      c.target === 'background' &&
+      (!this.db.policy.background || !d.background || !manifest.background)
+    )
+      stop('POLICY', 'Background access is unavailable.')
+    return manifest
+  }
+  private permission(r: Request, p: Plan): Approval {
+    const c = r.caller,
+      d = r.contract,
+      preview = c.target === 'preview',
+      background = c.target === 'background'
+    const metered = !!p.metered || d.billing === 'metered'
+    if (c.ifGranted && metered) stop('DENIED', 'Quiet reads cannot incur charges.')
+    const scope = resources(r.manifest, d.id)
+    if (scope?.length && (!p.resource || !scope.includes(p.resource)))
+      stop('DENIED', 'Outside this app’s declared resource scope.')
+    const binding = opaque(
+      this.db.policy.profile,
+      c.appId,
+      d.id,
+      d.version,
+      p.binding || '',
+      r.connection?.id,
+      p.resource || '',
+      metered,
+      c.workflow,
+    )
+    const action = (background ? 'bg/' : 'cap/') + d.id + '/' + binding
+    const yolo =
+      !preview &&
+      !background &&
+      !p.once &&
+      !p.noYolo &&
+      !metered &&
+      d.access !== 'publish' &&
+      this.db.policy.yolo &&
+      d.billing === 'none'
+    return {
+      id: randomUUID(),
+      appId: c.appId,
+      windowId: c.windowId || undefined,
+      capability: d.id,
+      action,
+      connection: r.connection?.id,
+      resource: p.resource ? opaque(p.resource) : undefined,
+      binding: p.binding ? opaque(p.binding) : undefined,
+      job: c.job,
+      workflow: c.workflow,
+      summary: c.workflowTitle ? c.workflowTitle + ' · ' + d.name : d.name,
+      detail: forReview(
+        (c.recipient ? 'The result will go to ' + c.recipient + ' for this task.\n\n' : '') +
+          (p.detail || d.description),
+      ),
+      service: p.label || r.connection?.name || d.scope,
+      background,
+      yolo,
+      metered,
+      mayWrite: p.write || d.effect === 'external' || d.effect === 'destructive',
+      preview,
+      time: Date.now(),
+      onceOnly: preview || !!p.once,
+    }
+  }
+  private async authorize(r: Request, a: Approval, p: Plan, current: () => void) {
+    const { caller: c, contract: d } = r,
+      id = c.appId
+    if (d.access === 'private' && !p.confirm && !a.metered) return
+    if (d.id === 'documents.extract' && !r.input.handle) return
+    if (!c.ifGranted && p.trustedPicker && c.target === 'installed' && c.focused() && c.activated?.())
+      return
+    const project = id === playgroundId ? undefined : this.db.require('project', id)
+    const saved = this.db.get('grant', id + ':' + a.action)
+    if (
+      !a.onceOnly &&
+      saved &&
+      this.allowed(id, a.action) &&
+      (!a.metered || a.background || c.focused()) &&
+      (!saved.automatic || (!p.confirm && c.focused()))
+    )
+      return
+    if (c.ifGranted) stop('DENIED', 'No current permission. Connect this source to refresh it.')
+    if (a.background && !c.workflow) stop('APPROVAL')
+    if (a.yolo && this.temporary.get(c.windowId) === id && c.focused()) return
+    if (
+      d.access === 'everyday' &&
+      !p.confirm &&
+      !a.metered &&
+      !a.onceOnly &&
+      project &&
+      everyday(project, this.db.policy) &&
+      !project.askFor?.includes(a.action) &&
+      c.focused() &&
+      (d.effect === 'read' || d.id === 'notifications.show' || c.activated?.())
+    ) {
+      this.save(a, true)
+      return
+    }
+    if (this.approvals().filter((x) => x.appId === id).length >= 4)
+      stop('LIMIT', 'Finish a permission request first.')
+    c.signal.throwIfAborted()
+    const ok = await new Promise<boolean>((resolve) => {
+      const cancel = () => {
+        this.pending.delete(a.id)
+        resolve(false)
         this.hooks.changed()
-        return value
       }
-      case 'ai': {
-        const selected = p.runtime || this.db.settings().runtime
-        if (!selected) throw Error('Runtime AI is disabled.')
-        const route = this.gateway.route(selected)
-        this.gateway.validate(route, true)
-        const summary = billingLine(this.gateway.billing(route))
-        const prompt = z.string().trim().min(1).max(30000).parse(a),
-          key = z.number().int().parse(b)
-        serviceData(prompt)
-        if (this.ai.has(c.windowId)) throw Error('An AI request is already running.')
-        this.ai.add(c.windowId)
-        try {
-          await this.permit(
-            c,
-            'ai/' +
-              route.provider +
-              '/' +
-              (route.keyId || route.identity || 'unknown') +
-              '/' +
-              route.model,
-            prompt,
-            !!route.keyId,
-            'Send text to ' + this.gateway.billing(route).agent,
-            summary,
-          )
-          const liveRoute = this.db.require('project', id).runtime || this.db.settings().runtime
-          if (!liveRoute || JSON.stringify(this.gateway.route(liveRoute)) !== JSON.stringify(route))
-            throw Error('Runtime settings changed. Review the connection first.')
-          const history = this.db.log('running', 'Runtime AI · ' + route.provider, summary, id)
-          this.hooks.changed()
-          try {
-            const result = await this.gateway.turn({
-              ...route,
-              runtime: true,
-              signal: c.signal,
-              prompt,
-              images: [],
-              system:
-                'You are the text assistant in a local app. Use only this input. No tools, files, shell, delegation, web or external resources. Return only your answer, not reasoning.',
-              emit: (e) => {
-                if (e.kind === 'delta' && !c.signal.aborted) c.delta(key, e.text)
-              },
-            })
-            history.kind = 'done'
-            return result
-          } catch (e) {
-            history.kind = 'error'
-            history.detail = redact(e)
-            throw e
-          } finally {
-            this.db.put('activity', history)
-            this.hooks.changed()
-          }
-        } finally {
-          this.ai.delete(c.windowId)
-        }
+      const finish = (yes: boolean) => {
+        c.signal.removeEventListener('abort', cancel)
+        resolve(yes)
       }
-      case 'jobs':
-        return scope === 'installed' ? this.db.all('job', id) : []
-      case 'schedule': {
-        requireOption(policy, 'background')
-        if (scope === 'preview') throw Error('Preview only. Schedule a real job from the installed app.')
-        const plan = planSchema.parse(a)
-        serviceData(plan.args)
-        requireTool(policy, plan.server, plan.tool)
-        if (!this.mcp.tools.some((x) => x.server === plan.server && x.tool === plan.tool))
-          throw Error('Unknown scheduled tool.')
-        const old = this.db.all('job', id).find((x) => x.name === plan.name)
-        if (old?.busy || old?.blocked) throw Error('Resolve the existing job in Activity first.')
-        if (!old && this.db.count('job', id) >= 16) throw Error('Job limit reached.')
-        const built = builtin(plan.server, plan.tool)
-        if (built && Object.keys(plan.args).length) throw Error('This action takes no arguments.')
-        if (
-          plan.trigger === 'interval' &&
-          (!plan.minutes || plan.minutes < (plan.server === usageServer ? 5 : 1))
-        )
-          throw Error('Choose a supported refresh interval.')
-        const action = refreshAction(plan.server, plan.tool)
-        const auto = !!built && plan.trigger === 'interval' && this.direct(c, action)
-        if (auto) this.recent.delete(c.signal)
-        if (auto && !this.allowed(id, action)) this.grant(id, action, true)
-        else if (!this.allowed(id, action)) {
-          const tool = this.mcp.tools.find((x) => x.server === plan.server && x.tool === plan.tool)!
-          await this.permit(
-            c,
-            action,
-            plan.name +
-              ' · ' +
-              (plan.trigger === 'interval'
-                ? 'Every ' + plan.minutes + ' minutes'
-                : 'On ' + plan.trigger) +
-              '\nSave the latest result in this app, even with its window closed.' +
-              (Object.keys(plan.args).length ? '\n' + JSON.stringify(plan.args, null, 2) : ''),
-            false,
-            tool.label,
-            tool.service,
-            !tool.readOnly,
-          )
-        }
-        requireOption(policy, 'background')
-        requireTool(policy, plan.server, plan.tool)
-        const job: Job = {
-          ...plan,
-          scheduleOnce: !this.allowed(id, action),
-          id: old?.id || randomUUID(),
-          appId: id,
-          enabled: true,
-          next: Date.now() + (plan.minutes || 1) * 60000,
-        }
-        this.db.put('job', job)
-        this.hooks.changed()
-        return job.id
-      }
-      case 'unschedule': {
-        const job = this.db.require('job', name.parse(a))
-        if (job.appId !== id || scope !== 'installed') throw Error('Not your job.')
-        return this.manage(job.id, 'remove')
-      }
-      case 'shares':
-        return scope === 'installed' && policy.sharing
-          ? this.db
-              .all('share')
-              .filter((s) => s.target === id)
-              .map((s) => ({
-                id: s.id,
-                key: s.key,
-                write: s.write,
-                app: this.db.require('project', s.owner).installed?.manifest.name,
-              }))
-          : []
-      case 'sharedGet':
-      case 'sharedSet': {
-        requireOption(policy, 'sharing')
-        const share = this.db.require('share', name.parse(a))
-        if (scope !== 'installed' || share.target !== id) throw Error('Access denied.')
-        if (method === 'sharedGet') return this.db.read(share.owner, 'installed', share.key)
-        if (!share.write) throw Error('Read-only access.')
-        return this.store(share.owner, 'installed', share.key, b)
-      }
-      case 'log':
-        this.db.log('info', 'App log', redact(z.string().parse(a)), id)
-        this.hooks.changed()
-        return
-      case 'open':
-      case 'save':
-      case 'copy':
-      case 'paste':
-      case 'notify': {
-        if (method === 'open' || method === 'save') requireOption(policy, 'nativeFiles')
-        if (method === 'copy' || method === 'paste') requireOption(policy, 'clipboard')
-        if (method === 'notify') {
-          z.string().max(80).parse(a)
-          z.string().max(400).parse(b)
-        }
-        if (method === 'save') {
-          z.string().max(100).parse(a)
-          z.string().max(1000000).parse(b)
-        }
-        if (method === 'copy') z.string().max(1000000).parse(a)
-        if (scope === 'preview') {
-          if (this.reviewing?.signal !== c.signal)
-            return this.simulate(c, method, String(a || ''), String(b || ''))
+      c.onReview?.()
+      this.pending.set(a.id, { caller: c, record: a, current, finish })
+      c.signal.addEventListener('abort', cancel, { once: true })
+      this.hooks.changed()
+      if (!a.background) this.hooks.approvals()
+    })
+    c.signal.throwIfAborted()
+    if (!ok) stop('DENIED')
+  }
+  private resolve(r: Request, adapter: Adapter) {
+    if (
+      r.connection &&
+      !this.offers(r.contract, r.caller.appId).some((x) => x.id === r.connection?.id && x.connected)
+    )
+      stop('CHANGED')
+    const plan = adapter.plan?.(r) || {}
+    return r.caller.checkpoint || (r.caller.target === 'preview' && canReviewInPreview(r.contract.id))
+      ? { ...plan, confirm: true, once: true, noYolo: true }
+      : plan
+  }
+  async invoke(c: Caller, id: string, input: unknown = {}, key = 0, timeout = 120000): Promise<any> {
+    const d = this.definition(id),
+      adapter = this.adapters.get(id)
+    if (!adapter) stop('UNSUPPORTED')
+    if (c.ifGranted && (d.effect !== 'read' || d.access === 'choose' || d.id === 'connections.connect'))
+      stop('INVALID', 'Quiet checks only support reads without pickers.')
+    const manifest = this.check(c, d)
+    try {
+      safeJSON(input)
+      validate(d.input, input, 'lab.' + d.path)
+    } catch (e) {
+      stop('INVALID', redact(e))
+    }
+    const tag = [c.windowId, c.workflow || '', key].join(':')
+    if (
+      this.running.has(tag) ||
+      [...this.running.values()].filter((f) => f.app === c.appId).length >= 24
+    )
+      stop('LIMIT', 'Too many requests in progress.')
+    const f: Flight = {
+      app: c.appId,
+      abort: new AbortController(),
+      window: c.windowId,
+      dependencies: [],
+    }
+    this.running.set(tag, f)
+    const signal = AbortSignal.any([c.signal, f.abort.signal, AbortSignal.timeout(timeout)])
+    const caller = { ...c, session: c.session || c.signal, signal }
+    const scope = c.target === 'preview' || c.target === 'check' ? 'preview' : 'installed'
+    const r: Request = {
+      caller,
+      manifest,
+      contract: d,
+      input: input as Request['input'],
+      scope,
+      key,
+      host: this,
+      retain: (source) => f.dependencies.push(source),
+      verifySources: () => {
+        for (const dep of f.dependencies) dep.current()
+      },
+    }
+    let audited = false
+    try {
+      let value: unknown
+      const external =
+        d.access !== 'private' || d.restricted || d.simulation || id === 'ai.usage.sources'
+      const live =
+        c.target === 'preview' &&
+        (c.appId === playgroundId ||
+          ((d.access !== 'private' || d.simulation || id === 'ai.usage.sources') &&
+            this.reviewing?.signal === c.signal &&
+            canReviewInPreview(id)))
+      if (
+        c.target === 'check' &&
+        ![
+          'app.info',
+          'capabilities.list',
+          'capabilities.describe',
+          'connections.list',
+          'testing.scenario',
+        ].includes(id)
+      ) {
+        value = external ? exampleResult(id, 'Connected') : exampleValue(d.output)
+      } else if (scope === 'preview' && external && !live) {
+        value = await simulate(r, this.scenario(c.appId), adapter.simulate)
+        if (c.target === 'preview' && d.effect !== 'read') this.hooks.simulated?.(d.name)
+      } else {
+        if (live && c.appId !== playgroundId) {
           this.reviewing = undefined
           this.hooks.changed()
         }
-        await this.permit(
-          c,
-          method,
-          {
-            open: 'Choose a text file to read',
-            save: 'Choose a location for a text file',
-            copy: 'Write to the clipboard',
-            paste: 'Read the current clipboard text',
-            notify: 'Show a Windows notification',
-          }[method] +
-            '\n' +
-            String(a || '').slice(0, 160),
-        )
-        if (method === 'open' || method === 'save') requireOption(policy, 'nativeFiles')
-        if (method === 'copy' || method === 'paste') requireOption(policy, 'clipboard')
-        return this.hooks.native(c, method, args)
+        if (adapter.connections && !id.endsWith('.sources')) {
+          r.connection = await this.select(
+            caller,
+            d,
+            this.offers(d, c.appId),
+            id === 'devices.command'
+              ? r.input.device
+              : id === 'services.invoke'
+                ? r.input.action
+                : r.input.connection ||
+                  r.input.source ||
+                  r.input.route ||
+                  adapter.defaultConnection?.(r),
+          )
+        }
+        const plan = this.resolve(r, adapter),
+          approval = this.permission(r, plan)
+        r.action = approval.action
+        const { action, connection, capability, binding, resource, appId, workflow, metered } = approval
+        const dependency: Dependency = {
+          scope: { action, connection, capability, binding, resource, appId, workflow, metered },
+          current: () => {
+            const linked = { ...r, caller: { ...r.caller, signal: c.signal } }
+            this.check(linked.caller, d)
+            if (this.permission(linked, this.resolve(linked, adapter)).action !== action) stop('CHANGED')
+          },
+        }
+        f.dependencies.push(dependency)
+        if (d.effect === 'transfer' || d.effect === 'external') serviceData(input)
+        await this.authorize(r, approval, plan, dependency.current)
+        this.check(caller, d)
+        if (this.permission(r, this.resolve(r, adapter)).action !== approval.action) stop('CHANGED')
+        c.retain?.(dependency)
+        caller.onDispatch?.(!!approval.metered)
+        audited = external
+        value = await adapter.execute(r)
+        this.check(caller, d)
       }
-      default:
-        throw Error('Unknown capability.')
-    }
-  }
-  private jobApproval(job: Job, action: string, notify = true) {
-    if (!this.db.policy.background || this.approvals().some((a) => a.job === job.id)) return
-    job.enabled = false
-    job.blocked = action
-    const tool = this.mcp.tools.find((t) => t.server === job.server && t.tool === job.tool)
-    const service = tool?.service || this.db.get('server', job.server)?.name
-    this.db.put('job', job)
-    const id = randomUUID()
-    this.pending.set(id, {
-      record: {
-        id,
-        appId: job.appId,
-        job: job.id,
-        action,
-        summary: tool?.label,
-        service,
-        mayWrite: !tool?.readOnly,
-        detail: forReview(
-          job.name +
-            ' · ' +
-            (job.trigger === 'interval' ? 'Every ' + job.minutes + ' minutes' : 'On ' + job.trigger) +
-            (Object.keys(job.args).length ? '\n' + JSON.stringify(job.args, null, 2) : ''),
-        ),
-        preview: false,
-        time: Date.now(),
-        onceOnly: false,
-      },
-    })
-    if (notify)
-      this.hooks.attention(
-        'Job paused · ' + job.name,
-        'Review ' + (tool?.label || 'permissions') + ' in Activity.',
-      )
-    this.hooks.changed()
-  }
-  async run(id: string) {
-    const j = this.db.require('job', id)
-    if (this.running.has(id) || j.blocked || !this.db.policy.background) return
-    const p = this.db.require('project', j.appId)
-    if (!p.installed || p.archived) return
-    requireTool(this.db.policy, j.server, j.tool)
-    const schedule = refreshAction(j.server, j.tool)
-    for (const action of [...(j.scheduleOnce ? [] : [schedule]), toolAction(j.server, j.tool)])
-      if (!this.allowed(j.appId, action)) {
-        this.jobApproval(j, action)
-        return
-      }
-    const abort = new AbortController()
-    this.running.set(id, abort)
-    j.busy = true
-    j.last = Date.now()
-    j.next = j.last + (j.minutes || 1) * 60000
-    delete j.error
-    this.db.put('job', j)
-    this.hooks.changed()
-    try {
-      const value = await this.mcp.invoke(
-        j.server,
-        j.tool,
-        j.args,
-        abort.signal,
-        this.bind(j.appId, toolAction(j.server, j.tool)),
-      )
-      abort.signal.throwIfAborted()
-      requireOption(this.db.policy, 'background')
-      requireTool(this.db.policy, j.server, j.tool)
-      this.store(j.appId, 'installed', j.key, value)
-      this.db.log('done', j.name, 'Saved ' + j.key, j.appId, { job: j.id })
-    } catch (e) {
-      const detail = abort.signal.aborted ? 'Cancelled' : redact(e)
-      j.error = detail
-      j.enabled = false
-      this.db.log(abort.signal.aborted ? 'info' : 'error', j.name, detail, j.appId, { job: j.id })
-      if (!abort.signal.aborted) this.hooks.attention('Job failed · ' + j.name, detail)
-    } finally {
-      this.running.delete(id)
-      j.busy = false
-      if (!this.db.policy.background || !canUseTool(this.db.policy, j.server, j.tool)) {
-        j.enabled = false
-        j.error = 'Paused by profile settings'
-      }
-      if (this.db.get('job', id)) this.db.put('job', j)
-      this.hooks.changed()
-    }
-  }
-  tick(trigger: Job['trigger'] = 'interval') {
-    if (!this.db.policy.background) return
-    for (const j of this.db.all('job'))
-      if (
-        j.enabled &&
-        !j.busy &&
-        j.trigger === trigger &&
-        (trigger !== 'interval' || j.next <= Date.now())
-      )
-        void this.run(j.id).catch((e) => {
-          j.enabled = false
-          j.error = redact(e)
-          this.db.put('job', j)
+      signal.throwIfAborted()
+      try {
+        const output = JSON.parse(JSON.stringify(value === undefined ? null : value))
+        safeJSON(output, 4500000)
+        validate(d.output, output, 'Response')
+        if (audited) {
+          this.db.log('done', d.name, d.id, c.appId)
           this.hooks.changed()
-        })
+        }
+        return output
+      } catch (e) {
+        stop('BAD_RESPONSE', redact(e))
+      }
+    } catch (error) {
+      const e = signal.aborted ? signal.reason : error
+      const fault = errorOf(e, redact(e))
+      if (audited && (c.appId === playgroundId || this.db.get('project', c.appId))) {
+        this.db.log('error', d.name, d.id + ' · ' + fault.code, c.appId)
+        this.hooks.changed()
+      }
+      throw fault
+    } finally {
+      this.running.delete(tag)
+    }
+  }
+  async call(c: Caller, method: string, args: unknown[]): Promise<any> {
+    c.signal.throwIfAborted()
+    if (method === 'cancel' && Number.isSafeInteger(args[0])) {
+      const f = this.running.get(c.windowId + '::' + args[0])
+      if (f?.app === c.appId) f.abort.abort()
+      return null
+    }
+    const [id, input, key, timeout, ifGranted = false] = args
+    if (
+      method !== 'invoke' ||
+      typeof ifGranted !== 'boolean' ||
+      typeof id !== 'string' ||
+      typeof key !== 'number' ||
+      !Number.isSafeInteger(key) ||
+      key < 1 ||
+      typeof timeout !== 'number' ||
+      !Number.isSafeInteger(timeout) ||
+      timeout < 1 ||
+      timeout > 300000
+    )
+      stop('INVALID')
+    return this.invoke({ ...c, ifGranted }, id, input, key, timeout)
   }
   manage(id: string, action: 'cancel' | 'toggle' | 'run' | 'remove') {
-    const job = this.db.require('job', id)
-    if (action === 'run') {
-      requireOption(this.db.policy, 'background')
-      return this.run(id)
-    }
-    if (action === 'cancel') this.running.get(id)?.abort()
-    if (action === 'toggle' && !job.busy && !job.blocked) {
-      if (!job.enabled) requireOption(this.db.policy, 'background')
-      job.enabled = !job.enabled
-      job.next = Date.now() + (job.minutes || 1) * 60000
-      this.db.put('job', job)
-    }
-    if (action === 'remove') {
-      this.running.get(id)?.abort()
-      this.db.delete('job', id)
-      for (const a of this.approvals()) if (a.job === id) this.pending.delete(a.id)
-    }
+    if (action !== 'remove') stop('VERSION', 'Review and recreate this legacy schedule.')
+    this.db.delete('job', id)
     this.hooks.changed()
+  }
+  tick(trigger: Job['trigger'] = 'interval') {
+    this.flows.tick(trigger)
+  }
+  async run(_id: string) {
+    stop('VERSION', 'Review this legacy schedule.')
   }
 }

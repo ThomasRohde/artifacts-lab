@@ -15,40 +15,41 @@ export function Permission({
   answer: (v: Choice) => void
 }) {
   const [confirm, ask] = useState<'metered' | 'yolo'>()
-  const [kind] = a.action.split('/')
-  const title = a.summary
-    ? (kind === 'refresh' ? 'Refresh in the background · ' : '') + a.summary
-    : actionName(a.action)
-  const privateData = a.action === 'paste'
+  const web = a.capability?.startsWith('web.')
+  const title = a.summary || actionName(a.action)
+  const privateData = a.capability?.startsWith('clipboard.read')
   const billed = a.metered
-  const details =
-    kind === 'tool' ||
-    kind === 'web' ||
-    kind === 'ai' ||
-    kind === 'refresh' ||
-    a.job ||
-    ['notify', 'copy', 'save'].includes(kind)
   if (confirm)
     return (
       <div className="permission">
-        <div className="permissionMeta warn">
-          <TriangleAlert size={18} />
-          {confirm === 'metered' ? 'Metered requests' : 'Advanced · YOLO'}
-        </div>
-        <h3>{confirm === 'metered' ? 'Always allow paid requests?' : 'Skip prompts in this window?'}</h3>
-        <p>
-          {confirm === 'metered'
-            ? 'This app can send text to this exact account and model again. Each request can cost money. Removing or replacing the key ends this permission.'
-            : 'While this window is in front, the app can use clipboard data, use connected services including writes, send data to public sites and use your AI subscription. This also approves the current request.'}
-        </p>
-        {confirm === 'metered' ? (
-          <strong>{a.service}</strong>
-        ) : (
+        <div
+          className="permissionBody"
+          role="region"
+          aria-label="Confirmation"
+          tabIndex={0}
+          key="confirm"
+        >
+          <div className="permissionMeta warn">
+            <TriangleAlert size={18} />
+            {confirm === 'metered' ? 'Metered requests' : 'Advanced · YOLO'}
+          </div>
+          <h3>
+            {confirm === 'metered' ? 'Always allow paid requests?' : 'Skip prompts in this window?'}
+          </h3>
           <p>
-            Closes with the window. Background tasks, paid requests and profile restrictions stay
-            protected.
+            {confirm === 'metered'
+              ? 'This app can send data to this exact account and model again. Each request can cost money. Removing or replacing the key ends this permission.'
+              : 'Allow this request and other eligible actions while the window is in front. The app can read your clipboard, contact public sites and use connected services, including writes.'}
           </p>
-        )}
+          {confirm === 'metered' ? (
+            <strong>{a.service}</strong>
+          ) : (
+            <p>
+              Ends when you close the window. AI requests, publishing, background access and policy
+              checks keep their usual protections.
+            </p>
+          )}
+        </div>
         <div className="actions">
           <button onClick={() => ask(undefined)}>Go back</button>
           <button
@@ -62,61 +63,75 @@ export function Permission({
     )
   return (
     <div className="permission">
-      <div className="permissionMeta">
-        <Art m={manifest} size={30} />
-        <b>{manifest?.name || 'App'}</b>
-        <span>
-          · {profile} · {a.preview ? 'Preview' : a.job ? 'Background' : 'Installed'}
-        </span>
+      <div
+        className="permissionBody"
+        role="region"
+        tabIndex={0}
+        aria-label="Request details"
+        key="review"
+      >
+        <div className="permissionMeta">
+          <Art m={manifest} size={30} />
+          <b>{a.appId === 'inventory' ? 'Capability Explorer' : manifest?.name || 'App'}</b>
+          <span>
+            · {profile} · {a.preview ? 'Preview' : a.job || a.background ? 'Background' : 'Installed'}
+          </span>
+        </div>
+        <h3>{title}?</h3>
+        {a.service && <b className="serviceName">{a.service}</b>}
+        {privateData && (
+          <p>
+            {a.capability === 'clipboard.readImage'
+              ? 'The clipboard may contain a private image or screenshot.'
+              : 'The clipboard may contain private text, including passwords.'}
+          </p>
+        )}
+        {a.mayWrite && (
+          <p className="warn">
+            This action may change data in the connected service. Check the details before allowing it.
+          </p>
+        )}
+        {web && (
+          <p>
+            The site receives the address below, including anything after the question mark. No browser
+            cookies or sign-in are sent.
+          </p>
+        )}
+        {a.detail && !privateData && <pre className="permissionDetail">{a.detail}</pre>}
+        {billed && <p className="warn">This request can incur a charge on the selected API key.</p>}
+        <p className="permissionNote">
+          {a.preview
+            ? 'This action can use real data once. Installed app permissions stay separate.'
+            : a.onceOnly
+              ? 'This request needs your confirmation each time.'
+              : a.job
+                ? 'Allow once continues this run. Always allow only applies to this action in this workflow.'
+                : a.capability === 'automations.schedule'
+                  ? 'Allow once saves this schedule. Every sensitive step asks separately. Manage it in Automations.'
+                  : web
+                    ? 'Always allow covers future requests from this app to this exact website. Revoke in Connections → Permissions.'
+                    : 'Review or revoke saved access in Connections → Permissions.'}
+        </p>
+        {a.yolo && (
+          <details className="advancedAccess">
+            <summary>Advanced</summary>
+            <button className="link" onClick={() => ask('yolo')}>
+              Enable YOLO for this window…
+            </button>
+          </details>
+        )}
       </div>
-      <h3>{title}?</h3>
-      {a.service && <b className="serviceName">{a.service}</b>}
-      {privateData && <p>The clipboard may contain private text, including passwords.</p>}
-      {a.mayWrite && (
-        <p className="warn">
-          This action may change data in the connected service. Check the details before allowing it.
-        </p>
-      )}
-      {kind === 'web' && (
-        <p>
-          The site receives the address below, including anything after the question mark. No browser
-          cookies or sign-in are sent.
-        </p>
-      )}
-      {details && <pre className="permissionDetail">{a.detail}</pre>}
-      {billed && <p className="warn">This request can incur a charge on the selected API key.</p>}
-      <p className="permissionNote">
-        {a.preview
-          ? 'This preview can use real data once. Installed permissions stay separate.'
-          : a.job
-            ? 'Saving this permission resumes the job.'
-            : kind === 'web'
-              ? 'Always allow covers future requests from this app to this exact website. Revoke it from Lab → Permissions.'
-              : kind === 'refresh'
-                ? 'Allow once saves this schedule. Always allow covers new schedules for this same action.'
-                : kind === 'tool'
-                  ? 'Always allow lets this app repeat this action with different inputs. Revoke it from Lab → Permissions.'
-                  : 'Always allow applies only to this app and action. Revoke it from Lab → Permissions.'}
-      </p>
       <div className="actions">
         <button onClick={() => answer('deny')}>Deny</button>
         {!a.onceOnly && (
           <button onClick={() => (billed ? ask('metered') : answer('allow'))}>Always allow</button>
         )}
-        {!a.job && (
+        {
           <button className="primary" onClick={() => answer('once')}>
             Allow once
           </button>
-        )}
+        }
       </div>
-      {a.yolo && (
-        <details className="advancedAccess">
-          <summary>Advanced</summary>
-          <button className="link" onClick={() => ask('yolo')}>
-            Enable YOLO for this window…
-          </button>
-        </details>
-      )}
     </div>
   )
 }

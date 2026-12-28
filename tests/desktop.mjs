@@ -3,18 +3,20 @@ import { resolve, join } from 'node:path'
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { randomInt } from 'node:crypto'
+if (!process.argv.includes('--authorized-generation'))
+  throw Error('Requires explicit authorization for live agent generation.')
 const brief = {
   Daybreak: [
     'codex',
-    'Create Daybreak, an elegant local coffee brew notebook and ratio calculator. A distinctive ink-blue sunrise over layered mountains and a steaming cup drawn as an original inline SVG panorama across a compact hero, warm paper below, refined editorial type and copper accents. Use the coffee icon in copper. Let me enter beans in grams (id beans), choose ratio and brewing method, see the water weight instantly, enter a brew name (id brewName), and press Save brew to keep a dated recipe. Save all brews privately in lab.storage under brews, with an empty state, list, reuse and delete. Make the name field and save button visible without scrolling at desktop size. No sample records.',
+    'Create Daybreak, an elegant local coffee brew notebook and ratio calculator. A distinctive ink-blue sunrise over layered mountains and a steaming cup drawn as an original inline SVG panorama across a compact hero, warm paper below, refined editorial type and copper accents. Use the coffee icon in copper. Let me enter beans in grams (id beans), choose ratio and brewing method, see the water weight instantly, enter a brew name (id brewName), and press Save brew to keep a dated recipe. Save all brews privately in lab.data under brews, with an empty state, list, reuse and delete. Make the name field and save button visible without scrolling at desktop size. No sample records.',
   ],
   Margin: [
     'claude',
-    'Make Margin, a small AI writing desk for tightening overly long messages. Use pencil and plum for its icon. Beautiful pale lilac, deep aubergine typography, an original folded paper motif and purposeful spacing. A textarea id original with a short editable example, tone choices and a Rewrite button that calls lab.ai.ask with a short instruction and only the user text. Stream the revision into a clearly marked output area with id revision. Handle denied requests and let me retry. Show word counts. No external tools. Include a button to copy the revision using the SDK. It should work at narrow widths.',
+    'Make Margin, a small AI writing desk for tightening overly long messages. Use pencil and plum for its icon. Beautiful pale lilac, deep aubergine typography, an original folded paper motif and purposeful spacing. A textarea id original with a short editable example, tone choices and a Rewrite button that calls lab.ai.generate with a short instruction and only the user text. Stream the revision into a clearly marked output area with id revision. Handle denied requests and let me retry. Show word counts. No external tools. Include a button to copy the revision using the SDK. It should work at narrow widths.',
   ],
   Lookout: [
     'agy',
-    'Build Lookout, a beautifully crafted PC vitals monitor. Ocean pulse icon. Dark navy observatory with a custom alpine skyline in SVG, crisp white numerals and bright mint/orange accents, excellent contrast. Start in labelled Sample data with a Connect button. Connect calls lab.mcp.call for lab-device, tool vitals, then shows the returned CPU load, memory and uptime. Save to lab.storage as latest, load on open, add Refresh and watch latest for changes. Only after a real connection in the installed app show a Start monitoring button to schedule a real lab.jobs.schedule interval of 1 minute (name Lookout scan, server lab-device, tool vitals, args empty object, key latest). Show status from jobs.list and allow stopping. In preview explain installation is needed for background runs. Handle denial with a retry. No fabricated live history.',
+    'Build Lookout, a beautifully crafted PC vitals monitor. Ocean pulse icon. Dark navy observatory with a custom alpine skyline in SVG, crisp white numerals and bright mint/orange accents, excellent contrast. Start in labelled Sample data with a Connect button. Use the built-in system resources capability and save readings with lab.data under latest. In the installed app offer one-minute monitoring via a workflow with a device reading and a data.set step. Offer stop, refresh and permission recovery. Clearly mark simulated data in preview.',
   ],
 }
 const appName = process.argv[2] || 'Daybreak'
@@ -27,7 +29,7 @@ if (appName === 'Surprise') {
       ' labels, each with a sequential serial number. Use original CSS typography and print marks. Give me an editable text field id labelText. No network or print dialogs.',
   ]
 }
-const root = isolated('journey')
+const root = isolated('journey-live2')
 const { app, page, click, button, call, shot, state, ready, native } = await desktop(root)
 export async function guest(action, preview = true) {
   return app.evaluate(
@@ -55,13 +57,19 @@ const thread = async (id) => (await call('studio', { id, limit: 60 })).messages
 async function finish(id) {
   await waitFor(async () => !(await find(id)).active, 1250000)
   const m = (await thread(id)).at(-1)
-  console.log('Turn', m.stage, m.model, m.response.slice(0, 600), m.events.map((x) => x.title).join(' → '))
+  console.log(
+    'Turn',
+    m.stage,
+    m.model,
+    m.response.slice(0, 600),
+    m.events.map((x) => x.title).join(' → '),
+  )
   await delay(700)
   return m
 }
 async function exportApp(p, name) {
-  mkdirSync('examples', { recursive: true })
-  const out = resolve('examples', name + '.artifact.json')
+  mkdirSync('.local/generated', { recursive: true })
+  const out = resolve('.local/generated', name + '.artifact.json')
   await app.evaluate(({ dialog }, out) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: out })
   }, out)

@@ -134,7 +134,7 @@ export async function readPublic(
       Host: url.hostname,
       Accept: 'application/json, text/plain, text/csv, application/*+json',
       'Accept-Encoding': 'identity',
-      'User-Agent': 'Artifacts-Lab/1.0',
+      'User-Agent': 'Artifacts-Lab/2.0',
     },
   })
   signal.throwIfAborted()

@@ -1,18 +1,25 @@
 # Security and privacy
 
-## Reporting a vulnerability
+## Report a security problem
 
-Please keep sensitive findings private. Use **Security → Report a vulnerability** on GitHub if available. If the button is missing, open an issue asking for a private reporting channel, without including vulnerability details.
+Keep sensitive findings private. Use **Security → Report a vulnerability** on GitHub if available. If the button is missing, ask for a private reporting channel in an issue without including exploit details. Include the Lab version, Windows version, profile type, expected approval and a minimal reproduction with synthetic data. Omit keys, account identifiers, employer policies, transcripts, screenshots of private apps, databases and profile directories.
 
-Include the Lab version, Windows version, profile type, expected permission prompt and a minimal reproduction with synthetic data. Omit keys, account identifiers, employer policies, transcripts, screenshots of private apps, databases and profile directories.
+## Decide what to trust
 
-## Trust boundaries
+* Treat generated code, packages, website data, documents, service replies and model output as untrusted. Read the source before installation. Source package hashes detect accidental changes. They cannot prove who made an app.
+* Lab is a local Windows program. The Electron host, installed provider clients, OS services and any explicitly trusted external connector program run with your Windows account's authority. Authorize only software you trust. Run an unfamiliar checkout in a disposable Windows account or VM. An alternate test root still sees the Windows user's installed clients.
+* External providers receive the selected request, source or attachments and operate under their own privacy and billing terms. Review screenshots and transferred context. Keep passwords, tokens and confidential information out of source, example inputs, screenshots, logs and chat. Redaction catches recognizable formats, never every possible secret.
+* The host stores manually entered service credentials and API keys using Windows-backed secure storage and separates purposes and profiles. An app can obtain only permitted references. SQLite, attachments, source, conversations, exported files and recovery copies are not generally encrypted by Lab. Protect their location and retention. Use full-disk encryption and OS-level access controls where appropriate.
+* Work uses machine policy and a separate process, registry and client home. The boundary protects against accidental or app-directed cross-profile access. It cannot defend against an administrator or malicious process running as the same Windows user. No enterprise certification, remote enforcement or employer authorization is implied. Lab telemetry is disabled. Local providers and approved network requests are separate.
 
-- Review exports before importing. A checksum checks the file contents. Anyone can create an export and calculate a checksum.
-- The Electron host compiles artifact source and brokers operations for sandboxed views. A local agent CLI or custom MCP executable runs under your Windows account. Only configure software you trust.
-- A provider can receive prompts, source, attachments and approved handover context. Review screenshots before sending. Save Personal keys in Connections. Keep secrets out of source, tool arguments and chat.
-- **Always allow** can authorize future inputs. Review saved grants under **Permissions**. Foreground YOLO may authorize writes or data transfers. It never approves metered billing or overrides Work policy.
-- Personal and Work separate application state. Both can run under one Windows user. Use your organization's approved environment for sensitive data.
-- Normal source launches can use the same profiles as installed builds. Use a disposable Windows account for untrusted branches. Avoid running changes from unknown contributors on a machine with signed-in agents.
+## Review and revoke
 
-See [architecture](docs/architecture.md), [profiles and permissions](docs/profiles.md) and [provider access](docs/providers.md).
+The host checks app identity, contract, version, input, active resource, policy and permission around dispatch. Generated apps cannot approve their own native prompts. **Always allow** can authorize future inputs within scope. **YOLO** can authorize eligible foreground writes and transfers. It cannot grant metered access, change an AI route, authorize sharing or run in the background. Inspect **Permissions**, **Connections** and **Automations** periodically.
+
+Stop a suspected app, revoke grants and withdraw published copies. Check waiting approvals and Activity in the affected profile. If a credential may have escaped, revoke or rotate it at the provider before removing its Lab reference. Review remote effects directly. A cancelled request may already have incurred a charge. An installed app that has legitimately received a value can copy it into its own storage or include it in another separately approved request. Lab does not provide whole-program information-flow control. Revocation prevents further access and cannot erase past disclosures.
+
+## Implementation and verification
+
+Guest views run with sandboxing, context isolation, no Node integration and a narrow validated bridge. The host rejects arbitrary paths, processes and network access. The document parser runs in a separate disposable sandbox without the application preload. See [architecture](docs/architecture.md), [policy](docs/profiles.md), [provider access](docs/providers.md) and [verification](docs/verification.md) for the controls, tests and limits.
+
+Use only trusted distributions. A GitHub update requires a valid detached signature and digest. Windows executables do not carry Authenticode signatures. Do not ignore a signature or file-integrity failure, erase a version guard, replace unrelated files or downgrade an upgraded library. Keep a restorable copy and use the [recovery path](docs/migration.md).

@@ -1,6 +1,8 @@
 import type { Provider } from './agent'
 export type Profile = 'Personal' | 'Work'
 export const switches = [
+  'externalAI',
+  'serviceAccess',
   'everyday',
   'publicData',
   'codexUsage',
@@ -18,6 +20,8 @@ export const switches = [
 ] as const
 export type Switch = (typeof switches)[number]
 export type Policy = {
+  externalAI: boolean
+  serviceAccess: boolean
   everyday: boolean
   publicData: boolean
   codexUsage: boolean

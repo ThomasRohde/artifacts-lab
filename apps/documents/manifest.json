@@ -1,0 +1,139 @@
+{
+  "sdkVersion": 2,
+  "name": "Document Intelligence",
+  "description": "Build a private, searchable reference library. Inspect sources, compare versions and answer questions with citations.",
+  "icon": "lens",
+  "tone": "cobalt",
+  "dataVersion": 1,
+  "checks": [".workspace", "main", "h1"],
+  "capabilities": {
+    "required": ["files.pick", "documents.extract"],
+    "optional": [
+      "files.folder.pick",
+      "files.list",
+      "files.folder.watch",
+      "ai.embeddings.create",
+      "ai.structured.extract",
+      "ai.structured.generate",
+      "actions.publish",
+      "datasets.publish"
+    ]
+  },
+  "collections": {
+    "shelf": {
+      "version": 1,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "format": { "type": "string" },
+          "kind": { "type": "string" },
+          "words": { "type": "number" },
+          "bytes": { "type": "number" },
+          "modified": { "type": "number" },
+          "at": { "type": "string" },
+          "parts": { "type": "number" },
+          "pages": { "type": "number" },
+          "summary": { "type": "string" },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": { "type": "string" },
+                "value": { "type": "string" },
+                "part": { "type": "number" }
+              },
+              "required": ["label", "value", "part"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "warnings": { "type": "array", "items": { "type": "string" }, "maxItems": 100 },
+          "folder": { "type": "string" },
+          "space": { "type": "string" },
+          "engine": { "type": "string" },
+          "method": { "type": "string" }
+        },
+        "required": [
+          "id",
+          "name",
+          "format",
+          "kind",
+          "words",
+          "bytes",
+          "modified",
+          "at",
+          "parts",
+          "pages",
+          "summary",
+          "facts",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "indexes": ["at", "kind", "name"]
+    },
+    "passages": {
+      "version": 1,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "document": { "type": "string" },
+          "part": { "type": "number" },
+          "text": { "type": "string" }
+        },
+        "required": ["document", "part", "text"],
+        "additionalProperties": false
+      },
+      "indexes": ["document", "part"]
+    }
+  },
+  "publishes": [
+    {
+      "id": "documents.recent",
+      "kind": "dataset",
+      "title": "Recent documents",
+      "version": 1,
+      "description": "Titles, document types, file formats, word counts and timestamps of the documents you select.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "kind": { "type": "string" },
+          "format": { "type": "string" },
+          "at": { "type": "string" },
+          "words": { "type": "number" }
+        },
+        "required": ["title", "kind", "format", "at", "words"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "documents.search",
+      "kind": "action",
+      "title": "Find a passage",
+      "version": 1,
+      "description": "Search the full text of reviewed excerpts. Returns matching text, document title and passage number.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "part": { "type": "number" },
+          "text": { "type": "string" }
+        },
+        "required": ["title", "part", "text"],
+        "additionalProperties": false
+      },
+      "input": {
+        "type": "object",
+        "properties": { "query": { "type": "string", "minLength": 2, "maxLength": 150 } },
+        "required": ["query"],
+        "additionalProperties": false
+      },
+      "filter": { "field": "text", "op": "contains", "parameter": "query" },
+      "limit": 20
+    }
+  ]
+}

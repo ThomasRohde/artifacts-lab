@@ -256,7 +256,7 @@ button.link:hover {
   flex-shrink: 0;
 }
 .glyph svg,
-nav button svg,
+.shell > nav button svg,
 .chip svg,
 .profile svg {
   width: revert-layer;
@@ -401,7 +401,7 @@ header,
   display: flex;
   height: 100%;
 }
-nav {
+.shell > nav {
   display: flex;
   flex-direction: column;
   flex: none;
@@ -411,7 +411,7 @@ nav {
   padding: 0 8px 10px;
   gap: 5px;
 }
-nav button {
+.shell > nav button {
   position: relative;
   width: 100%;
   height: 38px;
@@ -419,30 +419,30 @@ nav button {
   border-radius: 10px;
   gap: 11px;
 }
-nav button svg {
+.shell > nav button svg {
   width: 20px;
   height: 20px;
 }
-nav .home {
+.shell > nav .home {
   height: var(--bar-height);
   margin-bottom: 5px;
   padding: 0;
 }
-nav .home:hover,
+.shell > nav .home:hover,
 .brand:hover {
   background: transparent;
 }
-.expanded nav {
+.shell.expanded > nav {
   width: 180px;
 }
-.expanded nav button {
+.shell.expanded > nav button {
   justify-content: flex-start;
   padding: 0 14px;
 }
-nav .logo {
+.shell > nav .logo {
   transform: translateY(1px);
 }
-.expanded nav .home {
+.shell.expanded > nav .home {
   padding: 0 7px;
   gap: 8px;
   font-size: 14px;
@@ -737,9 +737,13 @@ header {
 .tileBody > span {
   font-size: 14px;
   line-height: 1.25;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  white-space: normal;
   overflow: hidden;
-  white-space: nowrap;
   max-width: 100%;
 }
 .tileBody > small {
@@ -930,10 +934,10 @@ input[type='checkbox'],
   color: var(--ink);
 }
 @media (max-width: 1050px) {
-  .expanded nav {
+  .shell.expanded > nav {
     width: 162px;
   }
-  .expanded nav button {
+  .shell.expanded > nav button {
     gap: 8px;
   }
 }
@@ -1063,7 +1067,8 @@ input[type='checkbox'],
   display: block;
   width: 100%;
   height: calc(100% - 40px);
-  object-fit: fill;
+  object-fit: cover;
+  object-position: top left;
 }
 @media (max-width: 490px) {
   .appBar {

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { tourTimings, Illustration } from './walkthrough'
 import { I } from './art'
 export function Scene({ i, t, playing }) {
   const frame = useRef(null),
@@ -42,6 +43,7 @@ export function Scene({ i, t, playing }) {
       [21, 'revoke'],
       [23.4, 'revoked'],
     ],
+    ...tourTimings,
   ][i]
   const mark = timing.filter(([a]) => a <= t).at(-1)[1]
   useEffect(() => {
@@ -114,119 +116,123 @@ export function Scene({ i, t, playing }) {
   const heading = lib ? 'Artifacts Lab' : edit || i === 0 ? 'Studio' : 'Reading journal'
   return (
     <div ref={frame} className={'scene ' + (playing ? 'moving' : '')} aria-hidden="true">
-      <div className="replica">
-        <div className="wtop">
-          <I n={heading === 'Reading journal' ? 'book' : 'layers'} />
-          <b>{heading}</b>
+      {i > 2 ? (
+        <Illustration i={i} mark={mark} at={at} t={t} />
+      ) : (
+        <div className="replica">
+          <div className="wtop">
+            <I n={heading === 'Reading journal' ? 'book' : 'layers'} />
+            <b>{heading}</b>
+            {lib ? (
+              <small {...at('library')}>Library</small>
+            ) : edit && t >= 17.1 ? (
+              <b {...at('update')} className="bluebtn">
+                Update app
+              </b>
+            ) : i === 0 || edit ? (
+              <small>Live preview</small>
+            ) : (
+              <b {...at('lab')}>Lab</b>
+            )}
+          </div>
           {lib ? (
-            <small {...at('library')}>Library</small>
-          ) : edit && t >= 17.1 ? (
-            <b {...at('update')} className="bluebtn">
-              Update app
-            </b>
-          ) : i === 0 || edit ? (
-            <small>Live preview</small>
+            <div className="compose">
+              <strong>What would you like to build?</strong>
+              <div className="draft" {...at('prompt')}>
+                {writing(
+                  'Build a reading journal. Save a book title, a page number and one short note.',
+                  2.7,
+                  10.1,
+                )}
+                <em />
+              </div>
+              <div className="meta">
+                <b {...at('agent')}>Codex ⌄</b>
+                <span {...at('account')}>Alex</span>
+                <span {...at('billing')}>Subscription</span>
+                <b {...at('send')} className="bluebtn">
+                  <I n="arrow" />
+                </b>
+              </div>
+            </div>
+          ) : i === 0 && t >= 19.3 && t < 21.2 ? (
+            <div className="listdemo">
+              <strong>My books</strong>
+              <div {...at('book')}>
+                <I n="book" /> Far Shore <I n="chev" />
+              </div>
+            </div>
+          ) : i === 1 && t > 4.94 && t < 7.7 ? (
+            <div className="keytour">
+              <small>Select element to improve</small>
+              <div {...at('keys')}>
+                {['Ctrl', 'Shift', 'E'].map((x, j) => (
+                  <kbd key={x} className={t >= 5.1 + j * 0.68 ? 'pressed' : ''}>
+                    {x}
+                  </kbd>
+                ))}
+              </div>
+            </div>
+          ) : edit && t < 17.1 ? (
+            <div className="compose">
+              <div>
+                <b {...at('chip')} className="chipdemo">
+                  Selected · 42
+                </b>
+              </div>
+              <div className="draft" {...at('prompt')}>
+                {writing('Enlarge the page number. Keep the rest of the layout.', 12, 15.7)}
+                <em />
+              </div>
+              <div className="meta">
+                <b>Codex</b>
+                <b {...at('send')} className="bluebtn">
+                  <I n="arrow" />
+                </b>
+              </div>
+            </div>
+          ) : edit && t >= 22.8 ? (
+            <div className="listdemo">
+              <strong>Update app</strong>
+              <span>Reading journal</span>
+              <b className="bluebtn" {...at('confirm')}>
+                Update
+              </b>
+            </div>
+          ) : grant && t < 17.7 ? (
+            <div className="promptdemo">
+              <small {...at('app')}>Reading journal · Personal · Installed</small>
+              <strong {...at('action')}>Write to the clipboard?</strong>
+              <span {...at('detail')}>{quote}</span>
+              <div className="choices">
+                <b>Deny</b>
+                <b {...at('always')}>Always allow</b>
+                <b {...at('once')} className="bluebtn">
+                  Allow once
+                </b>
+              </div>
+            </div>
+          ) : grant && t >= 19 && t < 21 ? (
+            <div className="listdemo">
+              <span>Edit in Studio</span>
+              <b {...at('permission')}>
+                <I n="target" /> Permissions
+              </b>
+              <span>Settings</span>
+            </div>
+          ) : grant && t >= 21 ? (
+            <div className="listdemo">
+              <strong>Permissions</strong>
+              <div>
+                Copy text{' '}
+                {t < 23.4 ? <b {...at('revoke')}>Revoke</b> : <b {...at('revoked')}>Ask first</b>}
+              </div>
+            </div>
           ) : (
-            <b {...at('lab')}>Lab</b>
+            journal(edit)
           )}
         </div>
-        {lib ? (
-          <div className="compose">
-            <strong>What would you like to build?</strong>
-            <div className="draft" {...at('prompt')}>
-              {writing(
-                'Build a reading journal. Save a book title, a page number and one short note.',
-                2.7,
-                10.1,
-              )}
-              <em />
-            </div>
-            <div className="meta">
-              <b {...at('agent')}>Codex ⌄</b>
-              <span {...at('account')}>Alex</span>
-              <span {...at('billing')}>Subscription</span>
-              <b {...at('send')} className="bluebtn">
-                <I n="arrow" />
-              </b>
-            </div>
-          </div>
-        ) : i === 0 && t >= 19.3 && t < 21.2 ? (
-          <div className="listdemo">
-            <strong>My books</strong>
-            <div {...at('book')}>
-              <I n="book" /> Far Shore <I n="chev" />
-            </div>
-          </div>
-        ) : i === 1 && t > 4.94 && t < 7.7 ? (
-          <div className="keytour">
-            <small>Select element to improve</small>
-            <div {...at('keys')}>
-              {['Ctrl', 'Shift', 'E'].map((x, j) => (
-                <kbd key={x} className={t >= 5.1 + j * 0.68 ? 'pressed' : ''}>
-                  {x}
-                </kbd>
-              ))}
-            </div>
-          </div>
-        ) : edit && t < 17.1 ? (
-          <div className="compose">
-            <div>
-              <b {...at('chip')} className="chipdemo">
-                Selected · 42
-              </b>
-            </div>
-            <div className="draft" {...at('prompt')}>
-              {writing('Enlarge the page number. Keep the rest of the layout.', 12, 15.7)}
-              <em />
-            </div>
-            <div className="meta">
-              <b>Codex</b>
-              <b {...at('send')} className="bluebtn">
-                <I n="arrow" />
-              </b>
-            </div>
-          </div>
-        ) : edit && t >= 22.8 ? (
-          <div className="listdemo">
-            <strong>Update app</strong>
-            <span>Reading journal</span>
-            <b className="bluebtn" {...at('confirm')}>
-              Update
-            </b>
-          </div>
-        ) : grant && t < 17.7 ? (
-          <div className="promptdemo">
-            <small {...at('app')}>Reading journal · Personal · Installed</small>
-            <strong {...at('action')}>Write to the clipboard?</strong>
-            <span {...at('detail')}>{quote}</span>
-            <div className="choices">
-              <b>Deny</b>
-              <b {...at('always')}>Always allow</b>
-              <b {...at('once')} className="bluebtn">
-                Allow once
-              </b>
-            </div>
-          </div>
-        ) : grant && t >= 19 && t < 21 ? (
-          <div className="listdemo">
-            <span>Edit in Studio</span>
-            <b {...at('permission')}>
-              <I n="target" /> Permissions
-            </b>
-            <span>Settings</span>
-          </div>
-        ) : grant && t >= 21 ? (
-          <div className="listdemo">
-            <strong>Permissions</strong>
-            <div>
-              Write to the clipboard{' '}
-              {t < 23.4 ? <b {...at('revoke')}>Revoke</b> : <b {...at('revoked')}>Ask first</b>}
-            </div>
-          </div>
-        ) : (
-          journal(edit)
-        )}
-      </div>
+      )}
       <div className="cursor" ref={pointer}>
         <svg viewBox="0 0 32 34">
           <path

@@ -1,11 +1,44 @@
-import { desktop, delay, isolated, until, inspector } from './electron.mjs'
+import { delay, until } from './electron.mjs'
+import { openFixture, importFixture } from './apps.mjs'
+import { control } from './flagship.mjs'
+import { resolve } from 'node:path'
+import { archive, hashSource, unpack } from '../src/core/build.ts'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-const dir = isolated('journey')
-const test = await desktop(dir)
+const test = await openFixture('journey2')
+const dir = test.root
+const fixture = (name) => unpack(readFileSync('examples/v2/' + name + '.artifact.json', 'utf8'))
+const day = fixture('Daybreak')
+const field = { type: 'string', maxLength: 100 }
+day.manifest.publishes = [
+  {
+    kind: 'dataset',
+    id: 'brews.names',
+    title: 'Brew names',
+    description: 'Titles only',
+    version: 1,
+    writable: true,
+    schema: {
+      type: 'object',
+      properties: { title: field },
+      required: ['title'],
+      additionalProperties: false,
+    },
+  },
+]
+day.manifest.capabilities.optional = ['datasets.publish']
+const reader = fixture('Margin')
+reader.manifest.capabilities.optional.push('datasets.read', 'datasets.write')
+const add = async (s) => {
+  const name = s.manifest.name
+  const dest = resolve('.local/test-' + name + '.artifact.json')
+  writeFileSync(dest, archive(s))
+  await importFixture(test, name, true, dest)
+  await test.close(name)
+}
 const { app, page, click, button, call, ready, native, shot, state } = test
-const { show, project, guest, close, input, press } = inspector(test)
+const { show, project, guest, close, input, press } = test
 const report = {}
 const name = 'Daybreak',
   brew = 'North Harbour'
@@ -13,18 +46,10 @@ const live = (action) => guest(name, false, action)
 const preview = (action) => guest(name, true, action)
 try {
   await ready()
-  let p = await project(name)
+  for (const s of [day, reader, fixture('Surprise'), fixture('Lookout')]) await add(s)
+  const p = await project(name)
   const id = p.id
-  const original = JSON.parse(readFileSync('examples/Daybreak.artifact.json', 'utf8')).hash
-  if (p.installed.hash !== original) {
-    const release = (await call('studio', { id, limit: 10 })).versions.find(
-      (v) => v.kind === 'release' && v.hash === original,
-    )
-    assert.ok(release)
-    await call('restore', { id, version: release.id })
-    p = await project(name)
-  }
-  assert.equal(p.installed.hash, original)
+  assert.equal(p.installed.hash, hashSource(day))
   await show(name)
   await show(name, false)
   await input(name, false, '#beans', '23')
@@ -32,7 +57,7 @@ try {
   await until(() => live('document.body.innerText.includes("368")'))
   if (!(await live('!!document.querySelector(".db-recipe h3")'))) await press(name, false, 'Save brew')
   await until(() => live('document.querySelector(".db-recipe h3")?.textContent==="North Harbour"'))
-  const read = 'lab.storage.get("brews")'
+  const read = 'lab.data.get("brews")'
   const saved = await live(read)
   assert.ok(saved.some((x) => x.name === brew))
   assert.ok(!JSON.stringify(await preview(read)).includes(brew))
@@ -49,30 +74,42 @@ try {
   const margin = (code) => guest('Margin', false, code)
   assert.equal(await margin(read), null)
   const other = await project('Margin')
-  await call('share', { owner: id, target: other.id, key: 'brews', write: false })
-  const share = (await margin('lab.shares.list()')).find((x) => x.key === 'brews')
-  assert.equal(share.write, false)
-  const sid = JSON.stringify(share.id)
-  assert.deepEqual(await margin('lab.shares.get(' + sid + ')'), saved)
-  assert.match(
-    await margin('lab.shares.set(' + sid + ',[]).then(()=>"unexpected",e=>e.message)'),
-    /read-only/i,
-  )
-  await call('share', { owner: id, target: other.id, key: 'brews', write: true })
-  await margin('lab.shares.set(' + sid + ',' + JSON.stringify(saved) + ')')
+  const provider = control(test, name),
+    consumer = control(test, 'Margin')
+  const rows = saved.map((x) => ({ title: x.name }))
+  const publish = live('lab.datasets.publish({name:"brews.names",rows:' + JSON.stringify(rows) + '})')
+  await provider.review('datasets.publish')
+  await publish
+  const [ref] = await margin('lab.datasets.list()')
+  assert.equal(ref.name, 'brews.names')
+  assert.equal(ref.permitted, false)
+  const table = 'lab.datasets.open("brews.names",1,' + JSON.stringify(ref.provider) + ')'
+  const requested = margin(table + '.read()')
+  await consumer.review('datasets.read')
+  const data = await requested
+  assert.deepEqual(data.rows, rows)
+  const append = () =>
+    margin(table + '.write([{title:"Consumer row"}],' + data.revision + ',"append").catch(e=>e.code)')
+  const denied = append()
+  await consumer.review('datasets.write', 'deny')
+  assert.equal(await denied, 'DENIED')
+  const accepted = append()
+  await consumer.review('datasets.write', 'allow')
+  assert.equal((await accepted).revision, data.revision + 1)
+  assert.deepEqual((await margin(table + '.read()')).rows, [...rows, { title: 'Consumer row' }])
   assert.deepEqual(await live(read), saved)
   const windowId = () =>
     app.evaluate(
       ({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Margin')?.id,
     )
   const receiver = await windowId()
-  await call('unshare', share.id)
+  await call('withdraw', { owner: id, name: 'brews.names' })
   await until(async () => await margin('!!document.querySelector("#original")'))
-  assert.deepEqual(await margin('lab.shares.list()'), [])
+  assert.deepEqual(await margin('lab.datasets.list()'), [])
   assert.equal(await windowId(), receiver)
   await close('Margin')
   report.sharing =
-    'Private by default. Explicit live read, denied write, separate write grant, revocation and refresh in the same native window.'
+    'Private by default. Published names only. Confirmed read, denied then granted write to shared copy, withdrawal and refresh in the same window.'
   await call('yolo', { id, on: true })
   assert.ok((await state()).yolo.includes(id))
   assert.ok(!(await state()).yolo.includes(other.id))
@@ -103,6 +140,10 @@ try {
   report.installedEdit = picked.selection
   await call('draft', { id, input: { text: '', media: [] } })
   await click('Library')
+  const edited = fixture('Daybreak-edited')
+  edited.manifest = day.manifest
+  edited.css += '\n#calcTitle {color:#853622!important}'
+  await call('saveSource', { id, source: edited })
   await show(name)
   await click('Version history')
   await page.getByPlaceholder('Checkpoint name').fill('Before install test')
@@ -125,12 +166,15 @@ try {
   await click('Build draft')
   await page.locator('dialog').waitFor({ state: 'hidden', timeout: 16000 })
   assert.equal((await project(name)).draftHash, prior)
-  report.recovery = 'Real compiler error left last preview and installed version active. Rebuild succeeded.'
+  report.recovery =
+    'Real compiler error left last preview and installed version active. Rebuild succeeded.'
   await click('Update app')
   await until(async () => (await project(name)).installed.version === p.installed.version + 1)
   await until(() =>
     live(
-      'lab.env.version===' + String(p.installed.version + 1) + '&&!!document.querySelector("#calcTitle")',
+      'lab.env.version===' +
+        String(p.installed.version + 1) +
+        '&&!!document.querySelector("#calcTitle")',
     ).catch(() => false),
   )
   assert.deepEqual(await live(read), saved)
@@ -144,12 +188,18 @@ try {
   await until(async () => (await project(name)).installed.hash === p.installed.hash)
   await until(() =>
     live(
-      'lab.env.version===' + String(p.installed.version + 2) + '&&!!document.querySelector("#calcTitle")',
+      'lab.env.version===' +
+        String(p.installed.version + 2) +
+        '&&!!document.querySelector("#calcTitle")',
     ).catch(() => false),
   )
   assert.deepEqual(await live(read), saved)
-  assert.notEqual(await live('getComputedStyle(document.getElementById("calcTitle")).color'), installedColor)
+  assert.notEqual(
+    await live('getComputedStyle(document.getElementById("calcTitle")).color'),
+    installedColor,
+  )
   assert.equal((await project(name)).draftHash, prior)
+  assert.deepEqual(await live(read), saved)
   report.rollback = 'Rolled back original version while preserving draft and North Harbour brew.'
   const paths = JSON.parse(readFileSync(join(dir, 'Profiles/Personal/Links', p.id + '.json'), 'utf8'))
   const shortcut = await app.evaluate(({ shell }, file) => shell.readShortcutLink(file), paths[0])

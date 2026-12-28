@@ -2,12 +2,13 @@
 param([string]$Candidate,[string]$Cirro,[string]$Previous)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\ui-automation.ps1"
+New-Item -ItemType Directory -Force -Path "$PSScriptRoot\..\.local","$PSScriptRoot\..\evidence" | Out-Null
 $repo=Split-Path $PSScriptRoot -Parent
 $build=Get-Content "$repo\out\build.json" -Raw | ConvertFrom-Json
 $preview=!!$Candidate
-if(!$Candidate){$Candidate="$repo\release\Artifacts-Lab-$($build.version)-Setup.exe"}
+if(!$Candidate){$Candidate="$repo\release\$($build.version)\Artifacts-Lab-$($build.version)-Setup-x64.exe"}
 $setup=(Resolve-Path -LiteralPath $Candidate).Path
-if(!$Previous){$Previous="$repo\release\Artifacts-Lab-1.0.1-Setup.exe"}
+if(!$Previous){$Previous="$repo\release\Artifacts-Lab-1.2.2-Setup.exe"}
 function New-SetupFixture {
  $script:fixture=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-setupux-$([guid]::NewGuid().ToString('N'))")
  New-Item $fixture -ItemType Directory | Out-Null
@@ -23,7 +24,7 @@ New-SetupFixture
 $report=[ordered]@{build=$build.build;setup=(Get-FileHash -LiteralPath $setup).Hash;events=@()}
 function Confirm-Step([string]$Name){Write-Host $Name;$report.events+=$Name}
 function Start-SetupTest([string]$Heading){
- $client=Start-Process -FilePath $setup -PassThru -WindowStyle Normal
+ $client=Start-Process -FilePath $setup -PassThru -WindowStyle Hidden
  try{
   $null=Get-LabElement $client $Heading 25
   return $client
@@ -34,9 +35,9 @@ function Start-SetupTest([string]$Heading){
 }
 function Save-SetupProof([System.Diagnostics.Process]$Client,[string]$Name){
  if(!$Cirro){return}
- $folder=if($preview){'.local'}else{'evidence'}
+ $folder='.local'
  $Client.Refresh()
- & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo "$folder\setup-$Name.png") -WindowId $Client.MainWindowHandle.ToInt64() | Out-Null
+ & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo "$folder\setup2-$Name.png") -WindowId $Client.MainWindowHandle.ToInt64() | Out-Null
 }
 function Test-SilentSetup([string]$Path,[int]$Exit=0,[string]$Flags='/S'){
  $child=Start-Process -FilePath $Path -ArgumentList $Flags -WorkingDirectory $fixture -PassThru -WindowStyle Hidden
@@ -56,6 +57,11 @@ public static class LabSetupButton {
  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
 }
 "@
+}
+function Invoke-ConsentButton([System.Diagnostics.Process]$Client,[string]$Label){
+ $el=Get-LabElement $Client $Label
+ if($Client.Path -ne $exe -or $el.Current.ProcessId -ne $Client.Id -or $Client.MainWindowTitle -ne 'Upgrade Personal to Artifacts Lab 2.0?' -or !$el.Current.NativeWindowHandle){throw 'Wrong test consent window'}
+ if(![LabSetupButton]::PostMessage($el.Current.NativeWindowHandle,0xF5,0,0)){throw "Unable to choose $Label"}
 }
 function Invoke-SetupButton([System.Diagnostics.Process]$Client,[string]$Label){
  $Client.Refresh()
@@ -110,6 +116,30 @@ try{
  if($app.HasExited -or @(Get-Process 'Artifacts Lab' | Where-Object {$_.Path -eq $exe -and $_.MainWindowTitle -eq 'Artifacts Lab · Personal'}).Count -ne 1){throw 'Did not reuse open Lab'}
  Stop-LabTest $app
  Confirm-Step 'Open Lab launched Personal and a second open reused the running host.'
+ $runtime=Split-Path $exe -Parent
+ $testFile=Join-Path $runtime 'version'
+ if(!$runtime.StartsWith("$fixture\Programs\Artifacts Lab\Versions\") -or !(Test-Path -LiteralPath $testFile)){throw 'Invalid repair fixture'}
+ $good=(Get-FileHash -LiteralPath $testFile).Hash
+ [IO.File]::AppendAllText($testFile,'Changed for the repair test')
+ $bad=(Get-FileHash -LiteralPath $testFile).Hash
+ Test-SilentSetup $setup 3
+ $wizard=Start-SetupTest 'Repair Artifacts Lab'
+ Save-SetupProof $wizard 'repair'
+ Invoke-SetupButton $wizard 'Cancel'
+ Wait-SetupExit $wizard
+ if($bad -ne (Get-FileHash -LiteralPath $testFile).Hash){throw 'Cancelled repair wrote a file'}
+ $wizard=Start-SetupTest 'Repair Artifacts Lab'
+ Invoke-SetupButton $wizard 'Repair'
+ $null=Get-LabElement $wizard 'Artifacts Lab is ready' 120
+ Invoke-SetupButton $wizard 'Close'
+ Wait-SetupExit $wizard
+ Test-Shortcut
+ if($good -ne (Get-FileHash -LiteralPath $testFile).Hash){throw 'Repair did not restore original bytes'}
+ $saved=@(Get-ChildItem -LiteralPath "$program\Versions" -Filter '*.before-repair' -Directory)
+ if($saved.Count -ne 1 -or $bad -ne (Get-FileHash -LiteralPath (Join-Path $saved[0].FullName 'version')).Hash){throw 'Missing the previous copy'}
+ & "$repo\out\VerifyRuntime.exe" "$runtime"
+ if($LASTEXITCODE){throw 'Repaired build did not verify'}
+ Confirm-Step 'Silent and cancelled repairs kept the damaged bytes. Interactive Repair restored the verified build and retained an untouched recovery copy.'
  $marker=Join-Path $fixture 'Profiles\Personal\host-version.txt'
  Set-Content -LiteralPath $marker -Value '99.0.0' -NoNewline
  $wizard=Start-SetupTest 'Your library needs a newer Lab'
@@ -148,13 +178,19 @@ try{
  if($prior -eq $exe -or !$prior.StartsWith("$program\Versions\")){throw 'Invalid previous installation'}
  $marker=Join-Path $fixture 'Profiles\Personal\host-version.txt'
  New-Item -ItemType Directory -Path (Split-Path $marker -Parent) | Out-Null
- Set-Content -LiteralPath $marker -Value '1.0.1' -NoNewline
+ Set-Content -LiteralPath $marker -Value '1.2.2' -NoNewline
+ $legacy=(Resolve-Path -LiteralPath (Get-Content -LiteralPath "$repo\.local\legacy-host.path" -Raw).Trim()).Path
+ if((Split-Path $legacy -Parent) -ne "$repo\.local" -or (Split-Path $legacy -Leaf) -notmatch '^host122-\w+$'){throw 'Create the pinned 1.2.2 source fixture first'}
+ $legacySeed=Join-Path $legacy 'tests\seed.ts'
+ & node --import tsx $legacySeed create
+ if($LASTEXITCODE){throw 'Cannot create representative 1.2.2 data'}
  # While an older Lab owns the profile, never stop it or start an upgrade.
- $old=Start-Process -FilePath $prior -ArgumentList '--lab-profile=Personal' -WindowStyle Normal -PassThru
+ $old=Start-Process -FilePath $prior -ArgumentList '--lab-profile=Personal' -WindowStyle Hidden -PassThru
  try {
   $null=Get-LabElement $old 'Library'
   $wizard=Start-SetupTest 'Update Artifacts Lab'
-  Invoke-SetupButton $wizard 'Update'
+  $null=Get-LabElement $wizard 'Your 1.x apps pause for review. Lab asks before backing up and upgrading each library. Older versions cannot open upgraded libraries.'
+  Invoke-SetupButton $wizard 'Update to 2.0'
   $until=(Get-Date).AddSeconds(8)
   $filter=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty,$wizard.Id)
   do{
@@ -186,15 +222,62 @@ try{
  if($wsh.CreateShortcut($link).TargetPath -ne $prior -or (Test-Path -LiteralPath $exe)){throw 'Cancel changed the current installation'}
  Test-SilentSetup $setup 3
  $wizard=Start-SetupTest 'Update Artifacts Lab'
- Invoke-SetupButton $wizard 'Update'
+ Invoke-SetupButton $wizard 'Update to 2.0'
  $null=Get-LabElement $wizard 'Artifacts Lab is ready' 90
  Invoke-SetupButton $wizard 'Close'
  Wait-SetupExit $wizard
  Test-Shortcut
- if(!(Test-Path -LiteralPath $prior) -or (Get-Content -LiteralPath $marker -Raw) -ne '1.0.1'){throw 'Upgrade changed the prior version or personal profile'}
- Confirm-Step 'Cancelled upgrade and silent mode retained 1.0.1. Explicit Update switched Start to the new version and kept the old files and profile.'
- if(!$preview){$report | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\setup-flow.json" -Encoding utf8}
+ if(!(Test-Path -LiteralPath $prior) -or (Get-Content -LiteralPath $marker -Raw) -ne '1.2.2'){throw 'Upgrade changed the prior version or personal profile'}
+ Confirm-Step 'Cancelled upgrade and silent mode retained 1.2.2. Explicit Update switched Start to the new version and kept the old files and profile.'
+ $lib=Split-Path $marker -Parent
+ $database=Join-Path $lib 'library.sqlite'
+ $stamp=(Get-FileHash -LiteralPath $database).Hash
+ $app=Start-Process -FilePath $exe -ArgumentList '--lab-profile=Personal' -WindowStyle Hidden -PassThru
+ $null=Get-LabElement $app 'Back up and upgrade'
+ Save-SetupProof $app 'consent'
+ Invoke-ConsentButton $app 'Later'
+ Wait-SetupExit $app
+ if($stamp -ne (Get-FileHash -LiteralPath $database).Hash -or (Get-Content $marker -Raw) -ne '1.2.2' -or (Test-Path "$lib\Recovery")){throw 'Later must not change the previous database'}
+ Confirm-Step 'Later preserved the original database and version marker without creating a backup.'
+ $app=Start-Process -FilePath $exe -ArgumentList '--lab-profile=Personal' -WindowStyle Hidden -PassThru
+ Invoke-ConsentButton $app 'Back up and upgrade'
+ $null=Get-LabElement $app 'Library' 40
+ Invoke-LabControl $app 'Manage Daybreak'
+ Invoke-LabControl $app 'Edit in Studio'
+ $null=Get-LabElement $app 'Original backed up'
+ $null=Get-LabElement $app 'Ready to convert' 40
+ Stop-LabTest $app
+ $copies=@(Get-ChildItem -LiteralPath "$lib\Recovery" -Directory -Filter 'Before-2.0-*')
+ if($copies.Count -ne 1 -or (Get-Content $marker -Raw) -ne '2.0.0'){throw 'Expected one backup and upgraded profile'}
+ $copy=$copies[0].FullName
+ $expected=(Get-FileHash -LiteralPath "$copy\library.sqlite").Hash.ToLowerInvariant()+'  library.sqlite'
+ if((Get-Content -LiteralPath "$copy\host-version.txt" -Raw) -ne '1.2.2' -or (Get-Content -LiteralPath "$copy\SHA256SUMS.txt" -Raw).Trim() -cne $expected){throw 'Backup mismatch'}
+ Confirm-Step 'Explicit per-library upgrade produced a verified, versioned 1.2.2 recovery copy and retained Daybreak.'
+ $origin=$fixture
+ New-SetupFixture
+ Test-SilentSetup $Previous
+ $legacyExe=$wsh.CreateShortcut($link).TargetPath
+ if(!$legacyExe.StartsWith("$program\Versions\1.2.2-")){throw 'Wrong rollback host'}
+ $restored=Join-Path $fixture 'Profiles\Personal'
+ New-Item -ItemType Directory -Path $restored | Out-Null
+ Copy-Item -LiteralPath "$copy\library.sqlite","$copy\host-version.txt" -Destination $restored
+ Copy-Item -LiteralPath "$origin\fixture.json" -Destination $fixture
+ # A real rollback uses an empty target with the original version guard and no 2.0 WAL.
+ & node --import tsx $legacySeed verify
+ if($LASTEXITCODE){throw 'Prior source or data did not survive rollback'}
+ $old=Start-Process -FilePath $legacyExe -ArgumentList '--lab-profile=Personal' -WindowStyle Hidden -PassThru
+ try {
+   $null=Get-LabElement $old 'Daybreak'
+ }finally{
+   if(!$old.HasExited -and $old.Path -eq $legacyExe){Stop-LabTest $old}
+ }
+ Confirm-Step '1.2.2 opened an independently restored copy. The old SDK project, hash, saved brew, original permission and preference verified.'
+ if(!$preview){$report | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\setup-flow-2.json" -Encoding utf8}
 }finally{
  if($wizard -and !$wizard.HasExited){$null=$wizard.CloseMainWindow()}
- if($app -and !$app.HasExited -and $app.Path -eq $exe){Stop-LabTest $app}
+ if($app -and !$app.HasExited -and $app.Path -eq $exe){
+  $app.Refresh()
+  if($app.MainWindowTitle -eq 'Upgrade Personal to Artifacts Lab 2.0?'){Invoke-ConsentButton $app 'Later'}
+  elseif($app.MainWindowTitle -eq 'Artifacts Lab · Personal'){Stop-LabTest $app}
+ }
 }

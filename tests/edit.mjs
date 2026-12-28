@@ -2,7 +2,9 @@ import { desktop, delay, isolated, until, inspector } from './electron.mjs'
 import { writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
-const test = await desktop(isolated('journey'))
+if (!process.argv.includes('--authorized-generation'))
+  throw Error('Requires explicit authorization for live agent generation and handover.')
+const test = await desktop(isolated('journey-live2'))
 const { app, page, click, button, call, ready, native, shot } = test
 const { show, project, thread, guest, input } = inspector(test)
 const report = {}
@@ -100,7 +102,11 @@ try {
   console.log('Follow-up', previous.stage, previous.response.slice(0, 280))
   assert.equal(previous.provider, 'claude')
   assert.equal(previous.stage, 'complete')
-  report.handover = { from: first.provider, to: previous.provider, response: previous.response.slice(0, 300) }
+  report.handover = {
+    from: first.provider,
+    to: previous.provider,
+    response: previous.response.slice(0, 300),
+  }
   await page.getByRole('button', { name: 'Compare', exact: true }).last().click()
   await page.getByLabel('Compare changes').fill('42')
   await shot('comparison')
@@ -109,9 +115,11 @@ try {
   assert.equal(report.unsaved, 'Unsent recipe')
   await app.evaluate(({ dialog }, out) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: out })
-  }, resolve('examples/Daybreak-edited.artifact.json'))
+  }, resolve('.local/generated/Daybreak-edited.artifact.json'))
   await call('exportApp', { id, installed: false })
-  await prompt.fill('Review the visual design, make no changes, give twenty very detailed recommendations.')
+  await prompt.fill(
+    'Review the visual design, make no changes, give twenty very detailed recommendations.',
+  )
   await click('Send prompt')
   await until(async () => !!(await draft()).active)
   await prompt.fill('Held after cancellation. Do not execute.')

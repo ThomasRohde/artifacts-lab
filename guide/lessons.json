@@ -1,20 +1,12 @@
 [
   [
-    [
-      0.25,
-      4.2,
-      "Let's build a reading journal. Start in the Library."
-    ],
+    [0.25, 4.2, "Let's build a reading journal. Start in the Library."],
     [
       4.5,
       10.6,
       "Tell the agent what you want to save. A book title, a page number, and one short note."
     ],
-    [
-      11,
-      16.3,
-      "Before you send it, check the agent, the account, and who's paying."
-    ],
+    [11, 16.3, "Before you send it, check the agent, the account, and who's paying."],
     [
       16.65,
       23.5,
@@ -22,47 +14,75 @@
     ]
   ],
   [
-    [
-      0.25,
-      5.3,
-      "That page number is tiny. Let's fix it right from the installed app."
-    ],
-    [
-      5.7,
-      10.3,
-      "Press Control, Shift, E. Then click the number."
-    ],
+    [0.25, 5.3, "That page number is tiny. Let's fix it right from the installed app."],
+    [5.7, 10.3, "Press Control, Shift, E. Then click the number."],
     [
       10.7,
       17.1,
       "Studio shows your selection. Ask for a larger number, and keep the rest of the layout."
     ],
+    [17.5, 23.6, "Check the preview. Your installed copy stays the same until you choose Update app."]
+  ],
+  [
+    [0.25, 5.9, "Say you want to copy a quote from your journal. A permission request pops up."],
+    [6.2, 11.3, "Check the action. Writing to the clipboard will replace whatever you copied last."],
+    [11.7, 17.6, "Choose Allow once to try it. Always allow remembers this action for this app."],
+    [18, 23.7, "Changed your mind? Open Permissions from the Lab menu and revoke the saved approval."]
+  ],
+  [
+    [0.3, 4.7, "How much of your AI allowance is left? Let's find out."],
+    [5.05, 10.3, "Open Explorer. Search for allowance, and try the example."],
+    [10.65, 16.75, "Those numbers are samples. For your own reading, open Quota and choose a source."],
     [
-      17.5,
-      23.6,
-      "Check the preview. Your installed copy stays the same until you choose Update app."
+      17.1,
+      23.75,
+      "Select Connect. You can check your limit now, and decide later whether to share your history."
     ]
   ],
   [
+    [0.3, 5.4, "Imagine your day on one page. In Morning Brief, open Sources."],
+    [5.75, 11.1, "Pick a calendar. Choose Read my day, then check the first meeting."],
+    [11.5, 17.4, "Want it every morning? Choose Schedule, pick a time, and review background access."],
+    [17.8, 23.75, "In Automations, use Run now to test delivery. Check the history before you leave."]
+  ],
+  [
+    [0.3, 5.6, "Here's an invoice. How much do we owe? Open it in Document Intelligence."],
+    [5.95, 11.3, "Keep the file on this computer. Choose Local only, then Index for meaning."],
+    [11.75, 17.1, "Switch the search to Meaning and ask your question in plain English."],
     [
-      0.25,
-      5.9,
-      "Say you want to copy a quote from your journal. A permission request pops up."
-    ],
+      17.55,
+      23.75,
+      "Follow the match back to the source. If there's a second version, use Compare to see what changed."
+    ]
+  ],
+  [
+    [0.3, 5.25, "Let's put your meetings on a dashboard, without giving it your inbox."],
+    [5.65, 11.4, "In Morning Brief, choose Publish. Check the titles, times, and any summary."],
+    [11.8, 17.3, "In Personal Dashboard, open Sources. Connect the agenda and approve the read."],
     [
-      6.2,
-      11.3,
-      "Check the action. Writing to the clipboard will replace whatever you copied last."
-    ],
+      17.7,
+      23.75,
+      "Now close Morning Brief. Your published view still works. You can withdraw it in Connections."
+    ]
+  ],
+  [
+    [0.3, 5.25, "Who pays for an AI answer? First, look at the app's settings."],
+    [5.65, 11.45, "Runtime AI is a separate choice from the agent that built your app."],
+    [11.85, 17.35, "Check the account and model. Using an API key can cost you money."],
     [
-      11.7,
-      17.6,
-      "Choose Allow once to try it. Always allow remembers this action for this app."
-    ],
+      17.7,
+      23.75,
+      "Read what the app wants to send. If you're unsure, deny the request and keep working locally."
+    ]
+  ],
+  [
+    [0.3, 5.1, "What happens to our reading journal when we upgrade? Open it in Studio."],
+    [5.5, 11, "First, check the backup. Then review how the new code reads your saved page."],
+    [11.4, 17.35, "Create the preview. Save a test book and reopen it before you install."],
     [
-      18,
-      23.7,
-      "Changed your mind? Open Permissions from the Lab menu and revoke the saved approval."
+      17.75,
+      23.75,
+      "Your original stays available for recovery. Decide which permissions to give the new version."
     ]
   ]
 ]

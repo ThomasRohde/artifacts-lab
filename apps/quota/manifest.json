@@ -1,0 +1,205 @@
+{
+  "sdkVersion": 2,
+  "name": "Quota",
+  "description": "Understand your AI allowances and see how your activity changes, with separate sources, reset times and local alerts.",
+  "dataVersion": 1,
+  "background": true,
+  "icon": "bars",
+  "tone": "pine",
+  "checks": [".quota", "header", "main"],
+  "capabilities": {
+    "required": ["ai.usage.read"],
+    "optional": [
+      "connections.connect",
+      "automations.schedule",
+      "ai.usage.history",
+      "notifications.show",
+      "datasets.publish",
+      "actions.publish"
+    ]
+  },
+  "settings": {
+    "threshold": 80,
+    "period": "30d"
+  },
+  "collections": {
+    "samples": {
+      "version": 1,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "observed": {
+            "type": "string"
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "used": {
+                  "type": "number"
+                },
+                "remaining": {
+                  "type": "number"
+                },
+                "allowance": {
+                  "type": "number"
+                },
+                "percent": {
+                  "type": "number"
+                },
+                "minutes": {
+                  "type": "number"
+                },
+                "resetsAt": {
+                  "type": "string"
+                },
+                "unlimited": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["name", "unit"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          }
+        },
+        "required": ["source", "observed", "windows"],
+        "additionalProperties": false
+      },
+      "indexes": ["source", "observed"]
+    }
+  },
+  "publishes": [
+    {
+      "id": "quota.overview",
+      "kind": "dataset",
+      "title": "Allowance overview",
+      "version": 1,
+      "description": "Latest selected usage windows, reset times, service and alert threshold. No account identifiers or prompts.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "observed": {
+            "type": "string"
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "used": {
+                  "type": "number"
+                },
+                "remaining": {
+                  "type": "number"
+                },
+                "allowance": {
+                  "type": "number"
+                },
+                "percent": {
+                  "type": "number"
+                },
+                "minutes": {
+                  "type": "number"
+                },
+                "resetsAt": {
+                  "type": "string"
+                },
+                "unlimited": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["name", "unit"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "threshold": {
+            "type": "number"
+          }
+        },
+        "required": ["service", "observed", "windows", "threshold"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "quota.activity",
+      "kind": "action",
+      "title": "Daily usage",
+      "version": 1,
+      "description": "Look up one day of published usage by its UTC date.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "number"
+          },
+          "tokens": {
+            "type": "number"
+          },
+          "cost": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "required": ["date"],
+        "additionalProperties": false
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": ["date"],
+        "additionalProperties": false
+      },
+      "filter": {
+        "field": "date",
+        "parameter": "date",
+        "op": "="
+      }
+    }
+  ],
+  "automations": [
+    {
+      "name": "Refresh allowance",
+      "steps": [
+        "ai.usage.read",
+        "data.get",
+        "data.set",
+        "data.transaction",
+        "notifications.show",
+        "datasets.publish"
+      ]
+    }
+  ]
+}

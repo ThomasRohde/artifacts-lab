@@ -1,24 +1,24 @@
-# Agents, models and billing
+# Agents, models, entitlements and charges
 
-A development agent changes a draft when the user asks. A runtime agent answers text requests from an artifact. Pick the first in Studio and the second in Settings or App settings. In Work the runtime picker is disabled. Read the model, identity and cost label before sending. Stop and refresh Connections if the displayed account is unexpected.
+Choose **who builds the app** in the Library or Studio composer. Choose **which AI the app may use** in Settings or App settings. Both need a profile, an agent or orchestrator, a model provider and model, an authentication identity and a billing source. Verify the whole line before sending. A sign-in for building does not establish a right to use an installed app for inference.
+
+## Development support
+
+| Route | Selection and sign-in | Inside an app | Evidence for 2.0.0 |
+| --- | --- | --- | --- |
+| [Codex with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) | Local app server, eligible ChatGPT identity. Uses reported models, efforts and image modalities. | Personal text and structured tasks on the chosen model. Image analysis requires advertised image input. | Live discovery, generation and conversational editing. One short runtime reply. No blanket verification of every model or image input. |
+| [Claude Code](https://code.claude.com/docs/en/cli-reference) | First-party subscription login. Sonnet, Opus and Haiku are aliases. Effort choices are shown for Sonnet and Opus. Plan and client determine access. | Disabled. | Live status, streamed Haiku reply and usage event. Other alias eligibility unverified. |
+| [Antigravity](https://antigravity.google/docs/ide/extensions/acp/) | Local ACP client. Models, thought levels and image support follow session capabilities. The observed client did not disclose account identity. | Disabled. | Live discovery, streamed low-effort Gemini reply and quota reading. Check the active Google account outside Lab before using. |
+| [GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate) | Official SDK and CLI. Direct GitHub account, model policy and verifiable included usage required. Work also needs an approved matching identity and host. | Native Copilot disabled. | Live sign-in, model list and exhausted quota. Paid overage and native inference were blocked. Session, streaming, quota error and cancellation checked with a local endpoint. |
+| [Copilot with OpenAI BYOK](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/byok) | Personal only. The Copilot SDK orchestrates a user-selected OpenAI Responses model billed to the supplied API key. | Text and structured requests after explicit selection and metered approval. | Official SDK and CLI against a controlled endpoint. No live API billing or model entitlement verified. |
+
+**Installed** means a supported executable is present. **Signed in** depends on the client's account response. **Authorized** reflects what the adapter can confirm about eligibility under policy. An authorized route can still be paused by exhausted usage. A completed turn verifies the tested route in that process. A model list alone cannot certify inference, vision or corporate approval.
 
 ## Choose a development model
 
 In **Settings → New apps in Studio**, choose a development agent and model. Each agent remembers its own selection for new briefs and imports in this profile. Choose the default entry to follow the agent’s current default or first eligible model. The separate **AI inside installed apps** setting controls runtime requests. Existing projects keep their own settings.
 
-Click the model beside a Library or Studio prompt to change the model, effort or mode. Switching agents clears incompatible effort and account details. Lab asks for a handover when required. An unavailable saved model requires a new selection.
-
-## Which route should I choose?
-
-| Route | Creating and editing in Studio | AI inside an app |
-| --- | --- | --- |
-| Codex with ChatGPT | Uses the local Codex app server and the models it reports. Check the subscription identity in Connections. | Available for eligible Personal accounts with approval. |
-| Claude Code | Uses the signed-in development CLI and its model aliases. | Disabled. |
-| Antigravity | Uses the local `agy` client and its advertised model list. Account identity may be undisclosed. | Disabled. |
-| GitHub Copilot | Requires a direct CLI sign-in and confirmed included usage. Work requires a matching policy and login. | Disabled for native Copilot. |
-| Copilot with an OpenAI API key | Personal only. Text requests use the chosen OpenAI model and incur separate API charges. | Text and JSON requests with explicit metered access. |
-
-**Installed** means Lab found a client. **Signed in** reflects the client's account state. A policy or allowance check can still block a signed-in route. A verified badge reflects a completed turn in this process. Models, usage limits and permissions can change. Check Connections before using a new account.
+Use the model beside a Library or Studio prompt to change the model, effort or mode. Switching agents clears incompatible options. Review the handover when required. An unavailable saved model needs a new selection.
 
 ## Set up or repair a connection
 
@@ -35,7 +35,7 @@ For Copilot, the Lab checks direct user/account authentication, host and expecte
 3. To enable it in an installed artifact choose the metered route explicitly under **Runtime AI**. Read the outgoing text. **Allow once** can incur a charge. **Always allow** asks you to confirm future charges for that app, key and model. YOLO never authorizes payment. An interrupted or cancelled call can already have been billed.
 4. Remove or replace a key from Connections. A new key receives a new route ID. Existing queued and runtime references stop until reviewed.
 
-The host binds a single GPT model to an OpenAI Responses provider. The SDK session has GitHub inference disabled and no logged-in GitHub fallback. The host supplies a token to the selected provider through the SDK’s bearer callback. Image use for this route is disabled until verified. The Lab makes no automatic second repair turn for paid keys. A provider may apply its own token accounting or retries. Only this Personal BYOK combination is implemented. No user-configurable service endpoints, general key forwarding or silent substitutions.
+The host binds a single GPT model to an OpenAI Responses provider. The SDK session has GitHub inference disabled and no logged-in GitHub fallback. The host supplies a token to the selected provider through the SDK’s bearer callback. Image use for this route is disabled until verified. The Lab makes no automatic second repair turn for paid keys. A provider may apply its own token accounting or retries. This is the supported BYOK route for development. Direct media credentials are kept separate. No user-configurable service endpoints, general key forwarding or silent substitutions.
 
 ## Session and tool boundaries
 
@@ -45,10 +45,50 @@ For development and runtime AI, Codex uses an ephemeral read-only thread and che
 
 See [the adapters](../src/agents), [Copilot tests](../tests/copilot-local.ts) and [permission fixture](../tests/copilot-session.test.ts).
 
-## Codex account services
+Review the [billing controls](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) for your organization. If the route is blocked, review Connections and preserve the draft. Changing agents cannot authorize spending on a different billing source. Keep model IDs, provider support and screenshots out of logs unless needed for a specific support case.
 
-A Personal app can read supported usage windows via [Codex App Server](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt). The broker uses `account/rateLimits/read` in a separate process with ChatGPT authentication. It returns window duration, used percentage and reset time, plus plan when reported. This does not start a model turn. Missing ChatGPT caps, invoices and costs cannot be inferred. For weekly-only accounts the compatibility response places the weekly reading in the second slot. New apps should use the duration fields.
+## Runtime selection
 
-A separate [token activity read](https://learn.chatgpt.com/docs/app-server#7-token-usage-chatgpt) uses `account/usage/read`. The host verifies the active ChatGPT identity, checks the account binding shared with allowance readings and returns only supported counts and dates. A signed-in CLI and a Personal policy that permits Codex usage are required. No conversation, prompt, API key, credential or account identifier is included in the result. A failed read does not try another account or start a model turn. A remembered allowance or refresh grant does not authorize token history. [SDK fields and grant notifications](sdk.md#codex-token-activity) describe the separate permission.
+In Personal, check **Settings → AI inside installed apps**. Use an eligible Codex subscription or an explicitly configured Copilot API route. Choose a per-app override where desired. **If a runtime request fails** supports **Stop and show the error** or **Offer to review the route**. The second choice opens a review, and you must send again yourself. No provider, payment or model failover. Use **App access → Runtime AI** to disable external runtime processing profile-wide, including media routes. **Work** does not offer runtime model routes. Check each local operation independently.
 
-The connector path queries `mcpServerStatus/list`, selects unambiguous available tools marked read-only and excludes plugin tools, signed-out services and tools marked destructive. The annotation is a discovery hint, never a permission. On an approved call the host opens an ephemeral read-only session, checks identity and the service definition again, and runs `mcpServer/tool/call` without a model turn. A listed tool can still be offline or require its own authorization. An app cannot read a provider token or a connector configuration through this interface. Changes to the observable identity or tool binding require review. The underlying service may have its own independent account.
+Apps call `lab.ai.models.list()` to inspect active routes, provider, model, identity label, billing, supported operations and verification. A stored key with a name is a configured candidate. Only a successful operation verifies use. Pass a selected opaque `route` when needed. The SDK cannot change Lab’s selected text model.
+
+| Requirement | Behaviour |
+| --- | --- |
+| `localOnly` | Rejects an external route. Local embeddings and Windows speech are available where permitted. There is no bundled generative language model. |
+| `includedOnly` | Accepts a local or eligible subscription route. A subscription can still have limits. |
+| `destinations` | Restricts the provider labels allowed to receive the request. The app cannot supply an endpoint. |
+| `quality` | Balanced uses the chosen model's default. Fast, high and reasoning request low, high and extra-high effort respectively. Unsupported effort is rejected. Latency has no guarantee. |
+| `minContext` | Requires a confirmed context capacity. Missing information fails closed. |
+| `maxCostUSD` | A route without an enforceable price ceiling refuses a capped metered request. The limit is a constraint, never permission to spend. |
+| Streaming and cancellation | Supply `onDelta` for progressive display and `signal` to cancel. Inspect the final response. A timeout or rejected result can still have consumed allowance. |
+
+Per app the intelligence runner allows up to two concurrent calls and twelve starts per minute, with six active across a profile. Further concurrency constraints can apply downstream. Do not retry quota, cancellation or uncertain billing outcomes automatically. Review Activity and explicitly retry after correcting the condition.
+
+### Text, documents and tasks
+
+Use `ai.generate`, `summarize`, `classify`, `structured` or `extract`. Pass data separately from instructions. For documents, first extract authorized text locally using `lab.documents.extract`. Show the selected excerpt and destination to the user before sending. For structured results, include a bounded JSON schema and check the returned fields. The host rejects invalid responses. A schema checks form. Check facts against sources.
+
+`ai.tasks.start` is a managed foreground request with an objective, optional inputs, images, up to six explicitly scoped eligible reads and an optional result schema. The caller must declare the reads. The host obtains independent permission and passes only the selected evidence to a reply-only model. A second pass can review a draft. Two passes mean two requests. On a paid route supply an explicit `maxPaidCalls` covering them. There is no model-selected tool loop, delegated write or autonomous resumption. Use `ai.tasks.history`, `ai.tasks.cancel` or the Activity UI for inspection and cancellation. An interrupted task needs manual review. See the [request types](sdk-v2.d.ts) and [implementation](../src/core/intelligence.ts).
+
+### Media and semantic retrieval
+
+* **Offline**. `ai.audio.synthesize` uses the Windows default speech voice for up to 640 characters and produces WAV. This is separate from the prerecorded Codex narration in Lab Guide. In Personal, `ai.embeddings.create` defaults to the included [local English model](../models/NOTICE.md). Match the returned space when indexing and querying.
+* **Selected model**. `ai.vision.analyze` accepts supported small PNG or JPEG data URLs when the current route advertises vision. Check the preview and byte limits before attaching images. Copilot BYOK image input is disabled.
+* **Metered media**. Add a dedicated OpenAI key in Connections for [image generation and editing](https://developers.openai.com/api/docs/guides/image-generation), [transcription](https://developers.openai.com/api/docs/guides/speech-to-text) or [external embeddings](https://developers.openai.com/api/docs/guides/embeddings). This credential does not authorize Copilot or replace its key. Choose external embeddings explicitly. The [adapter](../src/core/media.ts) fixes the destination and request format. Images are single outputs. Transcription accepts short WAV, MP3 or WebM inputs. All three interfaces were exercised with controlled responses. Real key, model availability, service quotas and charges remain unverified.
+
+## Usage support
+
+Read `lab.ai.usage.sources()` and inspect `supports`, `origin`, `billing`, `account` and background eligibility. Select the source explicitly. Use `lab.ai.usage.current({source})` for today's available windows and `lab.ai.usage.history({source,period:'30d'})` for a separate historical read. The manifest IDs are `ai.usage.read` and `ai.usage.history` respectively. Each requires its own access decision.
+
+| Source | Supported observations | Limitation |
+| --- | --- | --- |
+| Codex | [Current windows](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt), reset instants and plan. Separate [daily token activity](https://learn.chatgpt.com/docs/app-server#7-token-usage-chatgpt), streaks, peaks and resets where supplied. | A weekly-only report is valid. No inference of general ChatGPT caps, subscription price or renewal. |
+| GitHub Copilot | [SDK quota snapshots](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) with their own units and reset data. | Cannot establish the remaining balance of an unrelated API key. |
+| Antigravity | [CLI quota readings](https://antigravity.google/docs/cli/commands/usage/) by reported model group. | Unknown identity requires a one-off read. No unattended read for an unpinned account. |
+| Claude Code | First-party subscription type from account status. | No provider quota window confirmed here. [Client estimates](https://code.claude.com/docs/en/agent-sdk/cost-tracking) are labelled separately. |
+| Lab activity | Completed calls through this profile, with tokens and estimates only on days with complete coverage. Keys have independent meters. Media meters are model-specific. | Excludes calls in other clients, may overlap provider history and omits failed calls. Unidentified clients can only be grouped by unconfirmed client in that profile. |
+
+The local meter uses UTC days with roughly one year of retention. Context capacity is not token consumption. A missing day is unknown. A cost estimate is not a provider charge. Keep provider totals and Lab observations separate. Never add quota windows or two tools' readings as if they were independent entitlements. Disconnecting or replacing a key retires its associated access.
+
+See [verification](verification.md) for precise live and fixture coverage, [service connections](services.md) for account setup and [profiles](profiles.md) for restrictions.

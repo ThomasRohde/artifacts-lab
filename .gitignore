@@ -24,6 +24,7 @@ test-results/
 !/examples/Lookout.artifact.json
 !/examples/Margin.artifact.json
 !/examples/Surprise.artifact.json
+!/examples/v2/*.artifact.json
 *.tgz
 *.zip
 *.exe

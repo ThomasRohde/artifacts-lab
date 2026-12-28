@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import { z } from 'zod'
 import type { Gateway } from '../agents'
 import { redact, rejectCredential } from '../agents/process'
@@ -14,7 +13,14 @@ import {
 } from '../shared/types'
 import { type Source, type Bundle, starter } from '../shared/project'
 import { compile, sourceSchema } from './build'
-import { developmentRules, decode, fileContext } from './prompt'
+import {
+  developmentRules,
+  decode,
+  fileContext,
+  catalogueContext,
+  lookupRequest,
+  type State,
+} from './prompt'
 import type { Registry } from './registry'
 import { requireOption, requireProvider } from './policy'
 
@@ -44,6 +50,7 @@ const inputSchema = z.object({
     .optional(),
 })
 type APIs = {
+  inventory?: () => State[]
   compiler: string
   dir: string
   cwd: string
@@ -195,6 +202,17 @@ export class StudioService {
       }
     this.api.changed()
   }
+  invalidateKey(keyId: string) {
+    for (const p of this.db.all('project')) {
+      if (p.queue.some((item) => (item.route || p.settings).keyId === keyId)) {
+        p.paused = true
+        this.db.put('project', p)
+      }
+      const active = this.messages.get(p.id)
+      if (active && (active.request.route || p.settings).keyId === keyId) this.cancel(p.id)
+    }
+    this.api.changed()
+  }
   cancel(id: string) {
     const p = this.db.require('project', id)
     if (!p.active) return
@@ -216,6 +234,18 @@ export class StudioService {
       )
       this.api.changed()
       return
+    }
+    const pending = p.queue[0].route || p.settings
+    if (pending.keyId) {
+      try {
+        this.gateway.validate(pending)
+      } catch (error) {
+        p.paused = true
+        this.db.put('project', p)
+        this.api.attention('Queue paused', redact(error))
+        this.api.changed()
+        return
+      }
     }
     const request = p.queue.shift()!
     const route = request.route || p.settings
@@ -289,13 +319,19 @@ export class StudioService {
       }
     }
     const step = (title: string, detail?: string, error = false) => {
-      if (m.events.length < 150) m.events.push({ title, detail, error, time: Date.now() })
+      if (m.events.length < 150)
+        m.events.push({
+          title: redact(title),
+          detail: detail ? redact(detail) : undefined,
+          error,
+          time: Date.now(),
+        })
       broadcast(true)
     }
     const emit = (event: ProviderEvent) => {
       switch (event.kind) {
         case 'session':
-          m.model = event.model
+          m.model = redact(event.model)
           step('Session opened', event.model)
           break
         case 'delta': {
@@ -329,8 +365,8 @@ export class StudioService {
     }
     const activity = this.db.log(
       'running',
-      'Studio · ' + p.manifest.name,
-      m.request.text.slice(0, 150),
+      'Studio · ' + (p.draftHash ? p.manifest.name : 'New app'),
+      redact([m.billing?.agent, m.billing?.model, m.billing?.cost].filter(Boolean).join(' · ')),
       id,
       {
         turn: m.id,
@@ -339,31 +375,21 @@ export class StudioService {
     try {
       this.settings(p.settings)
       const existing = p.draftHash ? this.db.bundle(p.draftHash).source : starter
+      rejectCredential(JSON.stringify(existing))
       const { prompt, images } = this.context(p, m, existing)
-      const policy = this.db.policy
-      const features = [
-        policy.codexUsage
-          ? 'Codex usage enabled. Sign-in is checked on read.'
-          : 'Codex usage is disabled. Do not request it.',
-        policy.device ? 'Device vitals enabled.' : 'Device vitals disabled.',
-        policy.publicData
-          ? 'For public JSON, text or CSV APIs use lab.web.json(url) or lab.web.text(url), only for a public HTTPS GET under 1 MB. No credentials, private addresses or redirects. Explain what you send and ask on first use. Never put secrets, private data or app state in URLs.'
-          : 'Public web data is disabled. Never use lab.web.',
-        'Enabled in this profile: ' +
-          ['nativeFiles', 'clipboard', 'sharing', 'background', 'customMcp', 'codexTools']
-            .filter((k) => policy[k as keyof typeof policy])
-            .join(', ') +
-          '.',
-        'Other user connections are discoverable at runtime. Never request tokens or technical setup.',
-      ].join(' ')
-      const rules = developmentRules(join(this.api.dir, 'lab.d.ts'), !!p.settings.review, features)
+      rejectCredential(prompt)
+      const inventory = this.api.inventory?.() || []
+      const info = catalogueContext(this.api.dir, m.request.text, existing, inventory)
+      const lookup = !p.settings.keyId && !p.settings.review
+      let rules = developmentRules(info.reference, !!p.settings.review, lookup)
+      step('Matched SDK capabilities', info.selected.join(' · ') + '\n' + info.components.join(' · '))
       if (p.draftHash && !p.settings.review && this.db.policy.attachments)
         m.before = await this.api.capture(id).catch(() => undefined)
       let input = prompt
       for (let attempt = 0; attempt < 2; attempt++) {
         signal.throwIfAborted()
         stream = ''
-        const text = await this.gateway.turn({
+        let text = await this.gateway.turn({
           ...p.settings,
           prompt: input,
           images,
@@ -373,11 +399,30 @@ export class StudioService {
         })
         signal.throwIfAborted()
         rejectCredential(text)
+        const extra = lookup && !attempt ? lookupRequest(text) : undefined
+        if (extra) {
+          step('Opening developer reference', extra.join(' · '))
+          const more = catalogueContext(this.api.dir, m.request.text, existing, inventory, extra)
+          rules = developmentRules(more.reference, false, false)
+          stream = ''
+          text = await this.gateway.turn({
+            ...p.settings,
+            prompt: input + '\nYour requested SDK reference is included. Complete the app now.',
+            images,
+            signal,
+            system: rules,
+            emit,
+          })
+          signal.throwIfAborted()
+          rejectCredential(text)
+        }
         if (p.settings.review) {
           m.response = text
           break
         }
         try {
+          if (lookupRequest(text))
+            throw Error('Request the operations in Explorer and include them in your brief.')
           const result = decode(text, existing)
           m.response = result.summary
           if (!result.source) {
@@ -390,11 +435,17 @@ export class StudioService {
             throw Error('No App component was delivered.')
           m.changed = result.files
           partial = true
-          step('Compiling app.tsx', 'esbuild · TSX transform · no package scripts')
+          step('Checking app.tsx', 'TypeScript · SDK v2 · declared capabilities · local build')
           const bundle = await this.build(id, source, signal, (checks) =>
             step('Preview checks passed', checks.join('\n')),
           )
           signal.throwIfAborted()
+          step(
+            'TypeScript passed',
+            (bundle.validation?.uses || []).join(' · ') || 'React and application code',
+          )
+          if (bundle.validation?.warnings.length)
+            step('Review error handling', bundle.validation.warnings.join('\n'), true)
           this.db.publishDraft(id, bundle, m.request.text || 'Visual edit')
           m.hash = bundle.hash
           step('Saved draft', bundle.hash.slice(0, 12))
@@ -406,6 +457,13 @@ export class StudioService {
           step('Build blocked', detail, true)
           if (attempt || p.settings.keyId) throw Error(detail)
           step('Repair requested', 'Returning the compiler or render diagnostic to the same agent.')
+          if (lookup)
+            rules = developmentRules(
+              catalogueContext(this.api.dir, m.request.text + ' ' + detail, existing, inventory)
+                .reference,
+              false,
+              false,
+            )
           input =
             prompt +
             '\n\nPrevious response:\n' +
@@ -444,7 +502,7 @@ export class StudioService {
       const reason = signal.aborted ? 'Cancelled. The last working build is unchanged.' : redact(e)
       step(signal.aborted ? 'Request stopped' : 'Request failed', reason, true)
       m.response = reason
-      activity.detail = reason
+      activity.detail = signal.aborted ? 'Cancelled' : 'Review the request in Studio.'
       if (partial && !signal.aborted) {
         const current = this.db.require('project', id)
         current.failed = reason
@@ -469,7 +527,7 @@ export class StudioService {
     }
   }
   async build(id: string, source: Source, signal: AbortSignal, checked?: (checks: string[]) => void) {
-    const bundle = await compile(source, this.api.compiler, this.api.cwd)
+    const bundle = await compile(source, this.api.compiler, this.api.cwd, signal)
     signal.throwIfAborted()
     const checks = await this.api.check(id, bundle)
     signal.throwIfAborted()

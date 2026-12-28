@@ -3,9 +3,12 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $version = (Get-Content -Raw -LiteralPath "$root\package.json" | ConvertFrom-Json).version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable version.' }
-$name = "Artifacts-Lab-$version-Setup.exe"
-$sumFile = Join-Path $root 'release\SHA256SUMS.txt'
-$hash = (Get-FileHash -LiteralPath "$root\release\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+$name = "Artifacts-Lab-$version-Setup-x64.exe"
+$channel = Get-Content -Raw -LiteralPath "$root\out\build.json" | ConvertFrom-Json
+if (!$channel.githubRelease -or $channel.version -ne $version) { throw 'Expected a GitHub candidate build.' }
+$releaseDir = Join-Path $root "release\$version"
+$sumFile = Join-Path $releaseDir 'SHA256SUMS.txt'
+$hash = (Get-FileHash -LiteralPath "$releaseDir\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
 $bytes = [IO.File]::ReadAllBytes($sumFile)
 if ([Text.Encoding]::UTF8.GetString($bytes) -cne "$hash  $name`n") { throw 'Check the installer hash and release channel.' }
 $keyFile = Join-Path $env:LOCALAPPDATA 'Artifacts Lab Publisher\updates-v1.dpapi'

@@ -1,8 +1,8 @@
-// Capture the original generated apps. Uses only the disposable live-journey database.
+// Capture all converted examples after the disposable lifecycle journey.
 import { desktop, delay, isolated, inspector, until } from './electron.mjs'
 import { writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-const dir = isolated('journey')
+const dir = isolated('journey2')
 const d = await desktop(dir, { args: ['.', '--force-device-scale-factor=1'] })
 const { app, page, click, call, ready, native, shot, state } = d
 const { show, project, guest, close, input } = inspector(d)
@@ -29,7 +29,11 @@ try {
   await input('Typecase', true, '#labelText', 'NORD')
   await input('Typecase', true, '#startNumber', '173')
   const labels = () =>
-    guest('Typecase', true, '[...document.querySelectorAll(".ticket")].map(n=>n.getAttribute("aria-label"))')
+    guest(
+      'Typecase',
+      true,
+      '[...document.querySelectorAll(".ticket")].map(n=>n.getAttribute("aria-label"))',
+    )
   await until(async () => /179/.test((await labels())?.at(-1)))
   const names = await labels()
   assert.equal(names.length, 7)
@@ -51,10 +55,6 @@ try {
     await delay(650)
     await native('gallery-' + name)
     if (name === 'Daybreak') {
-      await page.getByText('Compare', { exact: true }).first().click()
-      await page.locator('dialog').waitFor()
-      await shot('comparison')
-      await click('Close')
       await click('Version history')
       await shot('history')
       await click('Close')
@@ -68,11 +68,11 @@ try {
   await click('Library')
   await show('Daybreak', false)
   assert.ok(
-    (await guest('Daybreak', false, 'lab.storage.get("brews")')).some((x) => x.name === 'North Harbour'),
+    (await guest('Daybreak', false, 'lab.data.get("brews")')).some((x) => x.name === 'North Harbour'),
   )
   await native('gallery-installed', 'Daybreak')
   await close('Daybreak')
-  console.log('Verified four original apps, seven live labels and persistence after restart')
+  console.log('Verified four converted examples, seven live labels and persistence after restart')
 } finally {
   await app.close()
 }

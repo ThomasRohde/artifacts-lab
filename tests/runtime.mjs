@@ -1,160 +1,155 @@
-import { desktop, delay, isolated, until, inspector } from './electron.mjs'
+// An installed v2 app with real device readings and a closed-window interval.
+// Model traffic is opt-in. The only approved test turn asks for a one-word reply.
+import { openFixture, importFixture } from './apps.mjs'
+import { control } from './flagship.mjs'
+import { delay, until } from './electron.mjs'
+import { resolve } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-const test = await desktop(isolated('journey'))
-const { app, page, click, call, state, ready, native, shot } = test
-const { show, project, guest, close, input, press } = inspector(test)
-const plan = process.argv[2] || 'all'
+const d = await openFixture(process.argv.includes('--authorized-codex') ? 'runtime2' : 'monitor2')
 const report = {}
-async function answer(choice, expected) {
-  await until(async () => (await state()).approvals.some((x) => x.action.startsWith(expected)))
-  const record = (await state()).approvals.find((a) => a.action.startsWith(expected))
-  const owner = record.preview ? page : app.windows().find((w) => w.url().endsWith('/frame.html'))
-  assert.ok(owner)
-  const dialog = owner.getByRole('dialog', { name: 'Review request' })
-  await dialog.waitFor()
-  await click(choice, dialog)
-  await dialog.waitFor({ state: 'hidden' })
+async function install(name) {
+  const id = await importFixture(d, name, true, resolve('examples/v2', name + '.artifact.json'))
+  await d.close(name)
+  await d.show(name, false)
+  return { id, ...control(d, name) }
 }
 async function runtime() {
-  await show('Margin')
-  await native('studio-Margin')
-  await show('Margin', false)
-  const target = (action) => guest('Margin', false, action)
-  const original =
-    'I am writing to let you know in advance that the meeting we had scheduled to take place on Friday at noon will now be on Monday at ten in the morning.'
-  await input('Margin', false, '#original', original)
-  await press('Margin', false, 'Rewrite')
-  await answer('Deny', 'ai/codex')
-  await until(() => target('document.body.innerText.includes("Try again")'))
-  assert.equal(await target('document.querySelector("#original").value'), original)
-  assert.ok(
-    !(await state()).activity.some((x) => x.title === 'Runtime AI · codex' && x.kind === 'running'),
+  const m = await install('Margin')
+  const codex = (await d.state()).agents.find((a) => a.id === 'codex')
+  if (!codex?.available || !codex.runtime || !codex.identity)
+    throw Error('Codex subscription not available for this optional check.')
+  const model =
+    codex.models.find((a) => a.default && a.efforts.includes('low')) ||
+    codex.models.find((a) => a.efforts.includes('low'))
+  assert.ok(model)
+  await d.call('runtime', {
+    id: m.id,
+    route: { provider: 'codex', model: model.id, identity: codex.identity },
+  })
+  const active = (await m.run('lab.ai.models.list()')).filter((x) => x.active && !x.local)
+  assert.equal(active.length, 1)
+  assert.equal(active[0].billing, 'Subscription')
+  assert.equal(active[0].agent, 'Codex')
+  const original = 'The weekly update moved to Tuesday.'
+  await m.input('#original', original)
+  await m.press('Rewrite')
+  await m.review('ai.text.generate', 'deny')
+  await m.wait('Try again')
+  assert.equal(await m.run('document.querySelector("#original").value'), original)
+  const reply = m.run(
+    '(()=>{let chunks=0;return lab.ai.generate({task:"answer",input:"READY",instructions:"Reply only with the word READY.",quality:"fast",includedOnly:true},{onDelta:()=>chunks++}).then(text=>({text,chunks}))})()',
   )
-  await press('Margin', false, 'Try again')
-  await until(async () => !!(await state()).approvals.length)
-  await app
-    .windows()
-    .find((w) => w.url().endsWith('/frame.html'))
-    .screenshot({ path: '.local/runtime-review.png' })
-  await answer('Allow once', 'ai/codex')
-  await until(
-    () =>
-      target(
-        'document.querySelector("#revision").getAttribute("aria-busy")==="false" && !document.querySelector(".copy").disabled',
-      ),
-    150000,
-  )
-  const result = await target('document.querySelector("#revision").innerText')
-  assert.match(result, /Monday/i)
-  const status = (await state()).activity.find((x) => x.title.startsWith('Runtime AI'))
-  assert.equal(status.kind, 'done')
-  assert.ok(!(await state()).grants.some((g) => g.action.startsWith('ai/')))
+  const approval = await m.review('ai.text.generate', 'once')
+  assert.ok(!approval.metered && !approval.yolo)
+  const result = await reply
+  assert.match(result.text.trim(), /^READY[.!]?$/i)
+  assert.ok(result.chunks > 0)
+  const snapshot = await d.state()
+  assert.equal(snapshot.tasks[0].calls, 1)
+  assert.equal(snapshot.tasks[0].status, 'Complete')
+  assert.ok(!snapshot.grants.some((g) => g.capability === 'ai.text.generate'))
   report.runtime = {
-    developer: (await project('Margin')).settings.provider,
-    route: status.title,
-    deniedDraftPreserved: true,
+    agent: 'Codex',
+    model: model.id,
+    billing: 'Subscription',
     oneTime: true,
-    result,
+    deniedDraftPreserved: true,
+    chunks: result.chunks,
   }
   console.log(report.runtime)
-  await native('margin-live', 'Margin')
-  await close('Margin')
+  await d.close('Margin')
 }
 async function monitor() {
-  await show('Lookout')
-  await native('studio-Lookout')
-  const p = await project('Lookout')
-  const preview = (action) => guest('Lookout', true, action)
-  await press('Lookout', true, 'Connect')
-  await answer('Deny', 'tool/lab-device/vitals')
-  await delay(350)
-  assert.equal(await preview('lab.storage.get("latest")'), null)
-  await press('Lookout', true, 'Connect')
-  await answer('Allow once', 'tool/lab-device/vitals')
-  await until(() => preview('lab.storage.get("latest")'))
-  assert.ok(!(await state()).grants.some((g) => g.appId === p.id))
-  await call('access', { id: p.id, mode: 'ask' })
-  await show('Lookout', false)
-  const target = (action) => guest('Lookout', false, action)
-  assert.equal(await target('lab.storage.get("latest")'), null)
-  await press('Lookout', false, 'Connect')
-  await answer('Always allow', 'tool/lab-device/vitals')
-  await until(() => target('lab.storage.get("latest")'))
-  const actual = await target('lab.storage.get("latest")')
+  const m = await install('Lookout')
+  await d.close('Lookout')
+  await d.show('Lookout')
+  const p = control(d, 'Lookout', true)
+  await p.press('Connect')
+  await until(async () => !!(await p.run('lab.data.get("latest")')))
+  assert.equal((await p.run('lab.data.get("latest")')).loadPercent, 26)
+  await d.call('access', { id: m.id, mode: 'ask' })
+  await d.show('Lookout', false)
+  assert.equal(await m.run('lab.data.get("latest")'), null)
+  await m.press('Connect')
+  await m.review('system.resources.read', 'deny')
+  await delay(270)
+  assert.equal(await m.run('lab.data.get("latest")'), null)
+  await m.press('Connect')
+  await m.review('system.resources.read')
+  await until(async () => !!(await m.run('lab.data.get("latest")')))
+  const actual = await m.run('lab.data.get("latest")')
   assert.ok(actual.totalMB > 0 && actual.cores > 0)
-  console.log('Connected', Object.keys(actual))
-  await native('lookout-live', 'Lookout')
-  await press('Lookout', false, 'Start monitoring')
-  await answer('Always allow', 'refresh/lab-device/vitals')
-  await until(async () => (await state()).jobs.some((j) => j.enabled))
-  const initial = (await state()).jobs.find((j) => j.enabled)
-  assert.equal(initial.appId, p.id)
-  await close('Lookout')
-  await click('Activity')
-  await shot('activity')
-  const now = Date.now()
-  await app.evaluate(({ BrowserWindow }) => {
+  await d.native('lookout-live', 'Lookout')
+  await m.press('Start monitoring')
+  await m.review('automations.schedule')
+  await until(async () => (await d.state()).flows.some((j) => j.enabled))
+  const initial = (await d.state()).flows.find((j) => j.enabled)
+  assert.equal(initial.appId, m.id)
+  await d.close('Lookout')
+  await d.call('automation', { id: initial.id, action: 'run' })
+  const bg = await m.review('system.resources.read', 'allow', true)
+  assert.ok(!bg.yolo)
+  await until(async () => (await d.state()).executions[0]?.end)
+  const afterManual = await d.state()
+  assert.equal(afterManual.executions[0].state, 'Completed')
+  const expected = afterManual.flows[0].next
+  await d.app.evaluate(({ BrowserWindow }) => {
     for (const win of BrowserWindow.getAllWindows()) win.close()
   })
   await delay(500)
-  assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 0)
+  const count = () => d.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)
+  assert.equal(await count(), 0)
+  const now = Date.now()
   console.log(
-    'All windows closed. Scheduled due in',
-    Math.round((initial.next - Date.now()) / 1000),
-    'seconds',
+    'All windows closed. Waiting for the tray schedule in',
+    Math.round((expected - now) / 1000),
+    'seconds.',
   )
-  await delay(Math.max(1000, initial.next - Date.now() + 14000))
-  const waiting = app.waitForEvent('window', { timeout: 14000 })
-  await app.evaluate(({ app }) => {
-    app.emit('activate')
-  })
+  await delay(Math.max(1000, expected - Date.now() + 14000))
+  assert.equal(await count(), 0)
+  const waiting = d.app.waitForEvent('window', { timeout: 14000 })
+  await d.app.evaluate(({ app }) => app.emit('activate'))
   const again = await waiting
   await again.locator('nav').waitFor()
-  const snapshot = () => again.evaluate(() => desktop.call('snapshot', null))
+  const command = (name, value) => again.evaluate(([n, v]) => desktop.call(n, v), [name, value])
+  const snapshot = () => command('snapshot', null)
   const ss = await snapshot(),
-    next = ss.jobs.find((j) => j.id === initial.id)
-  assert.ok(next.last >= now && next.enabled && !next.error)
-  assert.ok(ss.activity.some((x) => x.job === next.id && x.at >= now && x.kind === 'done'))
+    next = ss.flows.find((j) => j.id === initial.id)
+  assert.ok(next.last >= now && next.enabled && !next.issue)
+  assert.equal(ss.executions[0].state, 'Completed')
+  assert.ok(ss.executions[0].at >= now && ss.executions.length === 2)
+  const grant = ss.grants.find((g) => g.background && g.capability === 'system.resources.read')
+  await command('revoke', grant.id)
+  assert.equal((await snapshot()).flows[0].enabled, false)
+  await command('automation', { id: next.id, action: 'resume' })
+  await command('automation', { id: next.id, action: 'run' })
+  await until(async () => (await snapshot()).approvals.some((a) => a.job === next.id))
+  const [approval] = (await snapshot()).approvals
+  assert.ok(approval.background && !approval.metered)
+  await command('respond', { id: approval.id, choice: 'deny' })
+  await until(async () => !!(await snapshot()).executions[0].end)
+  assert.equal((await snapshot()).flows[0].enabled, false)
   report.monitor = {
-    previewAllowedOnce: true,
-    denied: true,
     isolated: true,
-    source: 'lab-device/vitals',
+    source: 'system.resources.read',
+    denied: true,
     windowsClosed: now,
-    scheduled: initial.next,
+    scheduled: expected,
     ran: next.last,
     completed: true,
+    revoked: true,
   }
-  const grant = ss.grants.find((g) => g.action === 'tool/lab-device/vitals')
-  const command = (name, value) => again.evaluate(([n, v]) => desktop.call(n, v), [name, value])
-  await command('revoke', grant.id)
-  await command('job', { id: next.id, action: 'run' })
-  await command('job', { id: next.id, action: 'run' })
-  const a = (await snapshot()).approvals.filter((a) => a.job === next.id)
-  assert.equal(a.length, 1)
-  report.monitor.pausedOnce = true
-  await again.getByRole('button', { name: 'Activity', exact: true }).click()
-  await shot('background-approval')
-  await again.getByRole('button', { name: 'Always allow', exact: true }).click()
-  await until(async () => {
-    const j = (await snapshot()).jobs.find((j) => j.id === next.id)
-    return j.enabled && !j.busy && j.last > next.last
-  })
-  report.monitor.resumed = true
-  await command('job', { id: next.id, action: 'toggle' })
   console.log(report.monitor)
 }
 try {
-  await ready()
-  if (plan !== 'monitor') await runtime()
-  if (plan !== 'runtime') await monitor()
-} catch (e) {
-  console.error(String(e.stack || e).slice(0, 800))
-  await shot('runtime-failure', '.local').catch(() => {})
-  process.exitCode = 1
+  await d.ready()
+  if (process.argv.includes('--authorized-codex')) await runtime()
+  if (!process.argv.includes('--runtime-only')) await monitor()
+} catch (error) {
+  await d.shot('runtime2-failure', '.local').catch(() => {})
+  throw error
 } finally {
-  for (const [k, v] of Object.entries(report))
-    writeFileSync('evidence/' + k + '.json', JSON.stringify(v, null, 2))
-  await app.close()
+  writeFileSync('.local/runtime2.json', JSON.stringify(report, null, 2))
+  await d.app.close()
 }

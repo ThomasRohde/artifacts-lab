@@ -1,0 +1,19 @@
+{
+  "sdkVersion": 2,
+  "name": "Personal Dashboard",
+  "description": "Arrange briefings, meetings, tasks, documents, allowances and other published views on one live dashboard. Choose each source and keep its data in its own app.",
+  "icon": "planet",
+  "tone": "plum",
+  "dataVersion": 1,
+  "checks": ["header", "main", ".dayboard"],
+  "capabilities": {
+    "required": [],
+    "optional": [
+      "system.resources.read",
+      "datasets.read",
+      "actions.invoke",
+      "apps.open",
+      "permissions.revoke"
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { inspectAgy, antigravity } from './antigravity'
-import { inspectClaude, claude } from './claude'
+import { auth, inspectClaude, claude } from './claude'
 import { inspectCodex, codex, readUsage, readCodexTool } from './codex'
 import type { CodexTool } from './codex-services'
 import { brief, executable, redact } from './process'
@@ -15,7 +15,7 @@ import {
   describe,
   selectedModel,
 } from '../shared/agent'
-import { copilot, inspectCopilot, byok, copilotEnv } from './copilot'
+import { copilotQuota, copilot, inspectCopilot, byok, copilotEnv } from './copilot'
 import { policyFor, requireProvider } from '../core/policy'
 import type { Policy } from '../shared/profile'
 const details = {
@@ -32,6 +32,10 @@ type KeyStore = {
   mark: (id: string) => void
 }
 export class Gateway {
+  observe?: (
+    s: AgentSettings,
+    u?: Extract<import('../shared/agent').ProviderEvent, { kind: 'usage' }>,
+  ) => void
   connections: CodexTool[] = []
   agents = new Map<Provider, Agent>()
   constructor(
@@ -133,6 +137,36 @@ export class Gateway {
       this.cleanup(cwd)
     }
   }
+  apiRecord() {
+    return this.policy.profile === 'Personal' ? this.keys?.record() : undefined
+  }
+  async readAllowance(
+    provider: Provider,
+    identity: string | undefined,
+    signal: AbortSignal,
+    history = false,
+  ): Promise<{ binding: string; value: unknown }> {
+    requireProvider(this.policy, provider)
+    if (this.policy.profile !== 'Personal' || (provider === 'codex' && !this.policy.codexUsage))
+      throw Error('Disabled by profile policy.')
+    const cwd = mkdtempSync(join(this.root, 'allowance-'))
+    const stop = AbortSignal.any([signal, AbortSignal.timeout(35000)])
+    try {
+      if (provider === 'codex') return await readUsage(cwd, stop, history, identity)
+      if (provider === 'copilot')
+        return { binding: identity!, value: await copilotQuota(cwd, this.policy, stop, identity) }
+      if (provider === 'agy')
+        return {
+          binding: '',
+          value: JSON.parse(await brief('agy', ['usage', '--json'], cwd, 25000)).response,
+        }
+      const account = await auth(cwd)
+      if (identity !== account.identity) throw Error('Account changed. Refresh Connections.')
+      return { binding: identity || '', value: { plan: account.auth, windows: [] } }
+    } finally {
+      this.cleanup(cwd)
+    }
+  }
   cleanup(cwd: string) {
     setTimeout(() => {
       try {
@@ -174,14 +208,25 @@ export class Gateway {
   }
   async turn(t: Omit<Turn, 'cwd'>) {
     this.validate(t, t.runtime)
+    let length = 0
+    let reading: Extract<import('../shared/agent').ProviderEvent, { kind: 'usage' }> | undefined
+    const emit: Turn['emit'] = (event) => {
+      if (event.kind === 'usage') reading = event
+      if (event.kind === 'delta') {
+        length += event.text.length
+        if (length > 600000) throw Error('Output exceeded the source limit. Ask for a smaller change.')
+      }
+      t.emit(event)
+    }
     if (t.keyId) {
       if (t.images.length)
         throw Error('Image support for this API model is unverified. Remove the image first.')
       const cwd = mkdtempSync(join(this.root, 'api-')),
         id = t.keyId
       try {
-        const result = await byok({ ...t, cwd }, this.policy, () => this.keys!.token(id))
+        const result = await byok({ ...t, cwd, emit }, this.policy, () => this.keys!.token(id))
         this.keys!.mark(id)
+        this.observe?.(t, reading)
         return result
       } catch (e) {
         throw Error(t.signal.aborted ? 'Cancelled' : redact(e))
@@ -196,7 +241,6 @@ export class Gateway {
     if (t.images.length && !model?.images)
       throw Error('Choose an image-capable agent or remove the images.')
     const cwd = mkdtempSync(join(this.root, 'turn-'))
-    let length = 0
     try {
       const run =
         t.provider === 'copilot'
@@ -207,15 +251,9 @@ export class Gateway {
         model: model?.id,
         identity: t.identity || info.identity,
         cwd,
-        emit: (event) => {
-          if (event.kind === 'delta') {
-            length += event.text.length
-            if (length > 600000)
-              throw Error('Output exceeded the source limit. Ask for a smaller change.')
-          }
-          t.emit(event)
-        },
+        emit,
       })
+      this.observe?.({ ...t, identity: t.identity || info.identity }, reading)
       info.verified = true
       info.authorized = true
       return result

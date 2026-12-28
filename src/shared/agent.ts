@@ -64,14 +64,38 @@ export function describe(
       identity: key?.id === settings.keyId ? key.label : 'Key unavailable',
       cost: 'Metered API',
     }
-  const provider = { codex: 'OpenAI', claude: 'Anthropic', agy: 'Google', copilot: 'GitHub' }[
-    settings.provider
-  ]
+  const choice = selectedModel(a, settings.model)
+  const family = [choice?.name, model].filter(Boolean).join(' ')
+  const author = /\bclaude\b/i.test(family)
+    ? 'Anthropic'
+    : /\bgemini\b/i.test(family)
+      ? 'Google'
+      : /\b(?:gpt[- ]|o[134](?:-|\b))/i.test(family)
+        ? 'OpenAI'
+        : undefined
+  const provider =
+    settings.provider === 'agy'
+      ? author
+        ? author === 'Google'
+          ? 'Google'
+          : author + ' via Google'
+        : 'Google · model origin unknown'
+      : settings.provider === 'copilot'
+        ? author
+          ? author + ' via GitHub'
+          : 'GitHub · model origin unknown'
+        : settings.provider === 'claude'
+          ? 'Anthropic'
+          : 'OpenAI'
   return {
     agent,
     model,
     provider,
-    identity: settings.identity || a?.identity || a?.auth || 'Identity unknown',
+    identity:
+      settings.identity ||
+      a?.identity ||
+      (settings.provider === 'agy' ? 'Identity unconfirmed' : a?.auth) ||
+      'Identity unknown',
     cost: work
       ? 'Work entitlement'
       : settings.provider === 'copilot'
@@ -87,7 +111,7 @@ export function billingLine(b: Billing) {
 export type ProviderEvent =
   | { kind: 'delta'; text: string }
   | { kind: 'status' | 'tool' | 'warning'; text: string; detail?: string }
-  | { kind: 'usage'; tokens: number; limit?: number }
+  | { kind: 'usage'; tokens: number; limit?: number; estimatedCostUSD?: number }
   | { kind: 'session'; model: string; id: string }
 export type Turn = AgentSettings & {
   prompt: string

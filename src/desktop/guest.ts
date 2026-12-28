@@ -1,3 +1,32 @@
+// This function runs only in the isolated check view. Every capability there is inert.
+async function exercise(
+  checks: string[],
+  interactions: { click?: string; fill?: string; value?: string; expect: string }[],
+) {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+  await wait(400)
+  const root = document.querySelector('#root')
+  if (!root?.childElementCount) return ['App did not render']
+  const missing = checks.filter((q) => !document.querySelector(q))
+  if (missing.length) return missing
+  for (const x of interactions) {
+    const target = document.querySelector(x.click || x.fill || '')
+    if (!(target instanceof HTMLElement)) return ['Missing control ' + (x.click || x.fill)]
+    if (x.click) target.click()
+    else if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      const prop =
+        target instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype
+      Object.getOwnPropertyDescriptor(prop, 'value')?.set?.call(target, x.value)
+      target.dispatchEvent(new Event('input', { bubbles: true }))
+    } else return ['Choose an editable field.']
+    await wait(85)
+    for (let i = 0; i < 5 && !document.querySelector(x.expect); i++) await wait(80)
+    if (!document.querySelector(x.expect))
+      return ['Expected ' + x.expect + ' after ' + (x.click || x.fill)]
+  }
+  return []
+}
+import { errorOf } from '../contracts/errors'
 import {
   WebContentsView,
   session,
@@ -14,6 +43,7 @@ import type { Bundle, Target } from '../shared/project'
 import { redact } from '../agents/process'
 
 export type GuestContext = {
+  manifest: Bundle['source']['manifest']
   appId: string
   target: Target
   hash: string
@@ -31,7 +61,7 @@ export type GuestEvents = {
 const policy =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src data:; media-src blob: data:; frame-src 'none'; form-action 'none'; base-uri 'none'; connect-src 'none'; worker-src 'none'; object-src 'none'; frame-ancestors 'none'"
 const html =
-  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/design.css"><link rel="stylesheet" href="/styles.css"><body><div id="root"></div><script src="/runtime.js"></script><script src="/app.js"></script></body></html>'
+  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/design.css"><link rel="stylesheet" href="/styles.css"><body><div id="root"></div><script type="module" src="/runtime.js"></script><script type="module" src="/app.js"></script></body></html>'
 type Entry = {
   ctx: GuestContext
   url: string
@@ -71,13 +101,14 @@ export class Guests {
           typeof method !== 'string' ||
           method.length > 25 ||
           !Array.isArray(args) ||
-          args.length > 4 ||
+          args.length > 5 ||
           JSON.stringify(args).length > 1100000
         )
           throw Error('Request denied')
         return { value: await this.events.invoke(entry.ctx, method, args) }
       } catch (error) {
-        return { error: redact(error) }
+        const fault = errorOf(error, redact(error))
+        return { error: redact(fault), code: fault.code }
       }
     })
     ipcMain.on('lab:surface', (e) => {
@@ -127,6 +158,8 @@ export class Guests {
     version: number,
     owner?: BrowserWindow,
   ) {
+    if (bundle.source.manifest.sdkVersion !== 2)
+      throw Error('Review this legacy app in Studio before it can run.')
     const sessionId = randomUUID(),
       origin = 'artifact://' + sessionId,
       url = origin + '/'
@@ -142,6 +175,11 @@ export class Guests {
       ['/styles.css', bundle.source.css],
       ['/app.js', bundle.js],
     ])
+    const parts = new Set<string>(
+      (JSON.parse(readFileSync(join(this.dir, 'parts.json'), 'utf8')) as string[])
+        .filter((f) => /^part-[\w-]+\.js$/.test(f))
+        .map((f) => '/' + f),
+    )
     ses.webRequest.onBeforeRequest((d, cb) =>
       cb({
         cancel:
@@ -152,18 +190,21 @@ export class Guests {
     )
     ses.protocol.handle('artifact', (req) => {
       const key = req.url.slice(origin.length)
-      if (!req.url.startsWith(url) || !files.has(key) || req.method !== 'GET')
+      if (!req.url.startsWith(url) || (!files.has(key) && !parts.has(key)) || req.method !== 'GET')
         return new Response(null, { status: 404 })
-      return new Response(files.get(key), {
-        headers: {
-          'Content-Type':
-            (key === '/' ? 'text/html' : key.endsWith('.js') ? 'text/javascript' : 'text/css') +
-            ';charset=utf-8',
-          'Content-Security-Policy': policy,
-          'X-Content-Type-Options': 'nosniff',
-          'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), display-capture=(), usb=()',
+      return new Response(
+        parts.has(key) ? readFileSync(join(this.dir, key.slice(1)), 'utf8') : files.get(key),
+        {
+          headers: {
+            'Content-Type':
+              (key === '/' ? 'text/html' : key.endsWith('.js') ? 'text/javascript' : 'text/css') +
+              ';charset=utf-8',
+            'Content-Security-Policy': policy,
+            'X-Content-Type-Options': 'nosniff',
+            'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), display-capture=(), usb=()',
+          },
         },
-      })
+      )
     })
     const env = { name: bundle.source.manifest.name, preview: target !== 'installed', theme, version }
     const view = new WebContentsView({
@@ -188,7 +229,15 @@ export class Guests {
     })
     const wc = view.webContents,
       abort = new AbortController()
-    const ctx = { appId, hash: bundle.hash, target, wc, owner, signal: abort.signal }
+    const ctx = {
+      appId,
+      manifest: bundle.source.manifest,
+      hash: bundle.hash,
+      target,
+      wc,
+      owner,
+      signal: abort.signal,
+    }
     const entry: Entry = { ctx, url, last: Date.now(), requests: 0, diagnostics: [] }
     const id = wc.id
     this.entries.set(id, entry)
@@ -198,8 +247,10 @@ export class Guests {
     wc.on('will-redirect', (e) => e.preventDefault())
     wc.on('will-attach-webview', (e) => e.preventDefault())
     wc.on('render-process-gone', (_e, d) => {
-      if (d.reason !== 'clean-exit' && !abort.signal.aborted)
+      if (d.reason !== 'clean-exit' && !abort.signal.aborted) {
+        abort.abort()
         this.events.error(ctx, 'Renderer stopped · ' + d.reason)
+      }
     })
     wc.on('destroyed', () => {
       abort.abort()
@@ -232,11 +283,18 @@ export class Guests {
     } = await this.create(appId, bundle, 'check', theme, 0)
     let timeout: NodeJS.Timeout | undefined
     try {
-      const checks = bundle.source.manifest.checks
+      const { checks, interactions = [] } = bundle.source.manifest
       const missing = await Promise.race([
         wc.executeJavaScriptInIsolatedWorld(1020, [
           {
-            code: `(async()=>{await new Promise(r=>setTimeout(r,450));const root=document.querySelector('#root');if(!root?.childElementCount)return ['App did not render'];return ${JSON.stringify(checks)}.filter(x=>!document.querySelector(x))})()`,
+            code:
+              '(' +
+              exercise.toString() +
+              ')(' +
+              JSON.stringify(checks) +
+              ',' +
+              JSON.stringify(interactions) +
+              ')',
           },
         ]) as Promise<string[]>,
         new Promise<never>((_, reject) => {
@@ -245,7 +303,11 @@ export class Guests {
       ])
       if (entry.diagnostics.length) throw Error(entry.diagnostics.join('\n').slice(0, 1300))
       if (missing.length) throw Error('Preview check failed: ' + missing.join(', '))
-      return ['React mounted', ...checks.map((s) => 'Found ' + s)]
+      return [
+        'React mounted',
+        ...checks.map((s) => 'Found ' + s),
+        ...interactions.map((x) => (x.click || x.fill) + ' → ' + x.expect),
+      ]
     } finally {
       clearTimeout(timeout)
       if (!wc.isDestroyed()) wc.close()

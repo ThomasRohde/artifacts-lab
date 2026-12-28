@@ -1,0 +1,410 @@
+:root {
+  --ink: #30261f;
+  --bg: #fcfaf5;
+  --muted: #735f55;
+  --line: #e4d9ce;
+  --accent: #ac421f;
+  --tint: #ffebdb;
+  --sunset: #fae3c9;
+  --serif: 'Georgia', 'Cambria', serif;
+  font-size: 14px;
+}
+:root[data-theme='dark'] {
+  --ink: #fff5e3;
+  --bg: #201d1c;
+  --panel: #302b29;
+  --line: #534338;
+  --muted: #c8b7a9;
+  --accent: #ff9968;
+  --tint: #583324;
+  --sunset: #462c22;
+}
+.morning {
+  max-width: 1180px;
+  margin: auto;
+  padding: 0 clamp(16px, 4.7vw, 72px) 48px;
+  overflow-wrap: anywhere;
+}
+.morning > header,
+.m-logo,
+.morning nav,
+.leadrow,
+.task,
+.sender,
+.m-buttons,
+.m-work,
+.issue-row,
+.clip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.morning > header {
+  min-height: 62px;
+  border-bottom: 1px solid var(--ink);
+  gap: 10px clamp(20px, 4vw, 48px);
+}
+.m-logo {
+  font: 650 21px var(--serif);
+  letter-spacing: -0.05em;
+  gap: 8px;
+}
+.m-logo svg {
+  color: var(--accent);
+}
+.morning nav {
+  gap: 4px;
+}
+button,
+input,
+textarea,
+select {
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 7px 12px;
+}
+button {
+  color: var(--ink);
+}
+button:hover {
+  background: var(--tint);
+}
+nav button,
+.m-link {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+nav button:hover,
+.m-link,
+nav [aria-current] {
+  color: var(--accent);
+}
+.m-link {
+  margin-top: 7px;
+  padding-left: 0;
+}
+nav [aria-current] {
+  background: var(--tint);
+}
+.schedule {
+  margin-left: auto;
+  background: transparent;
+}
+main {
+  padding-top: 18px;
+}
+.splash {
+  position: relative;
+  isolation: isolate;
+  border-radius: 14px;
+  overflow: hidden;
+  padding: clamp(20px, 3.8vw, 42px) 3.8%;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--sunset) 38%, var(--bg)), var(--sunset));
+}
+.splash > div {
+  max-width: 66%;
+}
+.horizon {
+  position: absolute;
+  height: auto;
+  bottom: -1px;
+  right: -1px;
+  width: 44%;
+  z-index: -1;
+}
+.issue-no {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-weight: 650;
+  color: var(--accent);
+}
+h1,
+main h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  line-height: 1.13;
+}
+h1 {
+  font-size: clamp(30px, 4.6vw, 57px);
+  letter-spacing: -0.052em;
+}
+.splash h1 {
+  margin: 9px 0 15px;
+}
+.m-count {
+  font-size: 14px;
+  word-spacing: 0.07em;
+  color: var(--muted);
+}
+.morning p,
+.byline,
+.edit-plan small {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.morning p[role='status'],
+.morning p[role='alert'],
+.m-work,
+.m-sim {
+  background: var(--tint);
+  padding: 10px 15px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  color: var(--ink);
+}
+.morning p[role='alert'] {
+  border-left: 4px solid var(--accent);
+}
+.m-sim {
+  font-size: 12px;
+  padding: 0;
+  margin: 0 0 12px;
+  background: none;
+  color: var(--muted);
+}
+.m-lead {
+  padding: 21px 0 18px;
+  border-bottom: 1px solid var(--ink);
+}
+.leadrow,
+.task,
+.sender,
+.clip,
+.m-work {
+  justify-content: space-between;
+}
+.m-buttons {
+  gap: 7px;
+}
+.morning .m-story {
+  font: 400 clamp(18px, 2.1vw, 23px)/1.44 var(--serif);
+  letter-spacing: -0.014em;
+  margin: 10px 0;
+  color: var(--ink);
+  white-space: pre-line;
+}
+details summary {
+  cursor: pointer;
+}
+details summary:hover,
+.conflict {
+  color: var(--accent);
+}
+.byline {
+  font-size: 12px;
+}
+.byline summary {
+  display: list-item;
+}
+.spread {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(20px, 5vw, 68px);
+}
+.spread > section {
+  min-width: 0;
+}
+main h2 {
+  font-size: clamp(22px, 2.7vw, 30px);
+  margin: 26px 0 11px;
+  letter-spacing: -0.04em;
+}
+main h2 span {
+  font: 550 14px 'Segoe UI';
+  color: var(--accent);
+  margin-left: 5px;
+}
+.meeting,
+.letter,
+.task,
+.issue-row,
+.clip {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.meeting summary {
+  display: grid;
+  grid-template-columns: 5em 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+.spread time {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.meeting time,
+.sender,
+.clip {
+  color: var(--muted);
+}
+.meeting p {
+  padding: 8px 0 0 78px;
+}
+.meeting .conflict {
+  color: var(--accent);
+}
+.meeting strong,
+.letter strong,
+.task strong {
+  font-size: 15px;
+  font-weight: 580;
+}
+.meeting summary strong:after,
+.letter summary strong:after {
+  float: right;
+  content: '+';
+  font-size: 15px;
+  font-weight: 450;
+  color: var(--accent);
+  margin-left: 6px;
+}
+.spread details[open] summary strong:after {
+  content: '−';
+}
+.task {
+  flex-wrap: nowrap;
+}
+.task time {
+  flex: none;
+}
+.letter summary {
+  display: block;
+}
+.sender {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.letter p,
+.clip p {
+  margin: 8px 0;
+}
+.first {
+  margin: clamp(28px, 6vw, 75px) auto 15px;
+  max-width: 500px;
+  text-align: center;
+}
+.first .m-buttons {
+  justify-content: center;
+  margin-top: 22px;
+}
+.action,
+.edit-plan button.action {
+  color: #fff;
+  border: 1px solid #993510;
+  background: #a7401c;
+}
+.action:hover,
+.edit-plan .action:hover {
+  background: #832e16;
+}
+.m-work {
+  justify-content: flex-start;
+}
+.m-settings {
+  margin: 26px 0;
+}
+.m-source {
+  padding: 16px 0;
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 4fr) auto;
+  gap: 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.m-source label {
+  font-weight: 600;
+}
+.m-filter {
+  grid-column: 2;
+}
+.issue-row button:first-child {
+  flex: 1;
+  background: none;
+  border: 0;
+  text-align: left;
+  padding-left: 0;
+  min-width: 0;
+}
+.issue-row span {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.6;
+}
+.issue-row strong {
+  font: 500 21px var(--serif);
+  display: block;
+  margin-bottom: 8px;
+}
+.issue-row button:hover strong {
+  color: var(--accent);
+}
+.edit-plan,
+.m-route {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.edit-plan label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.edit-plan input,
+.edit-plan textarea,
+.m-route select {
+  max-width: 100%;
+}
+.edit-plan textarea {
+  resize: vertical;
+}
+@media (max-width: 765px) {
+  .morning > header {
+    padding-block: 12px;
+    column-gap: 12px;
+  }
+  .morning nav {
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .m-count {
+    font-size: 12px;
+  }
+  .m-logo {
+    font-size: 19px;
+  }
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .m-source {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .m-source label,
+  .m-filter {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 575px) {
+  .splash {
+    padding: 18px 16px 62px;
+  }
+  .splash > div {
+    max-width: 100%;
+  }
+  .horizon {
+    width: 160px;
+  }
+  .m-buttons {
+    gap: 5px;
+  }
+  .m-buttons button {
+    padding-inline: 7px;
+  }
+  .splash h1 {
+    margin: 6px 0 9px;
+  }
+}

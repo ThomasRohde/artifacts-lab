@@ -19,7 +19,8 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 export const { version, productName } = pkg
 export const sha = (data) => createHash('sha256').update(data).digest('hex')
-export const release = join(root, 'release')
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Expected a stable version.')
+export const release = join(root, 'release', version)
 // Keep an in-use development portable intact while a replacement is verified.
 export const payload = process.argv.includes('--staged')
   ? join(release, 'Candidate', 'Windows')
@@ -43,9 +44,16 @@ export function prepare(dir) {
 }
 function notices() {
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'))
-  const out = []
+  const out = [readFileSync(join(root, 'models', 'NOTICE.md'), 'utf8') + '\n']
   for (const [name, info] of Object.entries(lock.packages)) {
-    if (!name || (info.dev && name !== 'node_modules/esbuild')) continue
+    if (
+      !name ||
+      (info.dev &&
+        !['esbuild', 'typescript', '@types/react', 'csstype', '@esbuild/win32-x64'].includes(
+          name.replace(/^node_modules\//, ''),
+        ))
+    )
+      continue
     const dir = join(root, name)
     if (!existsSync(dir)) continue
     out.push(
@@ -85,15 +93,32 @@ export async function assemble() {
     'ui',
     'icons',
     'lab.d.ts',
+    'data.d.ts',
+    'sharing.d.ts',
+    'ui.d.ts',
+    'toolkit.d.ts',
+    'semantic.cjs',
+    'type-libs.json',
+    'potion8.q8',
+    'catalog.json',
+    'reader',
     'design.css',
     'runtime.js',
+    'parts.json',
+    ...JSON.parse(readFileSync(join(root, 'dist', 'parts.json'), 'utf8')).filter((f) =>
+      /^part-[\w-]+\.js$/.test(f),
+    ),
   ])
     cpSync(join(root, 'dist', f), join(dist, f), { recursive: true })
   const { name, description, main } = pkg
   writeFileSync(
     join(staging, 'package.json'),
     JSON.stringify({
-      name, productName, main, description, version,
+      name,
+      productName,
+      main,
+      description,
+      version,
       githubRelease: process.argv.includes('--github'),
     }),
   )
@@ -165,7 +190,7 @@ export async function assemble() {
   }
   collect(payload)
   const build = version + '-' + sha(JSON.stringify(files)).slice(0, 12)
-  const data = { build, version, files }
+  const data = { build, version, files, githubRelease: process.argv.includes('--github') }
   writeFileSync(join(temp, 'build.json'), JSON.stringify(data, null, 2))
   mkdirSync(join(root, 'evidence'), { recursive: true })
   mkdirSync(join(root, '.local'), { recursive: true })

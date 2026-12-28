@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { _electron as electron } from 'playwright'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, resolve, relative } from 'node:path'
 export const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 export function isolated(name, { fresh = false } = {}) {
   const pointer = resolve('.local', name + '.path')
@@ -16,6 +16,8 @@ export function isolated(name, { fresh = false } = {}) {
   return path
 }
 export async function desktop(root, opts = {}) {
+  if (!root || !/^ArtifactsLab-test-[\w-]+$/i.test(relative(tmpdir(), resolve(root))))
+    throw Error('Use an isolated test profile')
   const env = { ...process.env, ARTIFACTS_LAB_TEST_ROOT: root }
   delete env.ELECTRON_RUN_AS_NODE
   for (const k of Object.keys(env))

@@ -1,10 +1,14 @@
+import { Explorer } from './Explorer'
+import { Automations } from './Automations'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity as Pulse,
+  Workflow,
   Settings2,
   WandSparkles,
   LayoutGrid,
+  Compass,
   Link2,
   PanelLeft,
   Moon,
@@ -27,14 +31,17 @@ import './base.css'
 import './studio.css'
 const nav = {
   Library: LayoutGrid,
+  Explorer: Compass,
   Studio: WandSparkles,
   Connections: Link2,
   Activity: Pulse,
+  Automations: Workflow,
   Settings: Settings2,
 }
 function App() {
   const [s, set] = useState<Snapshot>(),
     [page, setPage] = useState<Page>('Library'),
+    [services, showServices] = useState(false),
     [permissions, showPermissions] = useState(false),
     [current, pick] = useState(''),
     [panel, setPanel] = useState<Panel>()
@@ -81,7 +88,8 @@ function App() {
       showPermissions(
         next === 'Connections' && (dialog === 'permissions' || dialog === 'permissionsList'),
       )
-      pop(dialog === 'permissionsList' ? undefined : dialog, id)
+      showServices(next === 'Connections' && dialog === 'services')
+      pop(dialog === 'permissionsList' || dialog === 'services' ? undefined : dialog, id)
     },
     [pop],
   )
@@ -139,7 +147,7 @@ function App() {
       }
       if (e.ctrlKey && e.key === 'Enter' && p?.draftHash && !p.active) {
         e.preventDefault()
-        pop('install', p.id)
+        pop(p.upgrade && p.manifest.sdkVersion !== 2 ? 'original' : 'install', p.id)
       }
     }
     window.addEventListener('keydown', key)
@@ -185,7 +193,9 @@ function App() {
             <Art size={26} />
             {expanded && <b>Artifacts Lab</b>}
           </button>
-          {(['Library', 'Studio', 'Connections', 'Activity'] as const).map(navButton)}
+          {(['Library', 'Studio', 'Explorer', 'Connections', 'Automations', 'Activity'] as const).map(
+            navButton,
+          )}
           <div className="grow" />
           <button aria-label="Lab Guide" title="Lab Guide (F1)" onClick={() => call('guide', null)}>
             <CircleHelp size={20} />
@@ -225,16 +235,29 @@ function App() {
             {p && (
               <button
                 className="primary"
-                disabled={!p.draftHash || !!p.active || (!!p.installed && !changed(p))}
+                disabled={
+                  !p.draftHash ||
+                  !!p.active ||
+                  p.manifest.sdkVersion !== 2 ||
+                  (!!p.installed && !changed(p))
+                }
                 onClick={() =>
-                  p.installed
+                  p.installed && (!p.upgrade || p.upgrade.accepted)
                     ? void call('install', { id: p.id, desktop: !!p.desktop }).then(() =>
                         toast('Installed version updated'),
                       )
                     : pop('install', p.id)
                 }
               >
-                {p.installed ? (changed(p) ? 'Update app' : 'Up to date') : 'Install'}
+                {p.upgrade && !p.upgrade.accepted
+                  ? p.manifest.sdkVersion === 2
+                    ? 'Review & install'
+                    : 'Review upgrade'
+                  : p.installed
+                    ? changed(p)
+                      ? 'Update app'
+                      : 'Up to date'
+                    : 'Install'}
               </button>
             )}
             {!p && page !== 'Settings' && s.update?.version && (
@@ -261,8 +284,16 @@ function App() {
           </header>
           {page === 'Studio' && p ? (
             <Studio key={p.id} p={p} />
+          ) : page === 'Explorer' ? (
+            <Explorer />
           ) : page === 'Connections' ? (
-            <Connections key={permissions ? 'permissions' : 'connections'} permissions={permissions} />
+            <Connections
+              key={permissions ? 'permissions' : services ? 'services' : 'connections'}
+              permissions={permissions}
+              services={services}
+            />
+          ) : page === 'Automations' ? (
+            <Automations />
           ) : page === 'Activity' ? (
             <Activity key="activity" />
           ) : page === 'Settings' ? (

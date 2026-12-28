@@ -1,3 +1,4 @@
+import { catalogue } from '../contracts/catalog'
 import {
   createContext,
   useContext,
@@ -216,6 +217,8 @@ export const billing = (s: Snapshot, r: AgentSettings) =>
   describe(r, s.agents, s.key, s.policy.profile === 'Work')
 export function actionName(action: string) {
   const [kind, subject, ...rest] = action.split('/')
+  if (kind === 'cap' || kind === 'bg')
+    return (kind === 'bg' ? 'Background · ' : '') + (catalogue.get(subject)?.name || subject)
   if (kind === 'web') return 'Read public data from ' + subject
   if (kind === 'ai')
     return 'Runtime AI · ' + (subject === 'copilot' ? 'GitHub Copilot' : 'Codex') + ' / ' + rest.at(-1)
@@ -444,7 +447,7 @@ export function RuntimePicker({ p }: { p?: Project }) {
         <select
           aria-label="Runtime AI"
           value={selected && i === -1 ? 'missing' : i}
-          disabled={s.policy.profile === 'Work'}
+          disabled={!s.policy.externalAI}
           onChange={(e) => {
             const route = list[Number(e.target.value)]
             if (p) void call('runtime', { id: p.id, route })

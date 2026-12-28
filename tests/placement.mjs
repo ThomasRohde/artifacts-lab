@@ -44,10 +44,29 @@ try {
   await inspect('Artifacts Lab', 'set', { x: 20, y: 25, width: 972, height: 680 })
   await inspect(name, 'set', { x: 63, y: 45, width: 716, height: 510 })
   await delay(500)
+  // A transient size from a hidden or minimized native window must not leave the
+  // child view blank on show. Disturb the real child and check the restored bounds.
+  const layout = await d.app.evaluate(({ BrowserWindow }, name) => {
+    const win = BrowserWindow.getAllWindows().find((w) => w.getTitle() === name)
+    const child = win.contentView.children[0]
+    win.hide()
+    child.setBounds({ x: 0, y: 0, width: 1, height: 1 })
+    win.show()
+    const [width, height] = win.getContentSize()
+    return {
+      expected: { x: 0, y: 40, width, height: height - 40 },
+      actual: child.getBounds(),
+      visible: child.getVisible(),
+    }
+  }, name)
+  assert.deepEqual(layout.actual, layout.expected)
+  assert.ok(layout.visible)
+  await until(async () => await live('document.body.innerText.includes("Continuity roast")'))
+  console.log('PASS native re-show repaired the stale content bounds and displayed the saved record')
   const host = await inspect('Artifacts Lab')
   const normal = await inspect(name)
   await live('lab.settings.set("view",{units:"g",compact:true})')
-  await live('lab.storage.set("view","separate")')
+  await live('lab.data.set("view","separate")')
   await inspector(d).show(name)
   await inspector(d).guest(name, true, 'lab.settings.set("view","preview")')
   assert.deepEqual(await live('lab.settings.get("view")'), { units: 'g', compact: true })
@@ -56,7 +75,7 @@ try {
   near((await inspect('Artifacts Lab')).bounds, host.bounds)
   near((await inspect(name)).bounds, normal.bounds)
   assert.deepEqual(await live('lab.settings.get("view")'), { units: 'g', compact: true })
-  assert.equal(await live('lab.storage.get("view")'), 'separate')
+  assert.equal(await live('lab.data.get("view")'), 'separate')
   console.log(
     'PASS full restart restored independent Lab and Daybreak windows, isolated settings and data',
     normal.bounds,

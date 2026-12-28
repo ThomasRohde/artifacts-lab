@@ -83,7 +83,114 @@ export function Plate({ i, small = false }) {
       fill="none"
     >
       <ellipse cx="164" cy="241" rx="120" ry="15" fill={ink} stroke="none" opacity=".13" />
-      {i === 0 ? (
+      {i === 3 ? (
+        <g>
+          <path d="M50 199a112 112 0 1 1 220 0Z" fill={ink} />
+          <path d="M42 190a112 112 0 1 1 220 0Z" fill={paper} />
+          <path d="M61 176a92 92 0 0 1 181-28" stroke={ink} strokeWidth="29" />
+          <path d="M61 176a92 92 0 0 1 91-107" stroke={green} strokeWidth="22" />
+          <path d="M152 69a92 92 0 0 1 75 40" stroke={gold} strokeWidth="22" />
+          <path d="M227 109a92 92 0 0 1 15 39" stroke={orange} strokeWidth="22" />
+          {[0, 1, 2, 3, 4, 5, 6].map((k) => (
+            <path key={k} d="M152 86v12" transform={'rotate(' + (k - 3) * 30 + ' 152 160)'} />
+          ))}
+          <path d="M138 148 219 84 164 169Z" fill={blue} />
+          <circle cx="151" cy="158" r="16" fill={ink} />
+          <circle cx="151" cy="158" r="7" fill={paper} />
+          <rect x="83" y="188" width="139" height="43" rx="8" fill={blue} />
+          <path d="M105 209h33m16 0h17m15 0h14" stroke={paper} strokeWidth="6" />
+          {star(44, 55)}
+          {star(278, 84, 0.85)}
+          {star(248, 227, 0.8)}
+        </g>
+      ) : i === 4 ? (
+        <g>
+          <g transform="rotate(-8,153,132)">
+            <rect x="65" y="70" width="202" height="166" fill={ink} rx="12" />
+            <rect x="54" y="59" width="202" height="166" fill={paper} rx="12" />
+            <path d="M54 102V69q0-10 10-10h182q10 0 10 10v33Z" fill={orange} />
+            {[82, 131, 180, 229].map((x) => (
+              <rect key={x} x={x} y="41" width="12" height="36" rx="6" fill={blue} />
+            ))}
+            <circle cx="121" cy="162" r="28" fill={gold} />
+            {Array.from({ length: 8 }, (_, k) => (
+              <path key={k} d="M121 126v-6" transform={'rotate(' + k * 45 + ' 121 162)'} />
+            ))}
+            <path d="M174 139h60m-60 22h49m-49 22h56" strokeWidth="5" />
+          </g>
+          {star(44, 42)}
+          {star(281, 106)}
+          {star(127, 247, 0.7)}
+        </g>
+      ) : i === 5 ? (
+        <g>
+          <g transform="rotate(-10,138,130)">
+            <path d="M78 40H200l38 40v156H78Z" fill={ink} />
+            <path d="M68 29H190l38 40v156H68Z" fill={paper} />
+            <path d="M190 29v40h38" fill={gold} />
+            <path d="M89 69h72m-72 26h115m-115 20h82m-82 20h103" strokeWidth="5" />
+            <path d="M86 162h107v21H86Z" fill={green} />
+          </g>
+          <g transform="rotate(-42 202 142)">
+            <rect x="192" y="185" width="25" height="80" fill={orange} rx="11" />
+            <circle cx="204" cy="141" r="61" fill={blue} />
+            <circle cx="204" cy="141" r="47" fill="#dcfffc" />
+            <path d="M178 130h50m-50 22h27" strokeWidth="6" transform="rotate(32 204 141)" />
+          </g>
+          {star(40, 102)}
+          {star(259, 42)}
+          {star(153, 240, 0.7)}
+        </g>
+      ) : i === 6 ? (
+        <g>
+          <g transform="rotate(-5 155 140)">
+            <rect x="49" y="58" width="230" height="174" rx="18" fill={ink} />
+            <rect x="40" y="49" width="230" height="174" rx="18" fill={paper} />
+            <rect x="57" y="68" width="76" height="58" fill={gold} rx="10" />
+            <rect x="148" y="68" width="106" height="58" fill={green} rx="10" />
+            <rect x="57" y="140" width="197" height="63" rx="10" fill={blue} />
+            <path d="M76 171h22l22-18 25 36 29-20 19 6 39-22" stroke={paper} strokeWidth="5" />
+            <path d="M171 86h60m-60 20h32" strokeWidth="6" />
+            <circle cx="95" cy="97" r="16" fill={orange} />
+          </g>
+          {star(93, 34)}
+          {star(277, 60, 0.75)}
+          {star(231, 233)}
+        </g>
+      ) : i === 7 ? (
+        <g>
+          <g transform="rotate(-12 158 130)">
+            <rect x="66" y="75" width="186" height="156" rx="19" fill={ink} />
+            <rect x="57" y="66" width="186" height="156" rx="19" fill={blue} />
+            <path d="M57 94h186v27H57Z" fill={paper} />
+            <path d="M81 148h82m-82 25h36" stroke={paper} strokeWidth="6" />
+            <path d="M178 11q6 51 58 57-52 6-58 57-6-51-58-57 52-6 58-57Z" fill={gold} />
+          </g>
+          <circle cx="219" cy="186" r="57" fill={gold} />
+          <circle cx="216" cy="183" r="45" fill={paper} />
+          <path
+            d="M217 147v72m15-58h-22q-24 0-13 17 4 5 19 5 29 0 19 18-3 6-15 6h-24"
+            stroke={ink}
+            strokeWidth="6"
+          />
+          {star(53, 42)}
+          {star(274, 107)}
+          {star(60, 225, 0.7)}
+        </g>
+      ) : i === 8 ? (
+        <g>
+          <g transform="translate(-13 39)">
+            {book(68, 131, blue)}
+            {book(53, 90, green)}
+          </g>
+          <path d="M135 152V95H99l68-69 69 69h-37v57Z" fill={ink} />
+          <path d="M127 144V87H91l68-69 69 69h-37v57Z" fill={orange} />
+          <path d="M142 90v34" stroke={paper} strokeWidth="6" />
+          {star(43, 79)}
+          {star(265, 57)}
+          {star(251, 222, 0.8)}
+        </g>
+      ) : i === 0 ? (
         <g>
           <path
             d="M71 160Q40 108 54 46m3 55Q17 97 25 58q21 0 32 43Zm4 20Q72 74 94 78q9 31-33 43ZM54 75Q31 54 48 25q26 10 6 50Z"

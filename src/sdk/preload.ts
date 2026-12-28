@@ -2,86 +2,38 @@ import { contextBridge, ipcRenderer } from 'electron'
 const options = JSON.parse(
   decodeURIComponent(process.argv.find((arg) => arg.startsWith('--lab-view='))!.slice(11)),
 )
-const call = async (method: string, ...args: unknown[]) => {
-  const result = await ipcRenderer.invoke('lab:capability', method, args)
-  if (result.error) throw Error(result.error)
-  return result.value
-}
-const watch = (channel: string, cb: (key: string) => void) => {
-  const listener = (_: unknown, key: string) => cb(key)
-  ipcRenderer.on(channel, listener)
-  return () => ipcRenderer.removeListener(channel, listener)
-}
-let aiSeq = 0
-async function ask(prompt: string, onDelta?: (s: string) => void) {
-  const key = ++aiSeq
-  const listener = (_e: unknown, k: number, delta: string) => {
-    if (k === key && typeof onDelta === 'function') onDelta(delta)
-  }
-  ipcRenderer.on('lab:delta', listener)
-  try {
-    return await call('ai', prompt, key)
-  } finally {
-    ipcRenderer.off('lab:delta', listener)
-  }
-}
-function setting(key: string) {
-  if (typeof key !== 'string' || !key.trim()) throw Error('Choose a setting name.')
-  return 'settings.' + key
-}
-const api: Lab = {
+contextBridge.exposeInMainWorld('labChannel', {
   env: options.env,
-  settings: {
-    get: async (k) => call('get', setting(k)),
-    set: async (k, v) => call('set', setting(k), v),
-    remove: async (k) => call('remove', setting(k)),
+  async request(
+    id: string,
+    input: unknown,
+    key: number,
+    timeout: number,
+    onDelta?: (s: string) => void,
+    ifGranted = false,
+  ) {
+    const listener = (_: unknown, seq: number, s: string) => {
+      if (seq === key) onDelta?.(s)
+    }
+    if (onDelta) ipcRenderer.on('lab:delta', listener)
+    try {
+      return await ipcRenderer.invoke('lab:capability', 'invoke', [id, input, key, timeout, ifGranted])
+    } finally {
+      if (onDelta) ipcRenderer.off('lab:delta', listener)
+    }
   },
-  storage: {
-    get: (k) => call('get', k),
-    set: (k, v) => call('set', k, v),
-    remove: (k) => call('remove', k),
-    keys: () => call('keys'),
-    watch: (cb) => watch('lab:storage', cb),
+  cancel: (key: number) => {
+    void ipcRenderer.invoke('lab:capability', 'cancel', [key])
   },
-  ai: {
-    ask,
-    json: async (p) =>
-      JSON.parse(
-        (await ask(p + '\nReturn a single JSON value, without Markdown.')).replace(
-          /^\s*\x60{3}(?:json)?\s*|\s*\x60{3}\s*$/g,
-          '',
-        ),
-      ),
+  watch(event: string, callback: (k: string) => void) {
+    if (!['storage', 'connection-access', 'event'].includes(event)) throw Error('Unknown event')
+    const listener = (_: unknown, key: string) => callback(key)
+    ipcRenderer.on('lab:' + event, listener)
+    return () => {
+      ipcRenderer.off('lab:' + event, listener)
+    }
   },
-  connections: {
-    list: () => call('tools'),
-    watchAccess: (cb) => watch('lab:connection-access', cb),
-    call: (s, t, args = {}) => call('tool', s, t, args),
-  },
-  web: { json: async (url) => JSON.parse(await call('web', url)), text: (url) => call('web', url) },
-  usage: {
-    codex: () => call('tool', 'lab-codex', 'account_rate_limits_read', {}),
-    codexActivity: () => call('tool', 'lab-codex', 'account_usage_read', {}),
-  },
-  device: { vitals: () => call('tool', 'lab-device', 'vitals', {}) },
-  mcp: { list: () => call('tools'), call: (s, t, args = {}) => call('tool', s, t, args) },
-  jobs: {
-    schedule: (plan) => call('schedule', plan),
-    list: () => call('jobs'),
-    cancel: (id) => call('unschedule', id),
-  },
-  shares: {
-    list: () => call('shares'),
-    get: (id) => call('sharedGet', id),
-    set: (id, value) => call('sharedSet', id, value),
-    watch: (cb) => watch('lab:shares', cb),
-  },
-  files: { openText: () => call('open'), saveText: (n, v) => call('save', n, v) },
-  clipboard: { read: () => call('paste'), write: (t) => call('copy', t) },
-  notify: (title, body) => call('notify', title, body),
-  log: (text) => void call('log', text).catch(() => {}),
-}
-contextBridge.exposeInMainWorld('lab', api)
+})
 let selecting = false
 // Isolated world reports genuine activation. App scripts cannot post IPC.
 for (const name of ['click', 'keydown'])
@@ -107,6 +59,7 @@ function state(on: boolean) {
 ipcRenderer.on('lab:pick', (_, on) => state(on))
 ipcRenderer.on('lab:theme', (_, theme) => {
   document.documentElement.dataset.theme = theme
+  window.dispatchEvent(new Event('lab-theme'))
 })
 window.addEventListener(
   'keydown',

@@ -77,12 +77,14 @@ export class LabUpdates {
       this.lab.closing ||
       this.lab.studio.busy ||
       this.lab.broker.busy ||
+      this.lab.broker.flows.inProgress ||
       this.lab.windows.openIds.length > 0
     )
   }
   async run(action: 'check' | 'download' | 'install' | 'notes') {
     if (!registered(this.testRoot)) throw Error('Open the current Artifacts Lab from Start.')
-    if (action === 'notes') return shell.openExternal(releases + '/latest')
+    if (action === 'notes')
+      return shell.openExternal(releases + '/tag/v' + (this.release?.version || app.getVersion()))
     if (['checking', 'downloading', 'starting'].includes(this.state.status)) return
     const release = this.release
     if (action === 'check') {

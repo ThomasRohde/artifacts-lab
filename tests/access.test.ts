@@ -1,4 +1,4 @@
-import { serviceData, forReview, redact } from '../src/agents/process'
+import { rejectCredential, serviceData, forReview, redact } from '../src/agents/process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { WebContents } from 'electron'
@@ -200,6 +200,11 @@ test('review text is complete, diagnostics are bounded and secrets stay out of s
   )
   assert.throws(() => serviceData({ nested: { accessToken: 'fixture only' } }))
   assert.throws(() => serviceData('Bearer abcdefghijklmnop'))
+  assert.throws(() => serviceData('eyJ' + 'x'.repeat(40)))
+  assert.throws(() => serviceData('prefixeyJ12345678.content123.signature1234'))
+  assert.doesNotThrow(() =>
+    serviceData({ preview: 'data:image/jpeg;base64,/9j/AAAAeyJ' + 'A'.repeat(60) }),
+  )
   assert.doesNotThrow(() => serviceData({ count: 3, account: 'provider' }))
 })
 
@@ -257,4 +262,21 @@ test('token activity exposes only valid counts and calendar dates, never gaps as
     startDate: new Date(now - i * 86400000).toISOString().slice(0, 10),
   }))
   assert.equal(activitySnapshot({ dailyUsageBuckets: dates }).dailyUsageBuckets.length, 366)
+})
+
+test('redacts private key material, headers, recognized bearer tokens and signed links before diagnostics or export', () => {
+  const secret = 'only-a-synthetic-value'
+  for (const sample of [
+    'Authorization: Bearer ' + secret,
+    'https://storage.example/file?X-Amz-Signature=' + secret,
+    'https://storage.example/file?sig=' + secret,
+    '-----BEGIN PRIVATE KEY-----\n' + secret,
+    'ya29.' + secret,
+    'eyJ123456.' + secret + '.someSignature',
+  ]) {
+    assert.throws(() => rejectCredential(sample))
+    assert.ok(!redact(sample).includes(secret))
+    assert.ok(!forReview(sample).includes(secret))
+  }
+  assert.doesNotThrow(() => rejectCredential('Display a label explaining the Authorization step.'))
 })

@@ -12,39 +12,21 @@ import {
   requireProvider,
   requireTool,
 } from '../src/core/policy'
-import { Connectors } from '../src/core/connectors'
-import { Broker, type Caller } from '../src/core/broker'
+import { platform } from './platform'
+import { obj, str, count, bool } from '../src/contracts/schema'
 import { Gateway } from '../src/agents'
 import { copilotEnv, identity, includedUsage } from '../src/agents/copilot'
 import { cleanEnv, redact } from '../src/agents/process'
 import { starter } from '../src/shared/project'
 import { archive, hashSource, unpack, compile } from '../src/core/build'
 import { decode } from '../src/core/prompt'
-function setup(t: TestContext, includeGateway = false) {
+function setup(t: TestContext) {
   // Windows runners can expose TEMP through an alias. Resolve only the test
   // parent so links inside a profile remain visible to the policy checks.
   const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'artifacts-lab-test-'))
   const policy = policyFor('Personal', dir)
   const db = new Registry(policy)
-  const agent = new Gateway(join(dir, 'agents'), policy)
-  const connectors = new Connectors(db, includeGateway ? agent : undefined)
-  let warnings = 0,
-    revocations = 0
-  const changes: (string | undefined)[] = []
-  const noop = () => {}
-  const broker = new Broker(db, connectors, agent, {
-    changed: noop,
-    approvals: noop,
-    attention: () => warnings++,
-    native: async () => null,
-    storage: noop,
-    accessChanged: (id) => changes.push(id),
-    shares: (_, r) => {
-      if (r) revocations++
-    },
-  })
-  t.after(async () => {
-    await connectors.close()
+  t.after(() => {
     db.close()
     rmSync(dir, { recursive: true, force: true })
   })
@@ -55,35 +37,7 @@ function setup(t: TestContext, includeGateway = false) {
     db.release(p.id, b.hash)
     return p.id
   }
-  let counter = 0
-  function caller(appId: string, preview = false) {
-    const abort = new AbortController()
-    const caller: Caller = {
-      hash: bundle(0).hash,
-      appId,
-      target: preview ? 'preview' : 'installed',
-      windowId: ++counter,
-      signal: abort.signal,
-      focused: () => true,
-      delta: noop,
-    }
-    return {
-      caller,
-      abort,
-      call: (action: string, ...params: unknown[]) => broker.call(caller, action, params),
-    }
-  }
-  return {
-    dir,
-    db,
-    create,
-    broker,
-    agent,
-    connectors,
-    caller,
-    changes,
-    stats: () => ({ warnings, revocations }),
-  }
+  return { dir, db, create }
 }
 function bundle(n: number, schema = 1) {
   const source = { ...starter, manifest: { ...starter.manifest, name: 'App ' + n, dataVersion: schema } }
@@ -133,7 +87,7 @@ test('preview isolated, seven-day expiry, 30-day releases and auto checkpoints, 
     id = create()
   db.write(id, 'installed', 'a', 2)
   db.ensurePreview(id)
-  assert.equal(db.read(id, 'preview', 'a'), 2)
+  assert.equal(db.read(id, 'preview', 'a'), null)
   db.write(id, 'preview', 'a', 3)
   assert.equal(db.read(id, 'installed', 'a'), 2)
   db.purge(Date.now() + 8 * dayMs)
@@ -150,65 +104,53 @@ test('preview isolated, seven-day expiry, 30-day releases and auto checkpoints, 
   assert.equal(db.all('version', id).find((v) => v.kind === 'release')?.hash, bundle(1).hash)
   assert.ok(db.get('version', keep.id))
 })
-test('revoking a shared key ends read and write access without deleting private data', async (t) => {
-  const { broker, caller, create, stats } = setup(t)
-  const owner = create(),
-    target = create(),
-    a = caller(owner),
-    b = caller(target),
-    c = caller(create())
-  await a.call('set', 'one', 42)
-  assert.equal(await b.call('get', 'one'), null)
-  broker.share({ owner, target, key: 'one', write: false })
-  const [s] = await b.call('shares')
-  assert.equal(await b.call('sharedGet', s.id), 42)
-  await assert.rejects(b.call('sharedSet', s.id, 8), /Read-only/)
-  await assert.rejects(c.call('sharedGet', s.id), /Access denied/)
-  broker.share({ owner, target, key: 'one', write: true })
-  await b.call('sharedSet', s.id, 10)
-  assert.equal(await a.call('get', 'one'), 10)
-  broker.unshare(s.id)
-  await assert.rejects(b.call('sharedGet', s.id))
-  assert.equal(stats().revocations, 1)
-  await assert.rejects(a.call('fs.readFile', 'C:\\Windows'), /Unknown capability/)
-})
-test('real in-memory MCP, permission denial, preview one-shot, temporary YOLO and a paused background job', async (t) => {
-  const { connectors, caller, create, db, broker, stats } = setup(t)
-  await connectors.start()
-  const id = create(),
-    a = caller(id),
-    b = caller(id, true)
-  const args = ['lab-device', 'vitals', {}]
-  let request = a.call('tool', ...args)
-  broker.respond(broker.approvals()[0].id, 'deny')
-  await assert.rejects(request, /denied/)
-  broker.temporaryGrant(a.caller, true)
-  assert.ok((await a.call('tool', ...args)).cores >= 1)
-  request = b.call('tool', ...args)
-  assert.throws(() => broker.respond(broker.approvals()[0].id, 'allow'))
-  broker.respond(broker.approvals()[0].id, 'once')
-  assert.ok((await request).totalMB > 0)
-  assert.equal(db.count('grant', id), 0)
-  request = a.call('schedule', {
-    trigger: 'resume',
+// Shared snapshot grants and revocation now live in composition.test.ts.
+test('real in-memory device adapter, permission denial, preview one-shot, temporary YOLO and a paused background workflow', async (t) => {
+  let attention = 0
+  const x = platform('Personal', undefined, { attention: () => attention++ })
+  t.after(x.close)
+  await x.mcp.start()
+  const cap = 'system.resources.read',
+    app = x.install({
+      background: true,
+      capabilities: { required: [cap, 'automations.schedule'], optional: [] },
+    })
+  const a = x.view(app),
+    b = x.view(app, 'preview')
+  const ask = a.request(cap)
+  await x.respond('deny')
+  await assert.rejects(ask, { code: 'DENIED' })
+  x.broker.temporaryGrant(a.caller, true)
+  assert.ok((await a.request(cap)).cores >= 1)
+  x.broker.reviewNative(b.caller, true)
+  const live = b.request(cap)
+  assert.throws(() => x.broker.respond(x.broker.approvals()[0].id, 'allow'))
+  await x.respond('once')
+  assert.ok((await live).totalMB > 0)
+  assert.equal(x.db.count('grant', app), 0)
+  const req = a.request('automations.schedule', {
     name: 'Check load',
-    key: 'stats',
-    server: args[0],
-    tool: args[1],
-    args: {},
+    trigger: { type: 'resume' },
+    steps: [
+      { id: 'check', capability: cap, input: {} },
+      { id: 'save', capability: 'data.set', input: { key: 'stats', value: { $ref: 'check' } } },
+    ],
   })
-  broker.respond(broker.approvals()[0].id, 'allow')
-  const job = await request
-  broker.tick('resume')
-  broker.tick('resume')
-  assert.equal(stats().warnings, 1)
-  assert.equal(broker.approvals().length, 1)
+  const created = await x.respond()
+  assert.ok(!created.yolo)
+  const job = await req
+  x.broker.tick('resume')
+  x.broker.tick('resume')
+  const approval = await x.respond()
+  assert.ok(approval.background && !approval.yolo)
   a.abort.abort()
-  assert.equal(broker.yolo().length, 0)
-  broker.respond(broker.approvals()[0].id, 'allow')
-  for (let n = 0; n < 40 && db.require('job', job).busy; n++) await new Promise((r) => setTimeout(r, 50))
-  assert.ok(db.read(id, 'installed', 'stats').cores > 0)
-  assert.equal(stats().warnings, 1)
+  assert.equal(x.broker.yolo().length, 0)
+  await x.broker.flows.drain()
+  assert.equal(attention, 1)
+  assert.equal(x.db.all('execution', app).length, 1)
+  assert.ok(x.db.read(app, 'installed', 'stats').cores > 0)
+  x.broker.revoke(app + ':' + approval.action)
+  assert.equal(x.db.require('flow', job.id).enabled, false)
 })
 test('work profile refuses ambient users, account mismatch, unapproved providers, tools and package sources', async (t) => {
   const { db, dir, create } = setup(t)
@@ -286,7 +228,7 @@ test('provider environment redaction, invalid delivery, controlled transform and
   const bin = resolve('node_modules/@esbuild/win32-x64/esbuild.exe')
   await assert.rejects(
     compile({ ...starter, tsx: 'function App(){return <bad>' }, bin, tmpdir()),
-    /ERROR/,
+    /TypeScript validation/,
   )
   await assert.rejects(
     compile({ ...starter, tsx: "import fs from 'fs'; function App(){}" }, bin, tmpdir()),
@@ -294,29 +236,50 @@ test('provider environment redaction, invalid delivery, controlled transform and
   )
   assert.ok((await compile(starter, bin, tmpdir())).js.includes('__mount'))
 })
-test('preview simulates native actions and explicit review is limited to one operation', async (t) => {
-  const { broker, caller, create, db } = setup(t)
-  const id = create(),
-    a = caller(id, true),
-    b = caller(id, true)
-  await a.call('copy', 'draft only')
-  assert.equal(await a.call('paste'), 'draft only')
-  assert.equal(await b.call('paste'), '')
-  await a.call('save', 'test.txt', 'file contents')
-  assert.deepEqual(await a.call('open'), { name: 'test.txt', text: 'file contents' })
-  assert.equal(await b.call('open'), null)
-  await b.call('notify', 'Test', 'Preview')
-  assert.equal(broker.approvals().length, 0)
-  broker.reviewNative(a.caller, true)
-  const ask = a.call('paste')
-  assert.equal(broker.approvals()[0].onceOnly, true)
-  broker.respond(broker.approvals()[0].id, 'deny')
-  await assert.rejects(ask, /Preview only/)
-  assert.equal(await a.call('paste'), 'draft only')
-  assert.equal(db.count('grant', id), 0)
-  broker.reviewNative(a.caller, true)
+test('preview simulates file, clipboard and notification effects and explicit review is limited to one operation', async (t) => {
+  let effects = 0
+  const x = platform('Personal', undefined, {
+    native: async () => {
+      effects++
+      return null
+    },
+  })
+  t.after(x.close)
+  const app = x.install({
+    capabilities: {
+      required: [
+        'clipboard.writeText',
+        'clipboard.readText',
+        'files.save',
+        'files.pick',
+        'files.read',
+        'notifications.show',
+      ],
+      optional: [],
+    },
+  })
+  const a = x.view(app, 'preview'),
+    b = x.view(app, 'preview')
+  await a.request('clipboard.writeText', { text: 'draft only' })
+  assert.equal(await a.request('clipboard.readText'), 'draft only')
+  assert.equal(await b.request('clipboard.readText'), '')
+  await a.request('files.save', { name: 'test.txt', text: 'file contents' })
+  const doc = await a.request('files.pick')
+  assert.match(doc.name, /Workshop/)
+  const body = await a.request('files.read', { handle: doc.id })
+  assert.ok(body && body !== 'file contents')
+  await b.request('notifications.show', { title: 'Test', body: 'Preview' })
+  assert.deepEqual(x.broker.approvals(), [])
+  x.broker.reviewNative(a.caller, true)
+  const ask = a.request('clipboard.readText')
+  assert.ok((await x.respond('deny')).onceOnly)
+  await assert.rejects(ask, { code: 'DENIED' })
+  assert.equal(await a.request('clipboard.readText'), 'draft only')
+  assert.equal(x.db.count('grant', app), 0)
+  x.broker.reviewNative(a.caller, true)
   a.abort.abort()
-  assert.equal(broker.realPreview, undefined)
+  assert.equal(x.broker.realPreview, undefined)
+  assert.equal(effects, 0)
 })
 test('native Copilot refuses unknown allowance, overage exposure or exhaustion without calling a model', () => {
   const snapshot = {
@@ -419,203 +382,247 @@ test('approved Work packages and Copilot processes use only Work folders', (t) =
   assert.equal(env.COPILOT_TELEMETRY_DISABLED, 'true')
   assert.ok(!env.GITHUB_TOKEN && !env.OPENAI_API_KEY)
 })
-test('local stdio server discovery, clean process environment, grant, reconnect and removal', async (t) => {
-  const { db, create, connectors, broker, caller } = setup(t)
-  const app = create(),
-    client = caller(app)
-  await connectors.add('Test only', process.execPath, [resolve('tests/mcp-fixture.mjs')])
-  const [server] = db.all('server')
+test('local stdio server discovery, clean process environment, scoped mapping, reconnect and removal', async (t) => {
+  const x = platform()
+  t.after(x.close)
+  const v = x.view(x.install({ capabilities: { required: ['services.invoke'], optional: [] } }))
+  await x.mcp.add('Test only', process.execPath, [resolve('tests/mcp-fixture.mjs')])
+  const [server] = x.db.all('server')
   assert.ok(!server.error, server.error)
-  const tool = (await client.call('tools')).find((v: { tool: string }) => v.tool === 'count_words')
-  assert.equal(tool.server, server.id)
-  const count = () => client.call('tool', server.id, 'count_words', { text: 'offline local server' })
-  const result = count()
-  broker.respond(broker.approvals()[0].id, 'allow')
-  assert.deepEqual(await result, { count: 3, clean: true })
-  await connectors.connect(server)
-  assert.deepEqual(await count(), { count: 3, clean: true })
-  await connectors.remove(server.id)
-  await assert.rejects(count, /unavailable/)
-  assert.equal(db.count('grant', app), 0)
+  assert.deepEqual(await v.request('services.list'), [])
+  x.broker.services.map({
+    title: 'Words',
+    description: 'Count words',
+    server: server.id,
+    operation: 'count_words',
+    type: 'service',
+    input: obj({ text: str }),
+    output: obj({ count, clean: bool }),
+  })
+  const [entry] = await v.request('services.list')
+  assert.equal(entry.name, 'Words')
+  assert.ok(!JSON.stringify(entry).includes(server.id))
+  const read = () =>
+    v.request('services.invoke', { action: entry.id, input: { text: 'offline local server' } })
+  for (const reconnect of [false, true]) {
+    if (reconnect) await x.mcp.connect(server)
+    const req = read()
+    const approval = await x.respond('once')
+    assert.ok(approval.onceOnly && !approval.yolo)
+    assert.deepEqual(await req, { count: 3, clean: true })
+  }
+  await x.mcp.remove(server.id)
+  await assert.rejects(read, { code: 'CHANGED' })
+  assert.equal(x.db.count('grant', v.caller.appId), 0)
 })
 test('Studio installs get everyday actions only, while imported apps, previews and revoked actions ask', async (t) => {
-  const { db, create, broker, caller } = setup(t)
-  const id = create()
-  const a = caller(id),
-    other = caller(create()),
-    preview = caller(id, true)
-  a.caller.activated = other.caller.activated = () => true
-  const p = db.require('project', id)
-  p.origin = 'studio'
-  db.put('project', p)
-  await a.call('copy', 'sample')
-  assert.ok(broker.allowed(id, 'copy'))
-  const fromOther = other.call('copy', 'sample')
-  assert.equal(broker.approvals()[0].appId, other.caller.appId)
-  broker.respond(broker.approvals()[0].id, 'deny')
-  await assert.rejects(fromOther, /denied/)
-  broker.reviewNative(preview.caller, true)
-  const fromPreview = preview.call('copy', 'sample')
-  assert.throws(() => broker.respond(broker.approvals()[0].id, 'allow'))
-  broker.respond(broker.approvals()[0].id, 'once')
+  const x = platform()
+  t.after(x.close)
+  const cap = 'clipboard.writeText',
+    spec = { capabilities: { required: [cap, 'clipboard.readText'], optional: [] } }
+  const id = x.install(spec),
+    a = x.view(id),
+    other = x.view(x.install(spec)),
+    preview = x.view(id, 'preview')
+  x.db.put('project', { ...x.db.require('project', id), origin: 'studio' })
+  const copy = (target = a) => target.request(cap, { text: 'sample' })
+  await copy()
+  const [g] = x.db.all('grant', id)
+  assert.ok(g.automatic && x.broker.allowed(id, g.action))
+  const denied = copy(other)
+  assert.equal((await x.respond('deny')).appId, other.caller.appId)
+  await assert.rejects(denied, { code: 'DENIED' })
+  x.broker.reviewNative(preview.caller, true)
+  const fromPreview = copy(preview)
+  assert.throws(() => x.broker.respond(x.broker.approvals()[0].id, 'allow'))
+  await x.respond('once')
   await fromPreview
-  broker.revoke(id + ':copy')
-  const after = a.call('copy', 'sample')
-  broker.respond(broker.approvals()[0].id, 'allow')
+  x.broker.revoke(g.id)
+  const after = copy()
+  await x.respond('allow')
   await after
-  const read = a.call('paste')
-  assert.equal(broker.approvals()[0].action, 'paste')
-  db.setPolicy('clipboard', false)
-  broker.reconcile()
-  assert.equal(broker.approvals().length, 0)
-  await assert.rejects(read, /denied/)
-  await assert.rejects(a.call('copy', 'sample'), /Blocked/)
-  db.setPolicy('clipboard', true)
-  await a.call('copy', 'sample')
+  const read = a.request('clipboard.readText')
+  assert.equal(x.broker.approvals()[0].capability, 'clipboard.readText')
+  x.db.setPolicy('clipboard', false)
+  x.broker.reconcile()
+  assert.equal(x.broker.approvals().length, 0)
+  await assert.rejects(read, { code: 'CHANGED' })
+  await assert.rejects(copy(), { code: 'POLICY' })
+  x.db.setPolicy('clipboard', true)
+  await copy()
 })
-test('real built-in readings can refresh after connection, with per-service revocation and no auto-regrant', async (t) => {
-  const { db, create, broker, caller, connectors } = setup(t)
-  await connectors.start()
-  const id = create(),
-    a = caller(id)
-  const p = db.require('project', id)
-  p.origin = 'studio'
-  db.put('project', p)
-  a.caller.activated = () => true
-  const read = () => a.call('tool', 'lab-device', 'vitals', {})
-  assert.ok((await read()).cores > 0)
-  const refresh = await a.call('schedule', {
-    trigger: 'interval',
-    minutes: 1,
+test('automatic device grants respect revoke, with distinct background approval and policy interruption', async (t) => {
+  const x = platform()
+  t.after(x.close)
+  await x.mcp.start()
+  const cap = 'system.resources.read',
+    id = x.install({
+      background: true,
+      capabilities: { required: [cap, 'automations.schedule'], optional: [] },
+    })
+  x.db.put('project', { ...x.db.require('project', id), origin: 'studio' })
+  const v = x.view(id)
+  assert.ok((await v.request(cap)).cores > 0)
+  const [device] = x.db.all('grant', id)
+  assert.ok(device.automatic)
+  const req = v.request('automations.schedule', {
     name: 'Refresh',
-    key: 'reading',
-    server: 'lab-device',
-    tool: 'vitals',
-    args: {},
+    trigger: { type: 'interval', minutes: 1 },
+    steps: [{ id: 'sample', capability: cap, input: {} }],
   })
-  assert.equal(broker.approvals().length, 0)
-  assert.ok(broker.allowed(id, 'refresh/lab-device/vitals'))
-  await broker.run(refresh)
-  assert.ok(db.read(id, 'installed', 'reading').cores > 0)
-  broker.revoke(id + ':tool/lab-device/vitals')
-  assert.equal(db.require('job', refresh).enabled, false)
-  const after = read()
-  broker.respond(broker.approvals()[0].id, 'deny')
-  await assert.rejects(after, /denied/)
-  await broker.run(refresh)
-  assert.equal(broker.approvals()[0].job, refresh)
-  assert.throws(() => broker.respond(broker.approvals()[0].id, 'yolo'))
-  db.setPolicy('background', false)
-  broker.reconcile()
-  assert.equal(broker.approvals().length, 0)
-  assert.equal(db.require('job', refresh).enabled, false)
-  assert.throws(() => broker.manage(refresh, 'toggle'), /Blocked/)
+  await x.respond()
+  const job = await req
+  x.broker.revoke(device.id)
+  const after = v.request(cap)
+  await x.respond('deny')
+  await assert.rejects(after, { code: 'DENIED' })
+  x.broker.flows.control(job.id, 'run')
+  for (let n = 0; n < 40 && !x.broker.approvals().length; n++) await new Promise((r) => setTimeout(r, 5))
+  const [pending] = x.broker.approvals()
+  assert.ok(pending.background)
+  assert.throws(() => x.broker.respond(pending.id, 'yolo'))
+  x.db.setPolicy('background', false)
+  x.broker.reconcile()
+  await x.broker.flows.drain()
+  assert.equal(x.broker.approvals().length, 0)
+  assert.equal(x.db.require('flow', job.id).enabled, false)
+  assert.throws(() => x.broker.flows.control(job.id, 'resume'))
 })
 test('metered AI requires an explicit confirmation for the selected key, even in YOLO', async (t) => {
-  const { db, create, agent, broker, caller } = setup(t)
-  const id = create(),
-    a = caller(id)
-  const p = db.require('project', id)
+  const key = { id: 'fixture01', model: 'fixture-model', label: 'Test key' }
+  const x = platform(
+    'Personal',
+    undefined,
+    {},
+    {
+      record: () => key,
+      token: async () => {
+        throw Error('No paid calls')
+      },
+      mark: () => {},
+    },
+  )
+  t.after(x.close)
+  const { gateway: agent, db, broker } = x
+  const id = x.install({ capabilities: { required: ['ai.text.generate'], optional: [] } }),
+    a = x.view(id)
+  agent.agents.set('copilot', {
+    id: 'copilot',
+    auth: 'Signed in',
+    version: '9',
+    available: true,
+    detail: 'Fixture',
+    models: [],
+    runtime: false,
+    identity: 'A',
+  })
   const select = (keyId: string) => {
-    p.runtime = { provider: 'copilot', keyId, model: 'fixture-model' }
-    db.put('project', p)
+    key.id = keyId
+    db.put('project', {
+      ...db.require('project', id),
+      runtime: { provider: 'copilot', keyId, model: 'fixture-model' },
+    })
   }
   select('fixture01')
   let turns = 0
-  agent.validate = () => {}
-  agent.turn = async () => {
+  agent.turn = async (r) => {
+    assert.equal(r.keyId, 'fixture01')
     turns++
     return 'controlled'
   }
   broker.temporaryGrant(a.caller, true)
-  const send = () => a.call('ai', 'fake input', 1)
+  const send = () => a.request('ai.text.generate', { input: 'fake input' })
   const request = send()
-  const first = broker.approvals()[0]
+  await new Promise((r) => setImmediate(r))
+  const [first] = broker.approvals()
   assert.ok(!first.yolo && first.metered && first.service?.includes('Metered API'))
   for (const choice of ['yolo', 'allow'] as const) assert.throws(() => broker.respond(first.id, choice))
   assert.equal(turns, 0)
-  broker.respond(first.id, 'allowMetered')
+  await x.respond('allowMetered')
   assert.equal(await request, 'controlled')
   assert.equal(await send(), 'controlled')
   assert.ok(!JSON.stringify(db.all('grant')).includes('fake input'))
   select('fixture02')
   const changed = send()
-  broker.respond(broker.approvals()[0].id, 'deny')
-  await assert.rejects(changed, /denied/)
+  await x.respond('deny')
+  await assert.rejects(changed, { code: 'DENIED' })
   assert.equal(turns, 2)
   db.setPolicy('yolo', false)
   broker.reconcile()
   assert.deepEqual(broker.yolo(), [])
   assert.throws(() => broker.temporaryGrant(a.caller, true), /Blocked/)
 })
-
 test('account activity needs separate consent, cannot cross an account binding or inherit refresh', async (t) => {
-  const { create, db, caller, agent, broker, changes } = setup(t, true)
-  const id = create()
-  db.put('project', { ...db.require('project', id), origin: 'studio' })
-  const installed = caller(id),
-    preview = caller(id, true),
-    other = caller(create())
-  installed.caller.activated = () => true
-  const server = 'lab-codex',
-    limits = 'account_rate_limits_read',
-    history = 'account_usage_read'
-  const read = (tool: string) => installed.call('tool', server, tool, {})
-  const access = async (client = installed) =>
-    (await client.call('tools')).find((entry: { tool: string }) => entry.tool === history)?.granted
-  const requests: string[] = []
-  let account = 'a'
-  agent.readConnection = async (_signal, _link, _args, activity) => {
-    requests.push(activity ? 'history' : 'limits')
-    return { binding: account, value: activity ? { days: 10 } : { weekly: 4 } }
-  }
-  assert.deepEqual(await read(limits), { weekly: 4 })
-  assert.equal(await access(), false)
-  const denied = read(history)
-  assert.equal(broker.approvals()[0].summary, 'Read token activity')
-  broker.respond(broker.approvals()[0].id, 'deny')
-  await assert.rejects(denied, /denied/)
-  assert.deepEqual(requests, ['limits'])
-  await assert.rejects(
-    installed.call('tool', server, history, { threadId: 'unavailable' }),
-    /no arguments/,
-  )
-  // No existing history grant, and even a one-shot read must match the limits account.
-  account = 'b'
-  const mismatch = read(history)
-  broker.respond(broker.approvals()[0].id, 'once')
-  await assert.rejects(mismatch, /connection has changed/i)
-  account = 'a'
-  const accepted = read(history)
-  broker.respond(broker.approvals()[0].id, 'allow')
-  assert.deepEqual(await accepted, { days: 10 })
-  assert.equal(await access(), true)
-  assert.equal(await access(preview), false)
-  assert.equal(await access(other), false)
-  assert.deepEqual(requests, ['limits', 'history', 'history'])
-  const schedule = installed.call('schedule', {
-    key: 'summary',
-    name: 'Read account activity',
-    trigger: 'interval',
-    minutes: 15,
-    server,
-    tool: history,
-    args: {},
+  const changes: (string | undefined)[] = []
+  const x = platform('Personal', undefined, { accessChanged: (id) => changes.push(id) })
+  t.after(x.close)
+  const { gateway, broker, db } = x
+  const cap = 'ai.usage.history'
+  const app = x.install({
+    background: true,
+    capabilities: { required: ['ai.usage.read', cap, 'automations.schedule'], optional: [] },
   })
-  assert.equal(broker.approvals()[0].action, 'refresh/lab-codex/' + history)
-  broker.respond(broker.approvals()[0].id, 'deny')
-  await assert.rejects(schedule, /denied/)
-  assert.equal(db.count('job', id), 0)
-  assert.deepEqual(changes, [id, id])
-  broker.revoke(id + ':tool/' + server + '/' + history)
-  assert.deepEqual(changes, [id, id, id])
-  assert.equal(await access(), false)
-  assert.ok(broker.allowed(id, 'tool/' + server + '/' + limits))
-  assert.throws(() => requireTool(policyFor('Work', db.policy.storage), server, history), /blocked/i)
+  const a = x.view(app)
+  let binding = 'a'
+  const requests: string[] = []
+  gateway.agents.set('codex', {
+    id: 'codex',
+    auth: 'Signed in',
+    version: '9',
+    available: true,
+    detail: 'Fixture',
+    models: [],
+    runtime: true,
+    identity: 'A',
+  })
+  gateway.readAllowance = async (_provider, _id, _signal, history) => {
+    requests.push(history ? 'history' : 'limits')
+    return {
+      binding,
+      value: history
+        ? { summary: { lifetimeTokens: 99 }, dailyUsageBuckets: [] }
+        : { windows: [{ windowDurationMins: 10080, usedPercent: 4, resetsAt: 1923000000 }] },
+    }
+  }
+  const [{ id: source }] = await a.request('ai.usage.sources')
+  const limits = a.request('ai.usage.read', { source })
+  const consent = await x.respond()
+  assert.equal((await limits).windows[0].percent, 4)
+  const read = () => a.request(cap, { source })
+  const denied = read()
+  await x.respond('deny')
+  await assert.rejects(denied, { code: 'DENIED' })
+  assert.deepEqual(requests, ['limits'])
+  await assert.rejects(a.request(cap, { source, threadId: 'unavailable' }), { code: 'INVALID' })
+  binding = 'b'
+  const mismatch = read()
+  await x.respond('once')
+  await assert.rejects(mismatch, { code: 'CHANGED' })
+  await new Promise((r) => setTimeout(r, 1810))
+  binding = 'a'
+  const accepted = read()
+  const history = await x.respond()
+  assert.equal((await accepted).lifetimeTokens, 99)
+  assert.ok(broker.allowed(app, history.action))
+  assert.deepEqual(requests, ['limits', 'history', 'history'])
+  const schedule = a.request('automations.schedule', {
+    name: 'Read account activity',
+    trigger: { type: 'interval', minutes: 15 },
+    steps: [{ id: 'summary', capability: cap, input: { source } }],
+  })
+  await x.respond('deny')
+  await assert.rejects(schedule, { code: 'DENIED' })
+  assert.equal(db.count('flow', app), 0)
+  assert.deepEqual(changes, [app, app])
+  broker.revoke(app + ':' + history.action)
+  assert.deepEqual(changes, [app, app, app])
+  assert.ok(!broker.allowed(app, history.action) && broker.allowed(app, consent.action))
+  assert.throws(
+    () => requireTool(policyFor('Work', db.policy.storage), 'lab-codex', 'account_usage_read'),
+    /blocked/i,
+  )
   db.setPolicy('codexUsage', false)
   broker.reconcile()
   assert.equal(changes.at(-1), undefined)
-  assert.equal(await access(), undefined)
-  await assert.rejects(read(history), /blocked/i)
-  db.setPolicy('codexUsage', true)
+  await assert.rejects(read(), { code: 'CHANGED' })
 })

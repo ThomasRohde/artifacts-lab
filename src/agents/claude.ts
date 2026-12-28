@@ -1,6 +1,6 @@
 import { accountId, brief, Pipe, redact, validateResult } from './process'
 import type { Agent, Turn } from '../shared/agent'
-async function auth(cwd: string) {
+export async function auth(cwd: string) {
   const status = JSON.parse(await brief('claude', ['auth', 'status', '--json'], cwd))
   if (!status.loggedIn || status.authMethod !== 'claude.ai' || status.apiProvider !== 'firstParty')
     throw Error('Sign in with your Claude subscription in Claude Code. API credentials are not used.')
@@ -30,10 +30,31 @@ export async function inspectClaude(cwd: string): Promise<Partial<Agent>> {
     })),
   }
 }
+// The CLI computes list-price estimates locally. They are never a subscription bill.
+export function claudeReading(usage?: Record<string, unknown>, estimate?: unknown) {
+  if (!usage) return
+  const counts = [
+    usage.input_tokens,
+    usage.output_tokens,
+    usage.cache_read_input_tokens,
+    usage.cache_creation_input_tokens,
+  ]
+  if (!counts.every((v): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0))
+    return
+  const tokens = counts.reduce((sum, n) => sum + n, 0)
+  if (!Number.isSafeInteger(tokens)) return
+  return {
+    kind: 'usage' as const,
+    tokens,
+    estimatedCostUSD:
+      typeof estimate === 'number' && Number.isFinite(estimate) && estimate > 0 ? estimate : undefined,
+  }
+}
 export async function claude(t: Turn) {
   if (t.runtime) throw Error('Claude Code is offered as a development CLI only.')
   const { identity } = await auth(t.cwd)
-  if (t.identity && t.identity !== identity) throw Error('Claude account changed. Refresh Connections first.')
+  if (t.identity && t.identity !== identity)
+    throw Error('Claude account changed. Refresh Connections first.')
   const args = [
     '-p',
     '--restricted',
@@ -75,15 +96,8 @@ export async function claude(t: Turn) {
         if (m.type === 'result') {
           if (m.is_error || m.subtype !== 'success')
             return reject(Error(redact(m.result || m.errors?.join(' ') || m.subtype)))
-          if (m.usage)
-            t.emit({
-              kind: 'usage',
-              tokens:
-                (m.usage.input_tokens || 0) +
-                (m.usage.output_tokens || 0) +
-                (m.usage.cache_read_input_tokens || 0) +
-                (m.usage.cache_creation_input_tokens || 0),
-            })
+          const usage = claudeReading(m.usage, m.total_cost_usd)
+          if (usage) t.emit(usage)
           resolve(validateResult(m.result || text, t.signal))
         }
       }

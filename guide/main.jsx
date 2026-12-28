@@ -7,14 +7,29 @@ import cues from './lessons.json'
 import start from './0.ogg'
 import edit from './1.ogg'
 import access from './2.ogg'
+import quota from './3.ogg'
+import morning from './4.ogg'
+import searchDoc from './5.ogg'
+import dashboard from './6.ogg'
+import billing from './7.ogg'
+import upgrade from './8.ogg'
 import './styles.css'
-const tracks = [start, edit, access]
+import './course.css'
+const tracks = [start, edit, access, quota, morning, searchDoc, dashboard, billing, upgrade]
 const params = new URLSearchParams(location.search)
 const profile = params.get('profile') === 'Work' ? 'Work' : 'Personal'
 document.title = 'Lab Guide · ' + profile
 document.documentElement.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light'
 const storageKey = 'guide.v1.' + profile
 const fmt = (t) => '0:' + String(Math.floor(t)).padStart(2, '0')
+const paths = ['Start', 'Use apps', 'Connect']
+const help = [0, 4, 15, 21, 23, 24, 25, 27, 28]
+const match = (q, t) =>
+  q
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => t.toLowerCase().includes(word))
 const groups = ['All topics', ...new Set(topics.map((x) => x[0]))]
 const example = { index: 0, done: [], stars: [], cc: true, rate: 1, mute: false, point: 0 }
 function Btn({ name, icon, hit, active = false, size = 19, styleName = '' }) {
@@ -36,6 +51,9 @@ function Practice({ i, done, finish, next }) {
     [tip, hint] = useState(''),
     [page, setPage] = useState('')
   const correct = choice === l.correct
+  const trial = l.trial?.[step - 1]
+  const exercise = trial && [trial[2], trial[3]]
+  if (exercise && (i + step) % 2) exercise.reverse()
   const task = (s, msg = '') => {
     advance(s)
     hint(msg)
@@ -73,17 +91,17 @@ function Practice({ i, done, finish, next }) {
           <I n="tick" s={24} />
           <div>
             <h2>
-              {
-                [
-                  'Page 42 was waiting for you.',
-                  'The page number is easier to read.',
-                  'The journal will ask next time.',
-                ][i]
-              }
+              {[
+                'Page 42 was waiting for you.',
+                'The page number is easier to read.',
+                'The journal will ask next time.',
+              ][i] ?? l.success[0]}
             </h2>
             <div className="resultDemo">
-              {i === 2 ? (
-                'Write to the clipboard · Ask first'
+              {l.success ? (
+                l.success[1]
+              ) : i === 2 ? (
+                'Copy text · Ask first'
               ) : (
                 <>
                   Far Shore · Page <b>{i === 0 ? page : 42}</b> of 218
@@ -92,7 +110,7 @@ function Practice({ i, done, finish, next }) {
             </div>
             <p>Practice complete. Your other apps haven’t changed.</p>
             <button className="act" onClick={next}>
-              {i === 2 ? 'Explore the handbook' : 'Next lesson'} <I n="next" />
+              {i === lessons.length - 1 ? 'Explore the handbook' : 'Next lesson'} <I n="next" />
             </button>
             <button
               className="link"
@@ -109,7 +127,23 @@ function Practice({ i, done, finish, next }) {
       ) : (
         <>
           <small>Practice in a simulation</small>
-          {i === 0 ? (
+          {trial ? (
+            <>
+              <h2>{trial[0]}</h2>
+              <div className="task example-task">
+                <b>{trial[1]}</b>
+                {exercise.map((item) => (
+                  <button
+                    key={item}
+                    className="choice"
+                    onClick={() => (item !== trial[2] ? hint(trial[4]) : step === 1 ? task(2) : win())}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : i === 0 ? (
             <>
               <h2>{step === 1 ? 'Save your place at page 42.' : 'Reopen your book to check it.'}</h2>
               {step === 1 ? (
@@ -190,7 +224,7 @@ function Practice({ i, done, finish, next }) {
                   </>
                 ) : (
                   <>
-                    <span>Write to the clipboard</span>
+                    <span>Copy text</span>
                     <button className="act" onClick={win}>
                       Revoke
                     </button>
@@ -256,6 +290,8 @@ function App() {
           const value = {
             ...example,
             ...v,
+            done: [...new Set(v.done.filter((n) => Number.isInteger(n) && lessons[n]))],
+            stars: [...new Set(v.stars.filter((n) => Number.isInteger(n) && topics[n]))],
             point: Number(v.point) >= 0 && v.point < 24.47 ? Number(v.point) : 0,
             rate: [0.75, 1, 1.25, 1.5].includes(v.rate) ? v.rate : 1,
           }
@@ -375,6 +411,22 @@ function App() {
           ? s.stars.includes(k)
           : group === groups[0] || group === item[0],
     )
+  const matched = lessons.flatMap((lesson, n) =>
+    q.trim() &&
+    match(
+      q,
+      [
+        lesson.title,
+        lesson.tag,
+        lesson.short,
+        lesson.desc,
+        ...lesson.steps.flat(),
+        ...cues[n].map((line) => line[2]),
+      ].join(' '),
+    )
+      ? [n]
+      : [],
+  )
   const reading = !!q.trim() || view !== 'Lessons'
   return (
     <div className={'guide' + (wide ? ' wide' : '')} ref={wrap}>
@@ -438,16 +490,12 @@ function App() {
                 ))}
               </div>
             )}
-            {q &&
-              lessons.map(
-                (a, n) =>
-                  a.title.toLowerCase().includes(q.trim().toLowerCase()) && (
-                    <button className="lessonResult" key={n} onClick={() => select(n)}>
-                      <I n="play" s={14} />
-                      Lesson · {a.title}
-                    </button>
-                  ),
-              )}
+            {matched.map((n) => (
+              <button className="lessonResult" key={n} onClick={() => select(n)}>
+                <I n="play" s={14} />
+                Lesson · {lessons[n].title}
+              </button>
+            ))}
             {filtered.map(({ item: [cat, name, p1, p2, words, lesson], k }) => (
               <article key={k}>
                 <div className="topic">
@@ -471,7 +519,7 @@ function App() {
                 )}
               </article>
             ))}
-            {!filtered.length && (
+            {!filtered.length && !matched.length && (
               <div className="empty">
                 <I n={q ? 'search' : 'save'} s={30} />
                 <h2>{q ? 'No matching topics' : 'Keep useful answers here'}</h2>
@@ -523,7 +571,7 @@ function App() {
                       <div>
                         <div className="eyebrow">
                           <span />
-                          Lesson {i + 1} of 3
+                          Lesson {i + 1} of {lessons.length}
                         </div>
                         <h1>{l.title}</h1>
                         <p>{l.desc}</p>
@@ -599,51 +647,72 @@ function App() {
               </section>
               <aside className="playlist">
                 <div className="playlistTop">
-                  <h2>Getting started</h2>
-                  <span>{s.done.length}/3</span>
+                  <h2>Lessons</h2>
+                  <span>
+                    {s.done.length}/{lessons.length}
+                  </span>
                 </div>
                 <div className="rail">
                   {lessons.map((l, n) => (
                     <span key={n} className={s.done.includes(n) ? 'finished' : ''} />
                   ))}
                 </div>
-                <div className="lessonList">
-                  {lessons.map((v, n) => (
+                <div className="courseSections" role="group" aria-label="Lesson groups">
+                  {paths.map((path, n) => (
                     <button
-                      key={n}
-                      aria-current={n === i ? 'step' : undefined}
-                      className={'lesson tone' + n}
-                      onClick={() => (n === i ? toggle() : select(n))}
+                      key={path}
+                      aria-pressed={Math.floor(i / 3) === n}
+                      onClick={() => {
+                        if (Math.floor(i / 3) !== n)
+                          select(
+                            [0, 1, 2].map((j) => n * 3 + j).find((j) => !s.done.includes(j)) ?? n * 3,
+                          )
+                      }}
                     >
-                      <div className="thumb">
-                        <Plate i={n} small />
-                      </div>
-                      <div>
-                        <b>{v.short}</b>
-                        <small>
-                          {s.done.includes(n)
-                            ? 'Completed'
-                            : n === i && playing
-                              ? 'Playing'
-                              : v.tag + ' · 0:24'}
-                        </small>
-                      </div>
-                      {s.done.includes(n) ? (
-                        <I n="tick" s={17} />
-                      ) : n === i ? (
-                        <I n={playing ? 'pause' : 'play'} s={14} />
-                      ) : (
-                        <I n="chev" s={16} />
-                      )}
+                      {path}
                     </button>
                   ))}
+                </div>
+                <div className="lessonList">
+                  {lessons.map(
+                    (v, n) =>
+                      Math.floor(n / 3) === Math.floor(i / 3) && (
+                        <button
+                          key={n}
+                          aria-current={n === i ? 'step' : undefined}
+                          className={'lesson tone' + n}
+                          onClick={() => (n === i ? toggle() : select(n))}
+                        >
+                          <div className="thumb">
+                            <Plate i={n} small />
+                          </div>
+                          <div>
+                            <b>{v.short}</b>
+                            <small>
+                              {s.done.includes(n)
+                                ? 'Completed'
+                                : n === i && playing
+                                  ? 'Playing'
+                                  : v.tag + ' · 0:24'}
+                            </small>
+                          </div>
+                          {s.done.includes(n) ? (
+                            <I n="tick" s={17} />
+                          ) : n === i ? (
+                            <I n={playing ? 'pause' : 'play'} s={14} />
+                          ) : (
+                            <I n="chev" s={16} />
+                          )}
+                        </button>
+                      ),
+                  )}
                 </div>
                 <button
                   className="reference"
                   onClick={() => {
                     go('Handbook')
-                    filter(topics[[0, 4, 15][i]][0])
-                    open([0, 4, 15][i])
+                    filter(topics[help[i]][0])
+                    open(help[i])
                   }}
                 >
                   <I n="book" /> Related help <I n="next" s={16} />
@@ -661,7 +730,7 @@ function App() {
                     {!n && s.done.includes(i) && <I n="tick" s={16} />}
                   </button>
                 ))}
-                <small>Interactive simulation</small>
+                <small>{tab === 'Practice' ? 'Interactive simulation' : 'Lab Guide · Offline'}</small>
               </div>
               {tab === 'Practice' ? (
                 <Practice
@@ -669,7 +738,7 @@ function App() {
                   i={i}
                   done={s.done.includes(i)}
                   finish={() => patch({ done: [...new Set([...s.done, i])] })}
-                  next={() => (i === 2 ? go('Handbook') : select(i + 1))}
+                  next={() => (i === lessons.length - 1 ? go('Handbook') : select(i + 1))}
                 />
               ) : tab === 'Steps' ? (
                 <div className="steps">

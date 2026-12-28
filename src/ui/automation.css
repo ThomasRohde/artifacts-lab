@@ -1,0 +1,303 @@
+.automation {
+  max-width: 1180px;
+}
+.automation .line,
+.labFields .line,
+.automation label,
+.hostInfo,
+.pathRow,
+.trace,
+.flowList button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.automation label {
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.automation .grow,
+.labFields .grow {
+  min-width: 0;
+  flex: 1;
+}
+.automation .group {
+  padding: 18px 21px;
+  margin-bottom: 16px;
+}
+.automation svg,
+.labFields svg {
+  height: 16px;
+  width: 16px;
+  flex-shrink: 0;
+}
+.automation small,
+.labFields small {
+  color: var(--muted);
+  font-size: 12px;
+  display: block;
+  font-weight: 400;
+}
+.automation h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.automation select,
+.automation input,
+.labFields input,
+.labFields textarea,
+.labFields select {
+  max-width: 100%;
+  min-width: 0;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.automation input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.automation input[type='number'] {
+  width: 80px;
+}
+.automation .warn,
+.labFields [role='alert'] {
+  color: var(--orange);
+  margin: 8px 0;
+}
+.hostInfo {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+.hostInfo > svg {
+  color: var(--green);
+}
+.flowGrid {
+  display: grid;
+  grid-template-columns: clamp(210px, 30%, 305px) minmax(0, 1fr);
+  gap: 22px;
+}
+.flowList button {
+  gap: 12px;
+  width: 100%;
+  padding: 14px 12px;
+  border-radius: 12px;
+  text-align: left;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+}
+.flowList button div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.flowList button[aria-pressed='true'] {
+  color: var(--blueText);
+  background: var(--tint);
+}
+.flowList i {
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.flowList i.on {
+  background: var(--green);
+}
+.flowList i.warning {
+  background: var(--orange);
+}
+.flowPath {
+  margin: 15px 0;
+  position: relative;
+  padding-left: 1px;
+  display: grid;
+  gap: 10px;
+}
+.flowPath:before {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 21px;
+  bottom: 23px;
+  border-left: 1px solid var(--line2);
+}
+.pathRow {
+  padding: 5px 0;
+  gap: 15px;
+  flex-wrap: nowrap;
+  overflow-wrap: anywhere;
+}
+.pathRow svg.ok {
+  color: var(--green);
+}
+.node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.pathRow:first-child .node,
+.flowStep .node {
+  color: var(--blueText);
+  background: var(--tint);
+}
+.past {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  font-size: 13px;
+}
+.past summary {
+  padding-top: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.trace {
+  margin: 9px 0 0 12px;
+  font-size: 13px;
+}
+.trace svg {
+  width: 12px;
+  color: var(--blueText);
+}
+.runTag {
+  font-size: 12px;
+  display: inline-block;
+  line-height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--muted);
+  margin: 0 6px;
+}
+.runTag.Completed {
+  background: var(--mint);
+  color: var(--green);
+}
+.runTag.Failed,
+.runTag.Interrupted,
+.runTag.Waiting {
+  background: var(--peach);
+  color: var(--orange);
+}
+.flowEditor {
+  max-width: 900px;
+  margin: 0 auto;
+}
+.flowEditor > .line {
+  margin: 0 0 15px;
+}
+.flowEditor .flowName {
+  font-size: 17px;
+  font-weight: 600;
+}
+.flowEditor .flowPath:before {
+  left: 31px;
+}
+.flowEditor .flowStep {
+  position: relative;
+  margin: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 11px 15px;
+  border-radius: 14px;
+  min-width: 0;
+}
+.flowStep .line > button.grow {
+  justify-content: flex-start;
+}
+.flowStep button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.timing,
+.stepFields {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.stepFields {
+  padding: 14px 6px 6px 43px;
+}
+.stepFields p,
+.stepFields label,
+.flowEditor details,
+.flowStep select,
+.flowStep input {
+  font-size: 13px;
+}
+.stepFields p {
+  color: var(--muted);
+}
+.labFields {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.labFields .line button {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.labFields textarea {
+  resize: vertical;
+  font:
+    13px/1.5 Consolas,
+    monospace;
+  width: 100%;
+}
+.labInput {
+  display: grid;
+  grid-template-columns: minmax(80px, 22%) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.labInput > div input:not([type='checkbox']),
+.labInput > div select {
+  width: 100%;
+}
+.labInput > select {
+  max-width: 145px;
+}
+.labInput span button {
+  padding: 3px;
+}
+.flowEditor summary {
+  cursor: pointer;
+}
+.flowEditor summary + .line {
+  margin-top: 15px;
+}
+@media (max-width: 980px) {
+  .flowGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .flowList {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  }
+  .stepFields {
+    padding-left: 0;
+  }
+  .automation .group {
+    padding: 15px;
+  }
+}

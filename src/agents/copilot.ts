@@ -194,6 +194,18 @@ async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
     throw e
   }
 }
+export async function copilotQuota(cwd: string, policy: Policy, signal: AbortSignal, expected?: string) {
+  const handle = await connect(cwd, policy, signal)
+  try {
+    if (!expected || expected !== handle.account) throw Error('Account changed. Refresh Connections.')
+    const result = await handle.c.rpc.account.getQuota({})
+    if (identity(await handle.c.getAuthStatus(), policy) !== expected)
+      throw Error('Account changed. Refresh Connections.')
+    return result.quotaSnapshots
+  } finally {
+    await handle.close()
+  }
+}
 export async function inspectCopilot(
   cwd: string,
   signal: AbortSignal,
@@ -305,9 +317,18 @@ export async function runSession(
       t.emit({ kind: 'delta', text: e.data.deltaContent })
     })
     s.on('tool.execution_start', (e) => t.emit({ kind: 'tool', text: redact(e.data.toolName) }))
-    s.on('assistant.usage', (e) =>
-      t.emit({ kind: 'usage', tokens: (e.data.inputTokens || 0) + (e.data.outputTokens || 0) }),
-    )
+    s.on('assistant.usage', ({ data }) => {
+      const { inputTokens, outputTokens } = data
+      if (
+        typeof inputTokens === 'number' &&
+        typeof outputTokens === 'number' &&
+        Number.isSafeInteger(inputTokens) &&
+        inputTokens >= 0 &&
+        Number.isSafeInteger(outputTokens) &&
+        outputTokens >= 0
+      )
+        t.emit({ kind: 'usage', tokens: inputTokens + outputTokens })
+    })
     t.signal.throwIfAborted()
     const answer = await s.sendAndWait(
       {

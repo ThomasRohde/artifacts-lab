@@ -1,35 +1,16 @@
+import { kit } from './kit'
+import { createAPI } from './api'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-function LabPage({
-  title,
-  subtitle,
-  actions,
-  children,
-}: {
-  title: string
-  subtitle?: string
-  actions?: React.ReactNode
-  children?: React.ReactNode
-}) {
-  return (
-    <main className="lab-page">
-      <header className="lab-head">
-        <div>
-          <h1>{title}</h1>
-          {subtitle && <p className="muted">{subtitle}</p>}
-        </div>
-        {actions && <div className="row">{actions}</div>}
-      </header>
-      {children}
-    </main>
-  )
-}
+import { LabPage } from './page'
+Object.assign(window, { lab: createAPI((window as any).labChannel) })
 const root = document.querySelector('#root')!
 document.documentElement.dataset.theme = lab.env.theme
 document.title = lab.env.name
 Object.assign(window, {
   React,
   LabPage,
+  UI: kit,
   useState: React.useState,
   useEffect: React.useEffect,
   useId: React.useId,
@@ -42,7 +23,9 @@ Object.assign(window, {
     createRoot(root, {
       onUncaughtError: (error) => {
         window.dispatchEvent(
-          new CustomEvent('mount-error', { detail: error instanceof Error ? error.message : String(error) }),
+          new CustomEvent('mount-error', {
+            detail: error instanceof Error ? error.message : String(error),
+          }),
         )
       },
     }).render(<App />),

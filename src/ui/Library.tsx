@@ -128,19 +128,22 @@ export function Tile({ p, draft = false }: { p: Project; draft?: boolean }) {
   const alert =
     s.approvals.some((x) => x.appId === p.id) ||
     s.activity.some((x) => x.appId === p.id && x.kind === 'error')
-  const label = alert
-    ? 'Needs attention'
-    : p.active
-      ? 'Working'
-      : changed(p)
-        ? 'Update ready'
-        : draft
-          ? p.draftHash
-            ? 'In Studio'
-            : 'Brief'
-          : s.openIds.includes(p.id)
-            ? 'Open'
-            : ''
+  const label =
+    p.upgrade && !p.upgrade.accepted
+      ? 'Review upgrade'
+      : alert
+        ? 'Needs attention'
+        : p.active
+          ? 'Working'
+          : changed(p)
+            ? 'Update ready'
+            : draft
+              ? p.draftHash
+                ? 'In Studio'
+                : 'Brief'
+              : s.openIds.includes(p.id)
+                ? 'Open'
+                : ''
   const menu = () => pop('menu', p.id)
   return (
     <div
@@ -152,8 +155,16 @@ export function Tile({ p, draft = false }: { p: Project; draft?: boolean }) {
     >
       <button
         className="tileBody"
-        onClick={() => (draft ? go('Studio', p.id) : call('launch', p.id))}
-        title={m.description + ' · ' + (draft ? 'Edit draft' : 'Open v' + p.installed?.version)}
+        onClick={() =>
+          draft || (p.upgrade && !p.upgrade.accepted) ? go('Studio', p.id) : call('launch', p.id)
+        }
+        title={
+          m.name +
+          ' · ' +
+          m.description +
+          ' · ' +
+          (draft ? 'Edit draft' : 'Open v' + p.installed?.version)
+        }
       >
         <div className="tileImage">
           <Art m={m} size={64} />

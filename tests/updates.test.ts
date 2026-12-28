@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   selectRelease,
+  selectTrack,
   releases,
   authentic,
   verifyInstaller,
@@ -15,7 +16,7 @@ import {
 } from '../src/core/updates'
 
 const bytes = Buffer.from('synthetic setup')
-const file = 'Artifacts-Lab-1.10.0-Setup.exe'
+const file = 'Artifacts-Lab-2.10.0-Setup-x64.exe'
 const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 const sums = Buffer.from(hash(bytes) + '  ' + file + '\n')
 const asset = (name: string, data: Buffer) => ({
@@ -23,12 +24,12 @@ const asset = (name: string, data: Buffer) => ({
   state: 'uploaded',
   digest: 'sha256:' + hash(data),
   size: data.length,
-  browser_download_url: releases + '/download/v1.10.0/' + name,
+  browser_download_url: releases + '/download/v2.10.0/' + name,
 })
 const sample = {
   draft: false,
   prerelease: false,
-  tag_name: 'v1.10.0',
+  tag_name: 'v2.10.0',
   assets: [
     asset(file, bytes),
     asset('SHA256SUMS.txt', sums),
@@ -36,14 +37,14 @@ const sample = {
   ],
 }
 test('offer only a newer stable Windows release from this repository', () => {
-  const read = (raw: unknown) => selectRelease(raw, '1.9.9')
-  assert.equal(read(sample)?.version, '1.10.0')
-  assert.equal(selectRelease(sample, '1.10.0'), undefined)
-  assert.equal(selectRelease(sample, '2.0.0'), undefined)
+  const read = (raw: unknown) => selectRelease(raw, '2.9.9')
+  assert.equal(read(sample)?.version, '2.10.0')
+  assert.equal(selectRelease(sample, '2.10.0'), undefined)
+  assert.equal(selectRelease(sample, '3.0.0'), undefined)
   for (const override of [
     { draft: true },
     { prerelease: true },
-    { tag_name: 'v1.10.0-beta.1' },
+    { tag_name: 'v2.10.0-beta.1' },
     { assets: sample.assets.slice(0, 2) },
     { assets: sample.assets.concat(sample.assets[0]) },
     ...[
@@ -66,7 +67,7 @@ test('bind installer name and exact digest to the pinned publisher', () => {
   const sig = signer.sign(privateKey)
   const candidate = selectRelease(
     { ...sample, assets: [...sample.assets.slice(0, 2), asset('SHA256SUMS.txt.sig', sig)] },
-    '1.0.0',
+    '2.0.0',
   )!
   assert.ok(authentic(candidate, sums, sig, publicKey))
   assert.ok(!authentic(candidate, sums, sig))
@@ -82,13 +83,13 @@ test('reject an unsafe redirect and stop before downloading an untrusted executa
     async () =>
       new Response(null, { status: 302, headers: { location: 'https://example.org/download' } }),
   )
-  await assert.rejects(checkLatest('1.0.0'), /redirect/)
+  await assert.rejects(checkLatest('2.0.0'), /redirect/)
   assert.equal(fetch.mock.callCount(), 1)
   fetch.mock.mockImplementation(
     async (url: unknown) =>
       new Response(String(url).endsWith('.sig') ? new Uint8Array(384) : new Uint8Array(sums)),
   )
-  const candidate = selectRelease(sample, '1.0.0')!
+  const candidate = selectRelease(sample, '2.0.0')!
   await assert.rejects(
     downloadUpdate(candidate, root, () => {}),
     /verification failed/,
@@ -103,4 +104,30 @@ test('reject an unsafe redirect and stop before downloading an untrusted executa
   writeFileSync(join(root, 'keep.txt'), 'keep')
   cleanUpdates(root)
   assert.ok(!existsSync(path) && existsSync(join(root, 'keep.txt')))
+})
+
+test('same-major updates work off Latest and cannot move installed users onto another SDK', async (t) => {
+  const list = [
+    { ...sample, tag_name: 'v1.2.3', assets: [] },
+    { ...sample, tag_name: 'v2.9.12', assets: [] },
+    { ...sample, tag_name: 'v2.11.0', draft: true },
+    { ...sample, tag_name: 'v2.12.0', prerelease: true },
+    { ...sample, tag_name: 'v2.13.0-preview' },
+    { ...sample, tag_name: 'v3.0.0' },
+    sample,
+  ]
+  assert.equal(selectRelease(sample, '1.2.2'), undefined)
+  assert.equal(selectTrack(list, '2.0.0')?.version, '2.10.0')
+  assert.equal(selectTrack(list, '2.10.0'), undefined)
+  assert.equal(selectTrack([sample], '1.2.2'), undefined)
+  assert.throws(() => selectTrack([...list, sample], '2.0.0'))
+  assert.throws(() => selectTrack([...list, { ...sample, tag_name: 'v2.15.0', assets: [] }], '2.0.0'))
+  t.mock.method(globalThis, 'fetch', async (url: unknown) => {
+    assert.equal(
+      String(url),
+      'https://api.github.com/repos/ThomasRohde/artifacts-lab/releases?per_page=50',
+    )
+    return Response.json(list)
+  })
+  assert.equal((await checkLatest('2.3.1'))?.version, '2.10.0')
 })

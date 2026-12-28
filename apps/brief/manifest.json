@@ -1,0 +1,193 @@
+{
+  "sdkVersion": 2,
+  "name": "Morning Brief",
+  "description": "Start the day with a readable briefing from your chosen calendars, tasks, mail and documents. Keep it local or review an AI summary.",
+  "icon": "sun",
+  "tone": "copper",
+  "dataVersion": 1,
+  "checks": [".morning", "header", "main"],
+  "capabilities": {
+    "required": [],
+    "optional": [
+      "connections.connect",
+      "calendar.events.read",
+      "mail.messages.search",
+      "mail.drafts.create",
+      "tasks.list",
+      "files.pick",
+      "documents.extract",
+      "ai.text.summarize",
+      "automations.schedule",
+      "notifications.show",
+      "actions.publish",
+      "datasets.publish"
+    ]
+  },
+  "background": true,
+  "publishes": [
+    {
+      "id": "brief.today",
+      "kind": "action",
+      "title": "Latest briefing",
+      "version": 1,
+      "description": "Read the latest published edition date and headline or approved summary. No raw messages or attachments.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "day": { "type": "string" },
+          "at": { "type": "string" },
+          "summary": { "type": "string" }
+        },
+        "required": ["day", "at", "summary"],
+        "additionalProperties": false
+      },
+      "limit": 1
+    },
+    {
+      "id": "brief.agenda",
+      "kind": "dataset",
+      "title": "Meetings and tasks",
+      "version": 1,
+      "description": "The selected day’s meeting titles and times, and open task names with due dates. Excludes descriptions and private notes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "day": { "type": "string" },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string" },
+                "start": { "type": "string" },
+                "end": { "type": "string" },
+                "allDay": { "type": "boolean" }
+              },
+              "required": ["title", "start", "end"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string" },
+                "due": { "type": "string" },
+                "done": { "type": "boolean" }
+              },
+              "required": ["title", "done"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          }
+        },
+        "required": ["day", "events", "tasks"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "collections": {
+    "editions": {
+      "version": 1,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "at": { "type": "string" },
+          "day": { "type": "string" },
+          "summary": { "type": "string" },
+          "by": { "type": "string" },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string" },
+                "start": { "type": "string" },
+                "end": { "type": "string" },
+                "location": { "type": "string" },
+                "allDay": { "type": "boolean" }
+              },
+              "required": ["title", "start", "end"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string" },
+                "due": { "type": "string" },
+                "done": { "type": "boolean" }
+              },
+              "required": ["title", "done"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "mail": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "subject": { "type": "string" },
+                "from": { "type": "string" },
+                "preview": { "type": "string" },
+                "at": { "type": "string" },
+                "unread": { "type": "boolean" }
+              },
+              "required": ["subject", "from", "preview", "at"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "docs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "name": { "type": "string" }, "text": { "type": "string" } },
+              "required": ["name", "text"],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "sources": { "type": "array", "items": { "type": "string" }, "maxItems": 100 },
+          "issues": { "type": "array", "items": { "type": "string" }, "maxItems": 100 }
+        },
+        "required": [
+          "at",
+          "day",
+          "summary",
+          "by",
+          "events",
+          "tasks",
+          "mail",
+          "docs",
+          "sources",
+          "issues"
+        ],
+        "additionalProperties": false
+      },
+      "indexes": ["day", "at"]
+    }
+  },
+  "automations": [
+    {
+      "name": "Prepare a weekday briefing",
+      "steps": [
+        "calendar.events.read",
+        "mail.messages.search",
+        "tasks.list",
+        "ai.text.summarize",
+        "data.get",
+        "data.transaction",
+        "actions.publish",
+        "datasets.publish",
+        "notifications.show"
+      ]
+    }
+  ]
+}

@@ -10,11 +10,9 @@ import { policyFor } from '../src/core/policy.ts'
 import { compile } from '../src/core/build.ts'
 const root = isolated('experience', { fresh: true })
 const db = new Registry(policyFor('Personal', root))
-const b = await compile(
-  JSON.parse(readFileSync('examples/Daybreak.artifact.json', 'utf8')).source,
-  resolve('node_modules/@esbuild/win32-x64/esbuild.exe'),
-  root,
-)
+const example = JSON.parse(readFileSync('examples/v2/Daybreak.artifact.json', 'utf8')).source
+example.manifest.capabilities.optional = ['clipboard.readText', 'system.resources.read', 'web.text']
+const b = await compile(example, resolve('node_modules/@esbuild/win32-x64/esbuild.exe'), root)
 const name = b.source.manifest.name
 const p = db.add('Build a coffee journal and brew calculator', { provider: 'codex' }, 'studio')
 const id = p.id
@@ -44,7 +42,7 @@ try {
   })
   await show(name, false)
   const live = (code) => guest(name, false, code)
-  const read = () => live('lab.clipboard.read().catch(e=>e.message)')
+  const read = () => live('lab.clipboard.readText().catch(e=>e.message)')
   const front = async () => {
     await app.evaluate(({ BrowserWindow }, name) => {
       const w = BrowserWindow.getAllWindows().find((w) => w.getTitle().startsWith(name))
@@ -73,17 +71,17 @@ try {
   await until(
     async () => (await bar.evaluate((el) => getComputedStyle(el).backgroundColor)) !== 'rgb(26, 48, 74)',
   )
-  assert.ok(await live('lab.device.vitals().then(v=>v.cores>0)'))
+  assert.ok(await live('lab.system.resources().then(v=>v.cores>0)'))
   await click('Review app permissions', frame)
   await page
     .getByRole('dialog', { name: 'Permissions' })
-    .getByText('Read device vitals', { exact: true })
+    .getByText('Device resources', { exact: true })
     .waitFor()
   await page.keyboard.press('Escape')
   await front()
   assert.equal((await state()).approvals.length, 0)
   const ask = async () => {
-    await until(async () => (await state()).approvals.some((a) => a.action === 'paste'))
+    await until(async () => (await state()).approvals.some((a) => a.capability === 'clipboard.readText'))
     await frame.getByRole('button', { name: 'Always allow' }).waitFor()
     await frame.locator('.appApproval').waitFor()
   }
@@ -99,15 +97,25 @@ try {
         ').then(t=>t.startsWith("Address Block")?"ok":"unexpected",e=>e.message)',
     )
   const webPrompt = async () => {
-    await until(async () => (await state()).approvals.some((a) => a.action.startsWith('web/')))
+    await until(async () => (await state()).approvals.some((a) => a.capability === 'web.text'))
     await frame.locator('.permissionDetail').waitFor()
   }
   pending = get(source)
   await webPrompt()
-  assert.equal(await frame.locator('.permissionDetail').innerText(), source)
+  // A resize or re-show during consent must never lift the guest over trusted controls.
+  const visible = await app.evaluate(({ BrowserWindow }, name) => {
+    const w = BrowserWindow.getAllWindows().find((w) => w.getTitle().startsWith(name))
+    w.hide()
+    w.show()
+    w.focus()
+    return w.contentView.children[0].getVisible()
+  }, name)
+  assert.equal(visible, false)
+  await frame.locator('.appApproval').waitFor()
+  assert.ok((await frame.locator('.permissionDetail').innerText()).includes(source))
   await click('Deny', frame)
   assert.match(await pending, /denied/i)
-  assert.ok(!(await state()).grants.some((g) => g.action.startsWith('web/')))
+  assert.ok(!(await state()).grants.some((g) => g.capability === 'web.text'))
   if (process.env.LAB_PUBLIC_SMOKE === '1') {
     pending = get(source)
     await webPrompt()
@@ -118,7 +126,9 @@ try {
     await webPrompt()
     await click('Deny', frame)
     assert.match(await pending, /denied/i)
-    const saved = (await state()).grants.find((g) => g.action === 'web/www.iana.org')
+    const saved = (await state()).grants.find(
+      (g) => g.capability === 'web.text' && g.service === 'www.iana.org',
+    )
     assert.ok(saved && !JSON.stringify(saved).includes('-registry-1.csv'))
     await call('revoke', saved.id)
     pending = get(source)
@@ -140,13 +150,13 @@ try {
   await native('app-permission', name)
   await click('Allow once', frame)
   assert.equal(await pending, 'Fixture text')
-  assert.ok(!(await state()).grants.some((g) => g.action === 'paste'))
+  assert.ok(!(await state()).grants.some((g) => g.capability === 'clipboard.readText'))
   pending = read()
   await ask()
   await click('Always allow', frame)
   assert.equal(await pending, 'Fixture text')
   assert.equal(await read(), 'Fixture text')
-  assert.ok((await state()).grants.find((g) => g.action === 'paste' && !g.automatic))
+  assert.ok((await state()).grants.find((g) => g.capability === 'clipboard.readText' && !g.automatic))
   console.log('PASS everyday action, scoped once and permanent access in native frame.')
   await host()
   await click('Settings')
@@ -168,7 +178,7 @@ try {
     .filter({ hasText: 'Read clipboard' })
     .getByRole('button', { name: 'Revoke' })
     .click()
-  await until(async () => !(await state()).grants.some((g) => g.action === 'paste'))
+  await until(async () => !(await state()).grants.some((g) => g.capability === 'clipboard.readText'))
   await page.keyboard.press('Escape')
   await front()
   pending = read()
@@ -206,7 +216,7 @@ try {
     assert.match(e.message, /disposed|closed|destroyed/)
     return 'closed'
   })
-  await until(async () => (await state()).approvals.some((a) => a.action === 'paste'))
+  await until(async () => (await state()).approvals.some((a) => a.capability === 'clipboard.readText'))
   await close(name)
   assert.match(await pending, /closed|denied/i)
   assert.ok(!(await state()).approvals.length)

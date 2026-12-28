@@ -1,67 +1,104 @@
-# Windows builds
+# Install, test or package Lab on Windows
 
-Build on Windows x64 with PowerShell 7, x64 Node.js, npm and NSIS 3. The local toolchain was Node 25.9.0, npm 11.21.3 and NSIS 3.12. Run these commands from a new checkout.
+## Pick the right launch path
+
+For a first installation, download the [Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) and choose **Install**. The portable directory and local npm tarball are developer build outputs. Only the installer and its verification files are distributed on GitHub. Use a dedicated test account or the isolated test root below when evaluating it beside 1.x. A normal launch of **any** of them uses the real profile.
+
+| Entry | Requirements | What happens |
+| --- | --- | --- |
+| `Artifacts-Lab-2.0.0-Setup-x64.exe` | Windows x64, standard desktop and .NET Framework 4.8 | Per-user setup, Start entry, uninstaller and eligible GitHub update checks. No Node installation needed. |
+| `Windows\Artifacts Lab.exe` | Keep the entire Windows directory together | Starts directly. Keep that folder in place if you create shortcuts from it. |
+| `artifacts-lab-2.0.0.tgz` | Windows x64, Node and npm with npx | The local bin verifies and provisions the versioned app or reuses it. Run Setup to add a Start entry later. |
+
+**Before running anything**, get the installer, `SHA256SUMS.txt` and its `.sig` from a trusted source. Check the digest. The updater verifies the detached signature against its pinned public key. For the local tarball use `LOCAL-SHA256SUMS.txt`. A checksum by itself cannot authenticate the publisher. These binaries have no Windows Authenticode certificate. Follow your Windows and workplace policies. The update signature does not remove Windows reputation warnings.
+
+```powershell
+# From the checkout. If you have only the copied release folder, set $bundle to its full path.
+$bundle = (Resolve-Path .\release\2.0.0).Path
+$setup = Join-Path $bundle 'Artifacts-Lab-2.0.0-Setup-x64.exe'
+$tgz = Join-Path $bundle 'artifacts-lab-2.0.0.tgz'
+Get-FileHash -LiteralPath $setup -Algorithm SHA256
+Get-Content (Join-Path $bundle 'SHA256SUMS.txt')
+if (Test-Path -LiteralPath $tgz) {
+  Get-FileHash -LiteralPath $tgz -Algorithm SHA256
+  Get-Content (Join-Path $bundle 'LOCAL-SHA256SUMS.txt')
+}
+```
+
+## Try a clean library without touching an installed copy
+
+Use one PowerShell session for the steps below. This test environment redirects Lab's database, simulated installation, uninstaller, Start links and Desktop shortcuts. It skips machine registration, login registration and scheduled update checks. It does **not** isolate the Windows account, installed CLI sessions, real external providers, clipboard or files you choose. To test offline, import a local example, use the Guide or try an Explorer simulation. Send no prompts or external requests.
+
+```powershell
+$trial = Join-Path ([IO.Path]::GetTempPath()) ("ArtifactsLab-test-review-" + [guid]::NewGuid().ToString("N"))
+$env:ARTIFACTS_LAB_TEST_ROOT = $trial
+New-Item -ItemType Directory -Path $trial | Out-Null
+& (Join-Path $bundle 'Windows\Artifacts Lab.exe')
+```
+
+For the isolated Setup path, quit that host in the tray, keep the same variable, run `& $setup` and choose **Install → Open Lab**. The trial's main shortcut is under `$trial\Start Menu\Artifacts Lab`. In a separate PowerShell session the variable will be absent. Avoid opening a trial shortcut outside this test environment. Keep the trial root while testing. Quit both profiles when finished.
+
+## Local npm test without a checkout
+
+Set `$tgz` to the absolute path of the trusted tarball. For an isolated trial, set `$trial` and the environment variable above first. The following commands need no prior Lab install or source checkout. The tests used Node 25.9.0 with npm 11.21.3.
+
+```powershell
+$env:npm_config_userconfig = Join-Path $trial 'blank.npmrc'
+$env:npm_config_update_notifier = 'false'
+New-Item -ItemType File -Path $env:npm_config_userconfig -Force | Out-Null
+$launch = Join-Path $trial 'clean a'
+New-Item -ItemType Directory -Path $launch | Out-Null
+Push-Location $launch
+try {
+  npx.cmd --yes --offline --cache (Join-Path $trial 'cache a') "--package=$tgz" artifacts-lab
+} finally {
+  Pop-Location
+}
+```
+
+For the second launch use new folder names `clean b` and `cache b` in the same trial. Try saving a record, quitting, then starting through Setup. Run npx again with another new cache to verify the same record. Do not clear existing npm caches. The intended registry command is `npx artifacts-lab`. **This project has not published an npm package.** A bare command can resolve a different package. Use the explicit tarball.
+
+The launcher is small and dependency-free. The offline tarball is about 140 MB because it includes the exact installer. It checks the payload digest, uses `/S /ProvisionOnly` for extraction if needed, verifies the runtime file set and hashes before launch, then detaches. It strips temporary npm executable paths and sensitive environment variables. User data is independent of every npm cache. If verification fails, use a trusted installer to investigate. The launcher leaves unexpected content intact.
+
+## Windows setup and continuity
+
+For a normal installation, run the installer in a regular Windows session with no test variable. Quit any running Lab instances from the tray first. **Read the [migration guide](migration.md) before updating from 1.x.**
+
+| Setup result | Action |
+| --- | --- |
+| New profile | Choose **Install**, then **Open Lab**. |
+| Same recognized build | **Open Lab** starts or focuses it. **Close** leaves it alone. |
+| Recognized npm copy | **Add to Start** registers it without re-extracting. |
+| Older registered build | **Update** installs alongside the previous runtime, switches Start and preserves the previous files. The 1.x transition has an extra disclosure and separate library consent. |
+| Damaged registered build | **Repair** restores the known file set and keeps the displaced folder marked `before-repair`. |
+| Newer version or library | Open the matching or newer host. Setup refuses a downgrade. |
+| Unknown files, link or registration | Check Installed apps, the Start shortcut and the program location. Do not force replacement or erase the profile. |
+
+Each entry point uses `%LOCALAPPDATA%\Artifacts Lab\Profiles\<profile>`. Installed and npm runtimes live in `%LOCALAPPDATA%\Programs\Artifacts Lab\Versions\<version>-<digest>`. Setup stages changes before switching the owned shortcut. A single host owns each profile. A second launch focuses the same profile or asks you to quit the other version. App links carry the profile and app ID and target a durable executable. A versioned host refreshes its recognized links when that profile opens. Work stays separate until opened. Portable launches leave existing versioned shortcuts alone.
+
+To remove the program, quit both profiles and use Windows Installed apps. Uninstall retains user data. Remove unwanted apps through the Library first to remove their individual links. A shortcut pointing to a removed runtime needs a trusted reinstallation. Keep any earlier version required for recovery.
+
+## Build the distribution
+
+Build on Windows x64 with PowerShell 7, Git, Node and npm as above, NSIS 3 (tested 3.12) on PATH and the 64-bit .NET Framework compiler in `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319`. Internet access may be required for dependency and Electron downloads. The GitHub build command is local. It enables the update channel in the payload and packs a **private** test archive.
 
 ```powershell
 Get-Command makensis.exe
 npm ci
-npm run package
-Get-Content .\release\SHA256SUMS.txt
-Get-FileHash .\release\*.exe, .\release\*.tgz -Algorithm SHA256
+npm run package:github
+npm run apps
 ```
 
-Packaging installs the pinned Electron runtime if needed, builds the UI and host, embeds ASAR integrity information and bundles the compiler and licence notices. NSIS creates the installer, then npm packs a private launcher containing that exact installer. Internet access may be required to populate the dependency and Electron caches. Generated files belong under `dist`, `out` and `release`. Keep them out of source control.
+For developer builds with the GitHub updater disabled use `npm run package` instead. Generated outputs live under `dist`, `out`, `release\2.0.0` and `release\Applications`. A signed candidate is protected from routine repackaging. Preserve the whole signed set together before rebuilding elsewhere. The Windows build embeds ASAR integrity metadata and a pinned compiler, guide assets, the document reader, model and licence notices. The setup verifier holds the expected runtime file list. Inspect [the build](../scripts/assemble.mjs), [packaging](../scripts/package.mjs), [verifier](../packaging/VerifyRuntime.cs) and [launcher](../packaging/launcher.cjs) together.
 
-Builds are unsigned. The checksums help detect changes after a trusted local build. They do not authenticate the publisher. Follow Windows and workplace policy. Test installers in a disposable Windows account before distributing a build.
+## Update trust and the major boundary
 
-## Choose a launch method
+Only a GitHub-channel build registered at the installed Personal shortcut can offer updates. The setting controls daily checks. A download and the subsequent launch of interactive setup need user action. The updater waits for outstanding work, validates the exact repository and asset metadata, verifies the signature on the one-line checksum, streams a bounded download, checks the digest and verifies the file again before starting setup. A failure leaves the running version in place.
 
-- **Setup** — Run `release\Artifacts-Lab-1.2.2-Setup.exe`. Setup is per-user. It adds a Start menu entry and an uninstaller. Setup checks the current shortcut, registration and runtime before offering an action. No administrator access is requested by the installer.
-- **Portable** — Keep `release\Windows` intact. Run `Artifacts Lab.exe`. A shortcut created here points to this copy, so keep it in place. A stable installed or npm version is preferable for long-lived shortcuts.
-- **Local npm** — Use the private tarball below. The package is named `artifacts-lab` and contains a single bin. Only the explicit tarball command is available from this project. A bare `npx artifacts-lab` could resolve an unrelated public package.
+The stable Windows release is distributed through GitHub **Latest**. Keep the exact `Artifacts-Lab-2.0.0-Setup-x64.exe` filename. The 2.x updater looks at up to 50 [public releases](https://docs.github.com/en/rest/releases/releases#list-releases), chooses the newest stable tag in its own major and rejects mismatched metadata.
 
-```powershell
-$tgz = (Resolve-Path .\release\artifacts-lab-1.2.2.tgz).Path
-npx.cmd --yes --offline "--package=$tgz" artifacts-lab
-```
+No 1.x patch is needed for this launch. The 1.2.2 updater checks GitHub Latest for the old `-Setup.exe` filename. When it sees only the x64 installer, it reports a failed update check and leaves the installation untouched. Never add a copy under the old name, which would allow an incompatible upgrade offer. For a 1.x library, follow the [manual migration and recovery steps](migration.md).
 
-The local tarball intentionally carries its Windows payload. It is about 130 MB. The small dependency-free Node launcher has no lifecycle scripts. On first run it checks the setup SHA-256, asks setup to provision a versioned runtime with `/S /ProvisionOnly` and checks every unpacked file against its manifest. It also checks the runtime before reuse. An incomplete, changed or unexpected runtime is rejected. There is no remote fetch, public registry dependency or automatic repair of unknown files. These checks assume the package itself is trusted. The executable and setup are unsigned. Compare the local files with `release\SHA256SUMS.txt` before copying them elsewhere.
+The publisher runs `pwsh -NoProfile -File .\scripts\sign-update.ps1` only on a reviewed GitHub-channel build, using the existing Windows-protected RSA key outside the repository. Never include private signing material in a checkout, package, test fixture or release. Rotate through a release authenticated by the previous key. A lost key requires a manually trusted installation.
 
-## When you run setup again
-
-| What setup finds | What to do |
-| --- | --- |
-| Your current version | Choose **Open Lab** to open your library or bring the existing window forward. **Close** leaves the installation untouched. |
-| A recognised older installation | Quit Lab from the system tray. Choose **Update** to install alongside the previous runtime and switch the Start shortcut and uninstaller. **Cancel** retains the old version. |
-| An npm runtime without a Start entry | Choose **Add to Start** to register that copy without extracting it again. |
-| A newer registered version | Open the installed version. Setup skips the older payload. |
-| A newer Personal library without a compatible shortcut | Reopen the host you used most recently. Setup blocks the downgrade. |
-| An unrelated shortcut, incomplete runtime or unrecognised installation | Check the Start shortcut and Windows Installed apps. Setup stops before replacing anything. |
-
-A silent repeat of the current registered build exits successfully without reopening the app. A registered upgrade requires the interactive **Update** button. An unattended upgrade attempt, an unverified installation or a protected profile exits with code 3. The npm launcher's `/S /ProvisionOnly` path remains independent of Start and uninstall registration.
-
-## State, versions and uninstall
-
-Setup and npm use `%LOCALAPPDATA%\Programs\Artifacts Lab\Versions\<version>-<digest>`. Staging and rename keep half-extracted builds out of the selected runtime. npm supplies no path used by app shortcuts. Each app has a versioned executable target, a durable icon, a distinct Windows AppUserModelID, and explicit profile and artifact arguments. The Lab rebases its own known app links when a new versioned host opens the profile. A portable launch does not rewrite versioned shortcuts.
-
-One process owns a profile. Repeated launches focus it. Quit an older host from its tray menu before opening a different version. The host records the highest release version per profile to refuse an older packaged writer. Do not copy a newer database into an older release. Keep a backup before upgrade. Upgrade through the interactive installer or a newer trusted npm tarball. GitHub installations support in-app update checks.
-
-Libraries, settings and app data live under `%LOCALAPPDATA%\Artifacts Lab\Profiles`. npm cache changes do not remove them. Close the Lab using **Quit** before uninstall. Setup removes its shipped runtime and main Start shortcut, leaving user data. Remove unwanted individual apps from the Library before uninstall to clear their shortcuts. If a matching runtime is removed, an app shortcut needs the runtime again. Reprovision the same trusted tarball or reinstall. Clearing npm caches is unnecessary.
-
-## GitHub updates
-
-Use the [official release page](https://github.com/ThomasRohde/artifacts-lab/releases/latest) for the initial download. Compare the output of `Get-FileHash .\Artifacts-Lab-1.2.2-Setup.exe -Algorithm SHA256` with the matching line in `SHA256SUMS.txt`. The update signature is separate from Windows Authenticode. The installer has no Authenticode signature.
-
-When the GitHub build owns the Start shortcut, Personal checks the public GitHub API for the latest stable version on startup when due and roughly daily while running. GitHub receives the network request and Lab updater user agent. The request includes no project data, account credentials or profile ID. A pending update can be checked again after restarting. Turn off **Check automatically** in **Settings → Lab updates** to use manual checks only. Work, development, portable and provision-only copies have no update controls.
-
-Select **Update Lab** to review a newer version. Downloading requires a click. The host checks a signed SHA-256 manifest against the embedded [publisher key](../src/core/update-key.ts), checks GitHub asset digests and verifies the downloaded file again before launch. Close installed apps and finish active tasks, save any unsent work and quit Work if open. Choose **Quit & open setup**, then **Update** and **Open Lab**. A cancelled installer leaves your current version in place. If verification fails, Lab keeps running. Retry later or visit the official release page.
-
-### Preparing a stable release
-
-1. Bump the application version, run the checks in [Contributing](../CONTRIBUTING.md) and build with `npm run package:github`. This embeds the GitHub channel flag and skips npm packing. Ordinary `npm run package` builds stay outside this channel.
-2. On the publisher's Windows account, run `pwsh -NoProfile -File .\scripts\sign-update.ps1`. The dedicated Windows-protected RSA key is kept outside the repository. Never include a private key in source, a build or a release. Retain the publisher account and protected key for future updates. Rotate keys through a release authenticated by the previous key. Losing access requires a manual installation to establish new trust.
-3. Test the installer and publish a stable release tagged `vMAJOR.MINOR.PATCH` with exactly the matching setup executable, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. Keep the staged assets together. Verify the published download and latest-release metadata.
-
-## Test a package
-
-After building, run `pwsh -NoProfile -File .\tests\installer-clean.ps1` for a fresh installation test or `pwsh -NoProfile -File .\tests\package-switch.ps1` for app continuity between setup and local npm. Use an interactive Windows test desktop. The scripts use isolated temporary roots. The upgrade test in `tests/setup-flow.ps1` also needs a trusted previous setup executable supplied via `-Previous`. Old binaries are excluded from this repository.
+See [verification](verification.md) for controlled update, repair, migration and clean-cache tests. The public updater set is exactly the matching installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. Keep local test packages, raw evidence, source folders and the tarball out of release assets.

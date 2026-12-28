@@ -8,7 +8,7 @@ import {
   codexCatalog,
   type CodexTool,
 } from './codex-services'
-const clientInfo = { name: 'artifacts_lab', title: 'Artifacts Lab', version: '1.2.2' }
+const clientInfo = { name: 'artifacts_lab', title: 'Artifacts Lab', version: '2.0.0' }
 const disabled = [
   'apps',
   'plugins',
@@ -44,7 +44,9 @@ async function open(cwd: string, signal: AbortSignal, skip: string[]) {
     return {
       p,
       owner: accountBinding(auth),
-      identity: accountId('ChatGPT', auth.account.email),
+      identity:
+        accountId('ChatGPT', auth.account.email) +
+        (auth.account.workspaceName || auth.userId ? ' · ' + accountBinding(auth)?.slice(0, 12) : ''),
       plan: auth.account.planType as string,
     }
   } catch (e) {
@@ -93,19 +95,20 @@ export async function inspectCodex(
     p.close()
   }
 }
-export async function readUsage(cwd: string, signal: AbortSignal, activity = false) {
-  const { p, owner, plan } = await open(cwd, signal, exclude)
+export async function readUsage(cwd: string, signal: AbortSignal, activity = false, expected?: string) {
+  const { p, owner, plan, identity } = await open(cwd, signal, exclude)
   try {
+    if (expected && expected !== identity) throw Error('Account changed. Refresh Connections.')
     if (!owner) throw Error('Confirm your ChatGPT account in Connections first.')
     const result = await p.request('account/rateLimits/read', undefined)
     signal.throwIfAborted()
     const binding = usageBinding(owner, result.accountId)
-    if (!activity) return { binding, value: usageSnapshot(result, plan) }
-    const daily = await p.request('account/usage/read', undefined)
+    const daily = activity ? await p.request('account/usage/read', undefined) : undefined
     const current = await p.request('account/read', { refreshToken: false })
     signal.throwIfAborted()
     if (current.account?.type !== 'chatgpt' || accountBinding(current) !== owner)
       throw Error('The active Codex account changed. Refresh Connections.')
+    if (!activity) return { binding, value: usageSnapshot(result, plan) }
     return { binding, value: activitySnapshot(daily, result.rateLimitResetCredits?.availableCount) }
   } finally {
     p.close()

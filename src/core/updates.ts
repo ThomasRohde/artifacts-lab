@@ -7,7 +7,8 @@ import { updateKey } from './update-key'
 
 const repo = 'ThomasRohde/artifacts-lab'
 export const releases = 'https://github.com/' + repo + '/releases'
-const latest = 'https://api.github.com/repos/' + repo + '/releases/latest'
+// The 1.x clients follow /latest and cannot distinguish an incompatible SDK.
+const index = 'https://api.github.com/repos/' + repo + '/releases?per_page=50'
 const versionPattern = /^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/
 const maxBytes = 350 * 1024 * 1024
 const asset = z.object({
@@ -31,6 +32,7 @@ export function selectRelease(raw: unknown, current: string): Candidate | undefi
   const version = r.tag_name.slice(1)
   if (!r.tag_name.startsWith('v') || !versionPattern.test(version) || !versionPattern.test(current))
     throw Error('Unsupported release tag')
+  if (version.split('.')[0] !== current.split('.')[0]) return
   const old = current.split('.').map(Number)
   const delta = version
     .split('.')
@@ -47,7 +49,7 @@ export function selectRelease(raw: unknown, current: string): Candidate | undefi
       throw Error('Unexpected release asset')
     return file
   }
-  const setup = get('Artifacts-Lab-' + version + '-Setup.exe')
+  const setup = get('Artifacts-Lab-' + version + '-Setup-x64.exe')
   const sums = get('SHA256SUMS.txt')
   const signature = get('SHA256SUMS.txt.sig')
   if (sums.size > 1024 || signature.size !== 384) throw Error('Invalid verification files')
@@ -81,9 +83,42 @@ async function small(url: string, limit: number) {
   }
   return Buffer.concat(parts)
 }
+// Choose a stable version on this track before inspecting assets. Malformed files
+// on that release fail closed instead of quietly selecting a different build.
+export function selectTrack(raw: unknown, current: string): Candidate | undefined {
+  if (!versionPattern.test(current)) throw Error('Unsupported host version')
+  const rows = z
+    .array(
+      z.object({
+        draft: z.boolean(),
+        prerelease: z.boolean(),
+        tag_name: z.string(),
+        assets: z.array(z.unknown()),
+      }),
+    )
+    .max(50)
+    .parse(raw)
+  const major = current.split('.')[0]
+  const matching = rows.filter(
+    (r) =>
+      !r.draft &&
+      !r.prerelease &&
+      r.tag_name.startsWith('v' + major + '.') &&
+      versionPattern.test(r.tag_name.slice(1)),
+  )
+  const rank = (tag: string) =>
+    tag
+      .slice(1)
+      .split('.')
+      .reduce((value, s) => value * 100000 + Number(s), 0)
+  matching.sort((a, b) => rank(b.tag_name) - rank(a.tag_name))
+  if (!matching.length) return
+  if (matching[1]?.tag_name === matching[0].tag_name) throw Error('Ambiguous release metadata')
+  return selectRelease(matching[0], current)
+}
 export async function checkLatest(current: string) {
-  const data = await small(latest, 1024 * 1024)
-  return selectRelease(JSON.parse(data.toString('utf8')), current)
+  const data = await small(index, 4 * 1024 * 1024)
+  return selectTrack(JSON.parse(data.toString('utf8')), current)
 }
 function digest(bytes: Uint8Array) {
   return 'sha256:' + createHash('sha256').update(bytes).digest('hex')
@@ -110,7 +145,7 @@ export async function verifyInstaller(file: string, release: Candidate) {
 export function cleanUpdates(folder: string) {
   if (!existsSync(folder) || lstatSync(folder).isSymbolicLink()) return
   for (const name of readdirSync(folder)) {
-    if (!/^Artifacts-Lab-\d+\.\d+\.\d+-Setup\.exe$/.test(name)) continue
+    if (!/^Artifacts-Lab-\d+\.\d+\.\d+-Setup(?:-x64)?\.exe$/.test(name)) continue
     const path = join(folder, name)
     if (lstatSync(path).isFile()) unlinkSync(path)
   }

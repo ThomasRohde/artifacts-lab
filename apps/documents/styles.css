@@ -1,0 +1,610 @@
+:root {
+  font-size: 14px;
+  --accent: #384fc6;
+  --panel: #fff;
+  --bg: #f4f6fb;
+  --ink: #172644;
+  --muted: #596682;
+  --line: #dce1ed;
+  --tint: #e7edff;
+  --green: #107857;
+  --warn: #994113;
+}
+:root[data-theme='dark'] {
+  --accent: #a9baff;
+  --panel: #1b2233;
+  --bg: #131a2a;
+  --ink: #f6f7fc;
+  --muted: #b3bdda;
+  --line: #363d51;
+  --tint: #2e3960;
+  --green: #6fe0b0;
+  --warn: #ffc592;
+}
+.workspace {
+  --lab-titlebar: var(--panel);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+  min-height: 100vh;
+}
+.workspace button,
+.workspace input,
+.workspace select {
+  font-size: 13px;
+  border-radius: 7px;
+  padding: 7px 11px;
+}
+button:hover {
+  background: var(--bg);
+}
+button.doc-action,
+.doc-find button {
+  background: #374dbf;
+  color: #fff;
+  border-color: #374dbf;
+}
+button.doc-action:hover,
+.doc-find button:hover {
+  background: #26389d;
+}
+.doc-top,
+.doc-top h1,
+.doc-tools,
+.doc-row,
+.doc-find,
+.doc-intro,
+.workspace nav,
+.doc-message,
+.active-operation,
+.doc-status,
+.doc-watch,
+.doc-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.doc-top,
+.doc-row,
+.active-operation,
+.doc-message {
+  justify-content: space-between;
+}
+.doc-top {
+  border-bottom: 1px solid var(--line);
+  padding: 11px 22px;
+  gap: 12px;
+  min-height: 58px;
+}
+h1 {
+  font-size: 19px;
+  letter-spacing: -0.043em;
+  font-weight: 660;
+}
+h1 svg {
+  color: var(--accent);
+  width: 23px;
+}
+.doc-status {
+  font-weight: 500;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.doc-status span {
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: var(--green);
+}
+.doc-demo {
+  color: var(--warn);
+}
+.doc-layout {
+  display: grid;
+  grid-template-columns: clamp(225px, 25vw, 324px) minmax(0, 1fr);
+  min-height: calc(100vh - 58px);
+}
+.workspace aside {
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  padding: 22px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: calc(100vh - 58px);
+  min-height: 345px;
+}
+.workspace aside h2,
+.workspace aside .doc-row small {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 620;
+  letter-spacing: 0.015em;
+}
+.workspace aside .doc-row {
+  padding: 0 12px;
+  margin-bottom: 12px;
+}
+.doc-library {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.workspace aside p {
+  margin: 8px 12px;
+}
+.doc-entry {
+  display: flex;
+  text-align: left;
+  width: 100%;
+  align-items: center;
+  gap: 11px;
+}
+.workspace .doc-entry {
+  border: 1px solid transparent;
+  background: none;
+  padding: 12px 10px;
+}
+.workspace .doc-entry:hover {
+  background: var(--panel);
+}
+.workspace .doc-entry[aria-current] {
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.doc-entry > div {
+  min-width: 0;
+}
+.doc-entry strong,
+.doc-entry small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 580;
+  font-size: 13px;
+}
+.doc-entry small,
+.doc-watch small {
+  font-weight: 400;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.doc-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 44px;
+  background: var(--panel);
+  font-weight: 700;
+  font-size: 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px 11px 4px 4px;
+  box-shadow: 0 1px 3px #16285411;
+  color: var(--accent);
+  position: relative;
+  padding-top: 6px;
+}
+.doc-mark:before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 13px;
+  height: 3px;
+  background: currentColor;
+  border-radius: 2px;
+  opacity: 0.65;
+}
+.doc-mark.pdf {
+  color: #c14a38;
+}
+.doc-mark.md,
+.doc-mark.txt {
+  color: #7854b9;
+}
+.doc-mark.xlsx,
+.doc-mark.csv {
+  color: var(--green);
+}
+[data-theme='dark'] .doc-mark.pdf {
+  color: #ff997e;
+}
+[data-theme='dark'] .doc-mark.md,
+[data-theme='dark'] .doc-mark.txt {
+  color: #ceacff;
+}
+.doc-watch {
+  border-top: 1px solid var(--line);
+  padding: 16px 8px 0;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 3px;
+}
+.doc-watch button {
+  margin-top: 8px;
+}
+.doc-watch .attention {
+  color: var(--accent);
+  background: var(--tint);
+}
+.workspace main {
+  width: 100%;
+  max-width: 1070px;
+  margin: 0 auto;
+  padding: 20px clamp(18px, 3.8vw, 56px) 55px;
+}
+.workspace small,
+.workspace p {
+  color: var(--muted);
+}
+small {
+  font-size: 12.5px;
+}
+.doc-find {
+  flex-wrap: nowrap;
+  gap: 0;
+  box-shadow: 0 2px 6px #19328408;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
+  background: var(--panel);
+}
+.doc-find:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.doc-find input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  outline: 0;
+}
+.doc-find select {
+  border: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 550;
+  max-width: 38%;
+}
+.doc-find button {
+  padding-inline: 18px;
+}
+.model-note {
+  display: block;
+  margin: 7px 0 -12px;
+}
+.doc-intro {
+  margin: 29px 0 18px;
+  gap: 14px;
+}
+.doc-intro h2 {
+  font-size: clamp(20px, 2.4vw, 27px);
+  letter-spacing: -0.04em;
+  margin-bottom: 3px;
+  line-height: 1.26;
+}
+.doc-intro .doc-mark {
+  width: 47px;
+  height: 55px;
+  font-size: 12px;
+  background: var(--bg);
+}
+.doc-intro div {
+  flex: 1;
+  min-width: 130px;
+}
+.doc-intro p {
+  font-size: 13px;
+}
+.workspace .doc-muted {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-weight: 450;
+}
+.workspace .doc-muted:hover {
+  color: var(--warn);
+  background: var(--bg);
+}
+.workspace nav {
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.workspace nav button {
+  border: 0;
+  background: none;
+  border-radius: 0;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  padding: 8px 5px 9px;
+  margin-bottom: -1px;
+}
+.workspace nav [aria-current],
+.workspace nav button:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.synopsis {
+  border-radius: 12px;
+  padding: 21px 24px;
+  background: linear-gradient(120deg, var(--tint), color-mix(in srgb, var(--tint) 48%, var(--panel)));
+}
+.workspace h3 {
+  font-size: 16px;
+  font-weight: 630;
+  letter-spacing: -0.03em;
+}
+.synopsis span {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 540;
+}
+.synopsis p {
+  margin-top: 10px;
+  color: var(--ink);
+  line-height: 1.67;
+  font-size: 15px;
+}
+.synopsis small {
+  display: block;
+  margin-top: 7px;
+}
+.facts-label {
+  margin: 27px 0 12px;
+}
+.workspace .fact {
+  display: grid;
+  grid-template-columns: 22% 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 13px 8px;
+  font-size: 14px;
+}
+.workspace .fact:hover {
+  background: var(--bg);
+}
+.fact small,
+.doc-part strong,
+.doc-hit span {
+  color: var(--accent);
+  font-size: 13px;
+}
+.fact span {
+  color: var(--muted);
+  font-weight: 450;
+}
+.fact strong {
+  font-weight: 580;
+}
+.work-links {
+  margin: 21px 0 9px;
+}
+.doc-part {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: 30px minmax(0, 1fr);
+  padding: 20px 14px;
+  align-items: start;
+  line-height: 1.7;
+  border-bottom: 1px solid var(--line);
+  white-space: pre-wrap;
+}
+.doc-part .ui-md {
+  white-space: normal;
+}
+.marked {
+  background: var(--tint);
+  border-radius: 10px;
+  border-color: transparent;
+}
+.doc-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+  gap: 15px;
+  margin-top: clamp(52px, 13vh, 130px);
+}
+.doc-empty p {
+  max-width: 380px;
+}
+.doc-results h2,
+.doc-empty h2 {
+  font-size: 23px;
+  letter-spacing: -0.04em;
+}
+.doc-results .doc-row {
+  margin: 24px 0 12px;
+}
+.doc-results blockquote {
+  margin: 8px 0 12px;
+  border-left: 3px solid var(--accent);
+  padding: 15px;
+  background: var(--bg);
+}
+.doc-results blockquote small {
+  display: block;
+  margin-top: 10px;
+}
+.workspace .doc-hit {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 16px 8px;
+  text-align: left;
+}
+.doc-hit p {
+  font-weight: 450;
+  line-height: 1.6;
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.doc-dialog {
+  display: grid;
+  gap: 14px;
+}
+.doc-dialog label {
+  flex-wrap: nowrap;
+}
+.doc-dialog input {
+  flex: none;
+}
+.file-choices {
+  max-height: 34vh;
+  overflow: auto;
+}
+.file-choices label {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.file-choices small {
+  flex: none;
+  margin-left: auto;
+}
+.compare-files select {
+  max-width: 100%;
+  margin-bottom: 13px;
+}
+.changes {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+  margin: 18px 0;
+}
+.changes small {
+  display: block;
+  margin: 4px 0 10px;
+}
+.changes button {
+  width: 100%;
+  text-align: left;
+  font-weight: 420;
+  line-height: 1.6;
+  margin-bottom: 8px;
+  background: var(--bg);
+}
+.changes button small {
+  margin-bottom: 0;
+}
+.changes > div + div button {
+  background: var(--tint);
+}
+.doc-message,
+.active-operation,
+.workspace [role='alert'],
+.doc-warning {
+  margin: 0 0 13px;
+  background: var(--tint);
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.doc-message button {
+  background: none;
+  border: none;
+  padding: 0 4px;
+  font-size: 18px;
+}
+.workspace [role='alert'],
+.doc-warning {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+}
+@media (max-width: 785px) {
+  .doc-layout {
+    display: block;
+  }
+  .workspace aside {
+    position: static;
+    height: auto;
+    min-height: 0;
+    padding: 10px 15px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    gap: 8px;
+  }
+  .workspace aside .doc-row {
+    margin: 0;
+    justify-content: flex-start;
+  }
+  .doc-watch {
+    order: 2;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 0;
+    border: none;
+    gap: 6px;
+  }
+  .doc-watch b,
+  .doc-watch small {
+    display: none;
+  }
+  .doc-watch button {
+    margin-top: 0;
+  }
+  .doc-library {
+    order: 3;
+    grid-column: 1/-1;
+    display: flex;
+    gap: 4px;
+  }
+  .workspace .doc-entry {
+    flex: none;
+    width: 190px;
+    padding: 6px;
+  }
+  .doc-top {
+    padding: 12px 15px;
+  }
+  .workspace nav {
+    gap: 6px;
+  }
+}
+@media (max-width: 475px) {
+  .doc-find select {
+    padding-inline: 3px;
+    width: 89px;
+  }
+  .doc-find button {
+    padding-inline: 7px;
+  }
+  .doc-find input {
+    padding: 6px;
+  }
+  .workspace .fact {
+    grid-template-columns: 26% 1fr auto;
+    gap: 4px;
+  }
+  .doc-dialog {
+    min-width: 0;
+  }
+  .doc-tools {
+    gap: 4px;
+  }
+  .doc-tools button {
+    padding-inline: 7px;
+  }
+  .changes {
+    grid-template-columns: 1fr;
+  }
+  .synopsis {
+    padding: 17px;
+  }
+}

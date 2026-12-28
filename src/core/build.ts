@@ -1,4 +1,6 @@
+import { inspectSource } from './semantic'
 import { createHash } from 'node:crypto'
+import { manifestFields, validateManifest } from './manifest'
 import { spawn } from 'node:child_process'
 import { z } from 'zod'
 import { type Bundle, type Source, icons, tones } from '../shared/project'
@@ -16,6 +18,7 @@ export const manifestSchema = z
     tone: z.enum(tones).default('cobalt'),
     dataVersion: z.number().int().min(1).max(10000).default(1),
     checks: z.array(z.string().max(128)).max(12).default([]),
+    ...manifestFields,
   })
   .strict()
 export const sourceSchema = z
@@ -28,12 +31,23 @@ export function hashSource(input: Source) {
 export function archive(source: Source) {
   const clean = sourceSchema.parse(source)
   rejectCredential(JSON.stringify(clean))
-  return JSON.stringify({ format: 'artifacts-lab/1', hash: hashSource(clean), source: clean }, null, 2)
+  return JSON.stringify(
+    {
+      format: clean.manifest.sdkVersion === 2 ? 'artifacts-lab/2' : 'artifacts-lab/1',
+      hash: hashSource(clean),
+      source: clean,
+    },
+    null,
+    2,
+  )
 }
 export function unpack(json: string) {
   const entry = JSON.parse(json)
   const source = sourceSchema.parse(entry.source)
-  if (entry.format !== 'artifacts-lab/1' || entry.hash !== hashSource(source))
+  if (
+    entry.format !== (source.manifest.sdkVersion === 2 ? 'artifacts-lab/2' : 'artifacts-lab/1') ||
+    entry.hash !== hashSource(source)
+  )
     throw Error('This package is damaged or from an unsupported version.')
   return source
 }
@@ -50,8 +64,14 @@ export function compilerArgs() {
     '--color=false',
   ]
 }
-export async function compile(input: Source, binary: string, cwd: string): Promise<Bundle> {
+export async function compile(
+  input: Source,
+  binary: string,
+  cwd: string,
+  signal?: AbortSignal,
+): Promise<Bundle> {
   const source = sourceSchema.parse(input)
+  validateManifest(source.manifest)
   rejectCredential(JSON.stringify(source))
   if (!/\b(?:function|const|let|class)\s+App\b/.test(source.tsx))
     throw Error('Define an App component in app.tsx.')
@@ -59,8 +79,13 @@ export async function compile(input: Source, binary: string, cwd: string): Promi
     throw Error('Use the built-in React globals. Imports and exports are not available.')
   if (/@import\b|url\s*\(\s*["']?(?!data:|#)[a-z]+:/i.test(source.css))
     throw Error('Use local styles, no external resources.')
+  const validation = await inspectSource(source, signal)
+  if (validation.errors.length)
+    throw Error('TypeScript validation failed\n' + validation.errors.join('\n'))
+  signal?.throwIfAborted()
   const js = await new Promise<string>((resolve, reject) => {
     const child = spawn(binary, compilerArgs(), {
+      signal,
       cwd,
       env: cleanEnv(),
       windowsHide: true,
@@ -87,5 +112,5 @@ export async function compile(input: Source, binary: string, cwd: string): Promi
     child.stdin.on('error', () => {})
     child.stdin.end(source.tsx + '\n;window.__mount(App);')
   })
-  return { hash: hashSource(source), source, js }
+  return { hash: hashSource(source), source, js, validation }
 }

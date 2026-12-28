@@ -1,0 +1,52 @@
+{
+  "format": "artifacts-lab/2",
+  "hash": "31e6e28dede607e714103ba60f217769c2da294e41f20503c9f5e3f9fd202267",
+  "source": {
+    "manifest": {
+      "name": "Ferry board",
+      "description": "Publish an example table of fictional ferry waiting times to a second app.",
+      "icon": "layers",
+      "tone": "cobalt",
+      "dataVersion": 1,
+      "checks": [],
+      "sdkVersion": 2,
+      "capabilities": {
+        "required": [
+          "datasets.publish"
+        ],
+        "optional": []
+      },
+      "publishes": [
+        {
+          "kind": "dataset",
+          "id": "harbour.departures",
+          "version": 1,
+          "title": "Departures",
+          "description": "Fictional practice data. One row per pier, with minutes to departure.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "pier": {
+                "type": "string"
+              },
+              "next": {
+                "type": "string"
+              },
+              "minutes": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "pier",
+              "next",
+              "minutes"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    "tsx": "function App() {\n  const [minutes, change] = useState(8)\n  const [status, say] = useState('')\n  async function publish() {\n    try {\n      say('Publishing…')\n      await lab.datasets.publish({\n        name: 'harbour.departures',\n        rows: [\n          { pier: 'Outer Quay', next: 'Island ferry', minutes },\n          { pier: 'Opera', next: 'City centre', minutes: 12 },\n        ],\n      })\n      say(lab.env.preview ? 'Practice only. Install this app to share.' : 'Shared · View in Personal Dashboard')\n    } catch (error) {\n      say((error as Error).message)\n    }\n  }\n  return <LabPage title=\"Ferry board\" subtitle=\"Fictional departures · SDK v2 practice\">\n    <article>\n      <h2>Outer Quay → Island ferry</h2>\n      <label>Wait in minutes <output>{minutes}</output><br/>\n        <input type=\"range\" min=\"1\" max=\"40\" value={minutes} onChange={event => {\n          change(Number(event.target.value))\n          say('')\n        }} />\n      </label>\n      <p>Opera → City centre · 12 min</p>\n      <button onClick={publish}>Publish</button>\n      <p role=\"status\">{status}</p>\n    </article>\n  </LabPage>\n}",
+    "css": "article { padding-block: 1rem } output { font-weight: 700 } input { width: min(100%, 22rem) } button { margin-top: 1rem; padding: 8px 18px; border-radius: 8px; color: white; background: #1851c2 }"
+  }
+}

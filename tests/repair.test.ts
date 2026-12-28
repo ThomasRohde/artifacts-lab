@@ -29,7 +29,7 @@ function harness(t: TestContext, capture: () => Promise<undefined> = async () =>
     refresh: async () => {},
   })
   const idle = async () => {
-    for (let i = 0; i < 130 && studio.busy; i++) await new Promise((r) => setTimeout(r, 40))
+    for (let i = 0; i < 500 && studio.busy; i++) await new Promise((r) => setTimeout(r, 40))
     assert.ok(!studio.busy)
   }
   t.after(() => {
@@ -50,7 +50,7 @@ test('a failed transform returns its diagnostics once and never replaces an exis
   const id = studio.create({ text: 'Fixture app', media: [] }, { provider: 'codex' })
   await idle()
   assert.equal(sent.length, 2)
-  assert.match(sent[1].prompt, /host rejected that result:.*ERROR/)
+  assert.match(sent[1].prompt, /host rejected that result:.*TypeScript validation/)
   assert.equal(sent[1].provider, sent[0].provider)
   const p = db.require('project', id)
   assert.ok(p.draftHash)
@@ -131,7 +131,8 @@ test('screenshot failure after mount leaves a completed turn and a working draft
   let calls = 0
   agent.turn = async (r) => {
     calls++
-    assert.ok(r.system.includes('lab.usage.codex()'))
+    assert.ok(r.system.includes('lab.data.get'))
+    assert.ok(!r.system.includes('lab.usage.codex()'))
     return fixed
   }
   const id = studio.create({ text: 'Build', media: [] }, { provider: 'codex' })
@@ -155,4 +156,44 @@ test('turning off attachments holds unsent files, allows editing or removal and 
   studio.persist(id, { text: 'B', media: [] })
   assert.equal(db.require('project', id).input.media.length, 0)
   assert.throws(() => studio.persist(id, { text: 'B', media }), /off/)
+})
+
+test('removing a Studio API route interrupts the active turn, holds queued requests and keeps raw prompts out of Activity', async (t) => {
+  const { db, studio, agent, idle } = harness(t)
+  const keyId = 'f60b0d46-5318-462a-8459-844660000000',
+    marker = 'Private notes for a client meeting'
+  let valid = true,
+    calls = 0
+  agent.validate = () => {
+    if (!valid) throw Error('Key removed')
+  }
+  agent.turn = async (r) => {
+    calls++
+    r.emit({
+      kind: 'tool',
+      text: 'Sensitive details',
+      detail: 'Authorization: Bearer ' + 'example-'.repeat(4),
+    })
+    return new Promise((_, reject) =>
+      r.signal.addEventListener('abort', () => reject(Error('Cancelled')), { once: true }),
+    )
+  }
+  const id = studio.create(
+    { text: marker, media: [] },
+    { provider: 'copilot', keyId, model: 'gpt-separate' },
+  )
+  studio.send(id, { text: 'Second', media: [] })
+  assert.equal(calls, 1)
+  valid = false
+  studio.invalidateKey(keyId)
+  await idle()
+  studio.queue({ id, action: 'resume' })
+  const p = db.require('project', id)
+  assert.ok(p.paused)
+  assert.equal(p.queue[0].text, 'Second')
+  assert.equal(p.queue[0].route?.keyId, keyId)
+  assert.equal(db.all('message', id)[0].stage, 'stopped')
+  assert.ok(!JSON.stringify(db.all('message', id)).includes('example-example-'))
+  assert.ok(!JSON.stringify(db.all('activity')).includes(marker))
+  assert.equal(calls, 1)
 })

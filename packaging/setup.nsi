@@ -16,7 +16,7 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "Artifacts Lab"
 VIAddVersionKey /LANG=1033 "FileDescription" "Artifacts Lab installer"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1033 "LegalCopyright" "Artifacts Lab · local build"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Artifacts Lab - local build"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 !define MUI_ICON "..\dist\icons\lab.ico"
 !define MUI_UNICON "..\dist\icons\lab.ico"
@@ -45,6 +45,9 @@ Var Note
 Var Sheet
 Var Logo
 Var Detail
+Var Integrity
+Var SavedBuild
+Var Migration
 
 ManifestDPIAware true
 BrandingText " "
@@ -89,21 +92,14 @@ Function Detect
   StrCpy $State "conflict"
   StrCpy $Target ""
   StrCpy $Installed ""
+  StrCpy $Migration "no"
+  StrCpy $Integrity "absent"
   IfFileExists "$INSTDIR\Artifacts Lab.exe" done
   IfFileExists "${RUNTIME}\*.*" 0 inspectStart
-  IfFileExists "${APP}" 0 done
-  IfFileExists "${RUNTIME}\resources\app.asar" 0 done
-  IfFileExists "${RUNTIME}\resources\esbuild.exe" 0 done
-  ClearErrors
-  FileOpen $2 "${RUNTIME}\.lab-build" r
-  IfErrors done
-  FileRead $2 $3 13
-  FileClose $2
-  StrCmp $3 "Artifacts Lab" 0 done
-  ClearErrors
-  ${GetFileVersion} "${APP}" $2
-  IfErrors done
-  StrCmp $2 "${VERSION}.0" 0 done
+  nsExec::Exec /TIMEOUT=60000 '"$PLUGINSDIR\VerifyRuntime.exe" "${RUNTIME}"'
+  Pop $Integrity
+  StrCmp $Integrity "0" inspectStart
+  StrCmp $Integrity "10" inspectStart done
 inspectStart:
   IfFileExists "${LINK}" owned
   IfFileExists "$INSTDIR\Uninstall.exe" done
@@ -112,6 +108,7 @@ inspectStart:
     StrCmp $0 "" +2
     Return
   ${EndIf}
+  StrCmp $Integrity "10" done
   StrCpy $State "install"
   IfFileExists "${APP}" 0 checkProfile
   StrCpy $State "register"
@@ -127,6 +124,16 @@ owned:
   ClearErrors
   Call InspectLink
   StrCmp $Target "" done
+  ${If} $Target == "${APP}"
+    StrCpy $Installed "${VERSION}"
+    ${If} $Integrity == "10"
+      StrCpy $State "repair"
+    ${ElseIf} $Integrity == "0"
+      StrCpy $State "current"
+    ${EndIf}
+    Goto checkProfile
+  ${EndIf}
+  StrCmp $Integrity "10" done
   ${GetParent} "$Target" $0
   ${GetFileName} "$0" $1
   StrCmp $Target "$INSTDIR\Versions\$1\Artifacts Lab.exe" 0 done
@@ -151,8 +158,10 @@ owned:
     StrCpy $State "newer"
   ${ElseIf} $2 == 2
     StrCpy $State "upgrade"
-  ${ElseIf} $Target == "${APP}"
-    StrCpy $State "current"
+    StrCpy $3 $Installed 2
+    ${If} $3 == "1."
+      StrCpy $Migration "yes"
+    ${EndIf}
   ${EndIf}
 checkProfile:
   ; Even a portable or npm launch may have moved Personal past this installer.
@@ -161,6 +170,10 @@ checkProfile:
   IfErrors done
   FileRead $0 $1 32
   FileClose $0
+  StrCpy $3 $1 2
+  ${If} $3 == "1."
+    StrCpy $Migration "yes"
+  ${EndIf}
   ${VersionCompare} "$1" "${VERSION}" $2
   ${If} $2 == 1
     ${VersionCompare} "$1" "$Installed" $2
@@ -184,10 +197,22 @@ Function .onInit
   StrCpy $ProfileVersion "$LOCALAPPDATA\Artifacts Lab\Profiles\Personal\host-version.txt"
   ReadEnvStr $TestRoot "ARTIFACTS_LAB_TEST_ROOT"
   ${If} $TestRoot != ""
+    GetFullPathName $TestRoot "$TestRoot"
+    ${GetParent} "$TestRoot" $1
+    GetFullPathName $2 "$TEMP"
+    ${GetFileName} "$TestRoot" $0
+    StrCpy $0 $0 18
+    ${If} $1 != $2
+    ${OrIf} $0 != "ArtifactsLab-test-"
+      SetErrorLevel 3
+      Abort
+    ${EndIf}
     StrCpy $INSTDIR "$TestRoot\Programs\Artifacts Lab"
     StrCpy $StartFolder "$TestRoot\Start Menu\Artifacts Lab"
     StrCpy $ProfileVersion "$TestRoot\Profiles\Personal\host-version.txt"
   ${EndIf}
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\VerifyRuntime.exe "..\out\VerifyRuntime.exe"
   StrCpy $Only "no"
   ${GetParameters} $R0
   ClearErrors
@@ -254,6 +279,11 @@ Function Welcome
   ${ElseIf} $Choice == "newer"
     StrCpy $TitleText "You have a newer version"
     StrCpy $Description "This installer is for ${VERSION}. Open your installed copy to continue."
+  ${ElseIf} $Choice == "repair"
+    StrCpy $TitleText "Repair Artifacts Lab"
+    StrCpy $Description "Some program files are missing or have changed. Quit Lab from the system tray to replace this build with a verified copy."
+    StrCpy $Note "Your apps and settings stay in place. Setup keeps the damaged folder for recovery."
+    StrCpy $ActionText "Repair"
   ${ElseIf} $Choice == "upgrade"
     StrCpy $TitleText "Update Artifacts Lab"
     StrCpy $Description "Your apps, data and settings stay in place. If Lab is open, quit it from the system tray before updating."
@@ -278,6 +308,17 @@ Function Welcome
     ${Else}
       StrCpy $TitleText "Check your installation"
       StrCpy $Description "Setup couldn't verify an existing shortcut or program file. Check Artifacts Lab in Windows Settings under Apps before trying again."
+    ${EndIf}
+  ${EndIf}
+  ${If} $Migration == "yes"
+  ${AndIf} $Choice != "conflict"
+  ${AndIf} $Choice != "protected"
+  ${AndIf} $Choice != "newer"
+  ${AndIf} $Choice != "repair"
+    StrCpy $Description "Your 1.x apps pause for review. Lab asks before backing up and upgrading each library. Older versions cannot open upgraded libraries."
+    StrCpy $Note "Version ${VERSION}  -  Quit Lab from the tray first. Review permissions and schedules again after upgrading."
+    ${If} $Choice == "upgrade"
+      StrCpy $ActionText "Update to 2.0"
     ${EndIf}
   ${EndIf}
   Call RenderPage
@@ -310,20 +351,34 @@ Function ContinueSetup
     Call OpenLab
   ${EndIf}
   ${If} $Choice == "upgrade"
-    ; OPEN_EXISTING, no writes. Windows denies write access to an active image.
-    System::Call 'kernel32::CreateFileW(w "$Target",i 0x40000000,i 7,p 0,i 3,i 0,p 0)p.r0'
-    ${If} $0 P= -1
-      MessageBox MB_ICONINFORMATION "Quit Artifacts Lab from the system tray, then choose Update again. If Lab is closed, check access to the install folder."
+  ${OrIf} $Choice == "repair"
+    Call TargetIdle
+    ${If} $0 != "yes"
+      MessageBox MB_ICONINFORMATION "Quit Artifacts Lab from the system tray, then try again. If Lab is closed, check access to the install folder."
       Abort
     ${EndIf}
-    System::Call 'kernel32::CloseHandle(p r0)'
   ${EndIf}
+FunctionEnd
+
+Function TargetIdle
+  ; OPEN_EXISTING, no writes. Windows denies write access to an active image.
+  IfFileExists "$Target" 0 missing
+  System::Call 'kernel32::CreateFileW(w "$Target",i 0x40000000,i 7,p 0,i 3,i 0,p 0)p.r0'
+  ${If} $0 P= -1
+    StrCpy $0 "no"
+    Return
+  ${EndIf}
+  System::Call 'kernel32::CloseHandle(p r0)'
+missing:
+  StrCpy $0 "yes"
 FunctionEnd
 
 Function Progress
   SetAutoClose true
   ${If} $Choice == "upgrade"
     !insertmacro MUI_HEADER_TEXT "Updating Artifacts Lab" "Preparing version ${VERSION} for your Windows account."
+  ${ElseIf} $Choice == "repair"
+    !insertmacro MUI_HEADER_TEXT "Repairing Artifacts Lab" "Checking and restoring the program files."
   ${Else}
     !insertmacro MUI_HEADER_TEXT "Installing Artifacts Lab" "Preparing version ${VERSION} for your Windows account."
   ${EndIf}
@@ -335,6 +390,11 @@ Function Finish
   StrCpy $TitleText "Artifacts Lab is ready"
   StrCpy $Description "Open your library now or find Artifacts Lab in the Start menu whenever you're ready."
   StrCpy $Note "Version ${VERSION} for Windows"
+  ${If} $Choice == "repair"
+    StrCpy $Note "Your original files are in the Versions folder, marked before-repair."
+  ${ElseIf} $Migration == "yes"
+    StrCpy $Note "Open Lab to review a private backup and upgrade. Choose Later to keep the current library unchanged."
+  ${EndIf}
   StrCpy $ActionText "Open Lab"
   Call RenderPage
 FunctionEnd
@@ -349,13 +409,16 @@ Section "Windows application"
     StrCmp $State "protected" occupied
     StrCmp $State "conflict" occupied
     ${If} $State == "upgrade"
-      ; A registered upgrade requires the explicit Update action.
+    ${OrIf} $State == "repair"
+      ; Both operations require explicit confirmation.
       IfSilent occupied
     ${EndIf}
   ${EndIf}
   SetDetailsPrint none
   CreateDirectory "$INSTDIR\Versions"
+  StrCmp $Choice "repair" extract
   IfFileExists "${APP}" provisioned
+extract:
   GetTempFileName $Stage "$INSTDIR\Versions"
   Delete "$Stage"
   CreateDirectory "$Stage"
@@ -365,6 +428,29 @@ Section "Windows application"
   File /r "${PAYLOAD}\*"
   IfErrors failed
   SetOutPath "$INSTDIR"
+  nsExec::Exec /TIMEOUT=60000 '"$PLUGINSDIR\VerifyRuntime.exe" "$Stage"'
+  Pop $0
+  StrCmp $0 "0" 0 failed
+  ${If} $Choice == "repair"
+    Call Detect
+    StrCmp $State "repair" 0 occupied
+    Call TargetIdle
+    StrCmp $0 "yes" 0 occupied
+    ClearErrors
+    GetTempFileName $SavedBuild "$INSTDIR\Versions"
+    IfErrors failed
+    Delete "$SavedBuild"
+    StrCpy $SavedBuild "$SavedBuild.before-repair"
+    ClearErrors
+    Rename "${RUNTIME}" "$SavedBuild"
+    IfErrors failed
+    Rename "$Stage" "${RUNTIME}"
+    IfErrors restoreBuild
+    Goto success
+restoreBuild:
+    Rename "$SavedBuild" "${RUNTIME}"
+    Goto failed
+  ${EndIf}
   ClearErrors
   Rename "$Stage" "${RUNTIME}"
   IfErrors race
@@ -379,6 +465,8 @@ provisioned:
   StrCmp $State "current" success
   ${If} $Choice == "upgrade"
     StrCmp $State "upgrade" 0 occupied
+    Call TargetIdle
+    StrCmp $0 "yes" 0 occupied
   ${Else}
     StrCmp $State "register" 0 occupied
   ${EndIf}
@@ -436,7 +524,7 @@ occupied:
   SetErrorLevel 3
   Abort
 failed:
-  MessageBox MB_ICONSTOP "Setup could not finish. Check available disk space and access to your local Programs folder." /SD IDOK
+  MessageBox MB_ICONSTOP "Setup could not verify or install the program files. Check disk space, Windows restrictions and access to your local Programs folder." /SD IDOK
   SetErrorLevel 2
   Abort
 success:
@@ -448,6 +536,13 @@ Section "Uninstall"
   StrCpy $StartFolder "$SMPROGRAMS\Artifacts Lab"
   ReadEnvStr $TestRoot "ARTIFACTS_LAB_TEST_ROOT"
   ${If} $TestRoot != ""
+    GetFullPathName $TestRoot "$TestRoot"
+    ${GetParent} "$TestRoot" $1
+    GetFullPathName $2 "$TEMP"
+    ${GetFileName} "$TestRoot" $0
+    StrCpy $0 $0 18
+    StrCmp $1 $2 0 unstop
+    StrCmp $0 "ArtifactsLab-test-" 0 unstop
     StrCpy $StartFolder "$TestRoot\Start Menu\Artifacts Lab"
     StrCmp $INSTDIR "$TestRoot\Programs\Artifacts Lab" unvalid unstop
   ${EndIf}

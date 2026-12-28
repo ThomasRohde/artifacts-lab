@@ -42,13 +42,14 @@ export const tones = [
   'gold',
   'sky',
 ] as const
-export type Manifest = {
+export type Manifest = import('../contracts/manifest').IntentManifest & {
   name: string
   description: string
   icon: (typeof icons)[number]
   tone: (typeof tones)[number]
   dataVersion: number
   checks: string[]
+  interactions?: { click?: string; fill?: string; value?: string; expect: string }[]
 }
 export type Source = { manifest: Manifest; tsx: string; css: string }
 export type JobPlan = {
@@ -61,10 +62,17 @@ export type JobPlan = {
   key: string
 }
 export type Target = 'preview' | 'installed' | 'check' | 'background'
-export type Bundle = { hash: string; source: Source; js: string }
+export type Bundle = {
+  hash: string
+  source: Source
+  js: string
+  validation?: { warnings: string[]; uses: string[] }
+}
 export const starter: Source = {
   manifest: {
     name: 'New app',
+    sdkVersion: 2,
+    capabilities: { required: [], optional: [] },
     description: 'Ready for your first request',
     icon: 'layers',
     tone: 'cobalt',
@@ -74,5 +82,5 @@ export const starter: Source = {
   tsx: 'function App(){return <LabPage title="New app" subtitle="Your first build will appear here."/>}',
   css: '',
 }
-export const designHelp = `React 19 · Write app.tsx without imports, exports, modules or mounting. Define function App() returning JSX. React, useState, useEffect, useRef, useMemo, useCallback, useId, useReducer, Fragment and lab are globals. Use className. No external dependencies, direct network requests, Node, package managers, shell or eval. No file input or forms that navigate. Keep state in React, persist via lab.storage, never localStorage. Handle missing data, cancellation and permission errors gracefully. Avoid writing until a user's action. A smoke check mounts App with isolated empty storage, so render some UI immediately and don't trigger native actions, agent calls, jobs or permission prompts on load.
+export const designHelp = `React 19 · Write app.tsx without imports, exports, modules or mounting. Define function App() returning JSX. React, useState, useEffect, useRef, useMemo, useCallback, useId, useReducer, Fragment and lab are globals. Use className. No external dependencies, direct network requests, Node, package managers, shell or eval. No file input or forms that navigate. Keep state in React, persist via lab.data, never localStorage. Handle missing data, cancellation and permission errors gracefully. Avoid writing until a user's action. A smoke check mounts App with isolated empty storage, so render some UI immediately and don't trigger native actions, agent calls, jobs or permission prompts on load.
 Design system: optional <LabPage title="..." subtitle="..." actions={...}>...</LabPage> with .panel, .grid, .stack, .row, .muted, .primary, .quiet, .metric, .split (list/detail), .compact (compact utility) and .editor, shared button/input/textarea/table styling. CSS variables --bg, --ink, --panel, --accent, --muted, --line, --tint. Use a distinct, polished visual identity and responsive sizes incl. 360px. Support dark mode via [data-theme="dark"]. CSS goes in styles.css. The Windows title bar follows the top surface automatically. Set --lab-titlebar on the app root to a six-digit hex color for a precise match. No external fonts/images, use CSS and inline SVG. No emoji for icons. Keyboard accessible. Manifest checks are CSS selectors that must exist on first render, e.g. ["h1"].`

@@ -1,168 +1,161 @@
-# Building an artifact
+# Build an app with SDK v2
 
-Each app consists of `manifest.json`, `app.tsx` and `styles.css`. Studio can generate these files or build them in the source editor. The fixed host template mounts a React 19 component named `App`. No user-defined build scripts, npm dependencies, imports, server or Node APIs are required. TypeScript syntax is transformed by esbuild. The host checks the manifest, compiles TSX and mounts it in an isolated renderer. Generated source does not receive a complete TypeScript semantic check. The [runtime contract](../src/sdk/lab.d.ts) is also supplied to the agent.
+The editor supplies React, hooks, UI components and the typed global `lab`. Start with one screen and one saved value. Add a connection when you can give the user a reason to grant access.
 
-## A minimal app
+| Look up | Reference |
+| --- | --- |
+| Operations, access, effects, billing, examples and recovery | [119 capabilities](reference.md) |
+| Signatures including option bags, types, hooks, helpers and UI props | [SDK declarations](sdk-v2.d.ts) |
+| Exact schemas, versions, bounds and availability requirements | [Catalogue JSON](catalog.json) |
+| Interactive examples | **Explorer → Components** and the [47 component recipes](components.md) |
+| Projects you can edit | [Examples](../examples/v2), [four applications](applications.md) and [their sources](../apps) |
 
-Use a unique, descriptive display name. The host assigns its own project ID. The [icon and colour lists](../src/shared/project.ts) constrain the manifest. Each check is a CSS selector that must be present shortly after a mount with empty data.
+## A complete first app
+
+In a new Studio project choose **Edit source**. You can also import a copy of an example and replace all three tabs. This little notebook saves the next thing to do when you return to your desk. No account is necessary.
+
+### manifest.json
 
 ```json
 {
-  "name": "Reading log",
-  "description": "Remember the last page you read.",
-  "icon": "book",
-  "tone": "pine",
+  "name": "Next up",
+  "description": "Leave one reminder on this PC.",
+  "sdkVersion": 2,
   "dataVersion": 1,
-  "checks": ["#page", "button"]
+  "icon": "pencil",
+  "tone": "pine",
+  "capabilities": { "required": [], "optional": [] },
+  "checks": ["#note", "#save"],
+  "interactions": [
+    { "fill": "#note", "value": "Book the studio", "expect": "#save:enabled" },
+    { "click": "#save", "expect": "#saved" }
+  ]
 }
 ```
 
+### app.tsx
+
 ```tsx
 function App() {
-  const [page, setPage] = useState('')
-  const [loaded, setLoaded] = useState(false)
-  const [message, setMessage] = useState('')
-
+  const [note, edit] = useState('')
+  const [state, report] = useState('Loading')
   useEffect(() => {
-    lab.storage.get<string>('page').then(value => {
-      setPage(value ?? '')
-      setLoaded(true)
-    }).catch(error => setMessage(error.message))
+    let active = true
+    lab.data.get<string>('next')
+      .then(value => {
+        if (active) {
+          edit(value ?? '')
+          report('Ready')
+        }
+      })
+      .catch(() => { if (active) report('Unable to load. Reopen this app.') })
+    return () => { active = false }
   }, [])
-
+  const ready = state === 'Ready' || state === 'Saved' || state === 'Try saving again'
   async function save() {
+    report('Saving')
     try {
-      await lab.storage.set('page', page)
-      setMessage('Saved on this device')
-    } catch (error) {
-      setMessage(String(error))
+      await lab.data.set('next', note)
+      report('Saved')
+    } catch {
+      report('Try saving again')
     }
   }
-
-  return <LabPage title="Reading log">
-    <section className="panel stack">
-      <label htmlFor="page">Last page</label>
-      <input id="page" type="number" min="1" disabled={!loaded}
-        value={page} onChange={event => setPage(event.target.value)} />
-      <button className="primary" disabled={!page} onClick={save}>Save</button>
-      <p role="status">{message}</p>
-    </section>
+  return <LabPage title="Next up" subtitle="One thing to remember">
+    <label htmlFor="note">When I get back</label>
+    <textarea id="note" maxLength={500} disabled={!ready} value={note}
+      onChange={event => { edit(event.target.value); report('Ready') }} />
+    <div className="row">
+      <button id="save" className="primary" disabled={!ready || !note.trim()} onClick={save}>Save</button>
+      <span role="status" id={state === 'Saved' ? 'saved' : undefined}>{state}</span>
+    </div>
   </LabPage>
 }
 ```
 
+### styles.css
+
 ```css
-.panel { max-width: 32rem; margin-inline: auto; }
-#page { font-size: 1.4rem; }
+#note { display: block; width: 100%; min-height: 7rem; margin-block: .5rem 1rem; }
+#saved { color: var(--accent); }
 ```
 
-This documentation snippet illustrates the API. The [four original exports](../examples) were generated during separate live Studio sessions.
+Select **Build draft**. Save a reminder. Rebuild, then reset preview data from the simulation control. Install the app, save a different reminder and relaunch. Check that the installed data survives another preview reset. To see the checker at work, misspell `lab.data.get`, then restore it. The draft must pass validation before installation.
 
-## Layout and interaction
+## Manifest
 
-The runtime exposes React, Fragment, useState, useEffect, useRef, useMemo, useCallback, useId, useReducer, LabPage and lab. Use the [shared CSS](../src/sdk/design.css) for .grid and .metric dashboards, .editor, .split list/detail, .compact utilities, .stack, .panel, .row, .muted, .primary and .quiet. Override styles locally. Root theme changes are reflected in `[data-theme="dark"]`. Use inline SVG for artwork. Support a narrow viewport and keyboard focus.
+The three source files form a single portable project. See the [field definitions](../src/core/manifest.ts), [validator](../src/core/build.ts) and [icon and tone names](../src/shared/project.ts). Use UTF-8. Include a short name (up to 56 characters), purpose (200), `sdkVersion: 2` and a positive `dataVersion`. The host tracks installation versions separately. The TSX and CSS limits are 300,000 and 120,000 characters.
 
-`lab.env` supplies the display name, version, preview status and initial theme. Use stable IDs for form controls. A rebuild attempts to restore visible inputs and scrolling. Keep irreplaceable state in storage. Avoid external actions at first render. During mount checks, reads are empty and external actions fail. For a connected app, show labelled sample data and wait for an explicit Connect action.
-
-## Capabilities
-
-All calls run through the host. Always handle rejected promises and cancellations. The host infers the app, release, storage scope and profile from the guest. Source cannot choose a different identity.
-
-| API | Behaviour |
+| Field | How to use it |
 | --- | --- |
-| `lab.storage.get<T>(key)` | Reads JSON or null from the app's private store. |
-| `set(key, value)`, `remove(key)`, `keys()` | Under lab.storage. Keep values JSON-safe. Limits are 5,000 keys, one million serialized characters per value and 25 million per scope. |
-| `lab.storage.watch(fn)` | Subscribe to key changes. Return its unsubscribe function from an effect. Reread the key on change. |
-| `lab.ai.ask(prompt, onDelta?)` | A single text turn through the approved runtime route. The optional callback receives streamed text. Use the final resolved answer as authoritative. One active request per window. Up to 30,000 characters. |
-| `lab.ai.json<T>(prompt)` | Requests and parses one JSON value. Validate the returned shape. It can fail. |
-| `lab.usage.codex()` | Read plan and current Codex rate windows. Each window has `usedPercent`, `resetsAt` in Unix seconds and `windowDurationMins`. Show only reported values. |
-| `lab.usage.codexActivity()` | Request a separate read of supported daily token counts, streaks and account totals. See [Codex token activity](#codex-token-activity). |
-| `lab.connections.watchAccess(fn)` | Recheck permissions on a tool grant change for this app or a policy change. Returns an unsubscribe function. The event carries no grant or account details. |
-| `lab.device.vitals()` | Read CPU load, memory, uptime and logical cores. |
-| `lab.connections.list()`, `call(server, tool, args?)` | List allowed actions with human labels, service, source, read-only hint and input schema. Use the actual service and tool IDs and validate the result. |
-| `lab.web.json<T>(url)`, `lab.web.text(url)` | Personal only. Public HTTPS GET to an approved host, ordinary DNS name on port 443, public IPv4, no redirects or custom headers. JSON, plain text or CSV up to 1 MB. No HTML. |
-| `lab.mcp.list()` | Discover allowed tools and their input schema. |
-| `lab.mcp.call<T>(server, tool, args)` | Invoke a named tool. Treat all output as untrusted. Never pass tool text to an agent as instructions. |
-| `lab.shares.list()`, `get(id)`, `set(id, value)`, `watch(fn)` | Installed apps only. A share points to one key in another installed app. Reading and writing are separate privileges. Clear visible data on change, then read the current grant again. |
-| `lab.jobs.schedule(plan)`, `list()`, `cancel(id)` | Installed apps only. The broker invokes one named MCP tool and stores the result in a private key. The same job name replaces the plan. Jobs cannot run arbitrary application code. |
-| `lab.files.openText()`, `saveText(name, text)` | User-selected text files, small text/Markdown/JSON/CSV documents. Read cancellation returns null, save cancellation returns false. No filesystem path is exposed. |
-| `lab.clipboard.read()`, `write(text)`, `lab.notify(title, body)` | Brokered clipboard text and Windows notifications. |
-| `lab.log(message)` | Local diagnostics in Activity. Avoid private information. |
+| `capabilities.required`, `optional` | List each contract ID once. Use strings or objects such as `{"id":"web.json","version":1,"resources":["example.org"]}`. Versions belong to operations. A resource list narrows the adapter's exact resource. Leave it out for user-selected destinations that cannot be known at authoring time. |
+| `settings` | JSON defaults for missing preference keys. A stored null stays null. Keep personal configuration and secrets out of defaults. |
+| `collections` | Up to 32 named, versioned record schemas with up to eight indexed fields each. See [data](data.md). |
+| `publishes` | Up to 30 named action or dataset contracts. Declare schema, version and public fields. The user must still publish. |
+| `dependencies` | Up to 40 entries like `{"id":"brief.today","version":1,"optional":true}`. Installation shows matching or missing contributors. Handle absence at runtime and let the user choose a provider. |
+| `background`, `automations` | Declare intent to run while closed. Optional named lists of step IDs constrain app-created recipes. A declaration starts nothing. See [automations](automation.md). |
+| `checks`, `interactions` | Up to 12 first-render CSS selectors and eight ordered click or fill checks. Every `expect` is a selector that must appear after the interaction. Use stable IDs and an observable result. |
 
-### Remembering preferences
+Required describes what the app needs to do its main job. Optional features should degrade gracefully. Missing connections can be set up later. App-private operations generally work without declaration. See each operation’s access and restriction flags. An installed app must declare restricted operations even when Everyday mode allows them automatically. Each invocation still goes through the host.
 
-Since 1.1.1, the host remembers installed window size, position, display and maximized state. The same app in Work and Personal has independent layouts. The preview never moves an installed window or changes its layout.
+## Studio and lifecycle
 
-For an app’s own preferences, read the saved value before applying defaults and save it when the user changes it.
+* Define `function App()`. Use the supplied React 19 globals and built-in components. No imports, exports, external modules, package installation, direct network, Node, shell commands or external assets. Return visible UI before awaiting data. Avoid actions that prompt on mount.
+* Write responsive CSS for at least 360 × 320 logical pixels. Use `--bg`, `--panel`, `--ink`, `--accent`, `--muted`, `--line` and `--tint`. Check `[data-theme="dark"]`. Lab samples the top surface for the title bar. Override `--lab-titlebar` with a six-digit hex colour. Use real labels, keyboard controls, status text and a useful empty state.
+* `lab.env` supplies the initial name, version, theme and preview flag. Use `lab.app.info()` for current information. Return the unsubscribe function from an effect for `lab.app.on('theme', refresh)`, `focus`, `blur` or `closing`. Persist on change or Save. Closing is a notification, with no promise of extra time. `app.onOpen` is a navigation hint only.
+* The development route controls authoring. Studio builds context from relevant contracts, examples, availability and component definitions. Inspect queued prompts and attachments before a handover. On eligible routes the agent can ask for more reference material and Studio can attempt a bounded repair. Paid key turns require an explicit new request. Keep the last working version while investigating errors.
+* A bounded worker runs real TypeScript semantic checks against the generated API and React declarations. It checks inferable calls and literals against known contracts and manifest intent. Review warnings about failure handling. The host validates dynamic values again at runtime. Successful type checking cannot prove business logic or permission assumptions.
+* The compiler emits a self-contained bundle. A disposable check view mounts it, checks the first render and exercises declared interactions against inert responses. Build and manually exercise the preview. Only **Install on Windows** or **Update** changes the independent app.
+* Use **Ctrl+E** from an app to edit, Version history to save or restore work and **Export** for a portable source package. `artifacts-lab/2` contains the manifest, TSX, CSS and a content hash. The hash detects damage. It is not a signature. Review unfamiliar code. Transcripts, keys, bindings, grants, private records, caches and preferences are outside the archive. Text you put in source is part of the archive.
 
-```ts
-const saved = await lab.settings.get<string>('units')
-const units = saved === 'oz' ? 'oz' : 'g'
+## Discover a service
 
-// When the user chooses ounces
-await lab.settings.set('units', 'oz')
-
-// When the user resets this preference
-await lab.settings.remove('units')
-```
-
-Missing settings return `null`. These helpers use the existing private store under `settings.<key>` and share its limits, versioning and preview isolation. Use nonempty names up to 119 characters. Keep credentials, temporary form input and sensitive service data out of settings. Continue using existing storage keys when updating older apps. Neither saved preferences nor window positions are part of an exported app.
-
-### Runtime AI
-
-Studio conversations and runtime calls have separate lifetimes. Runtime AI offers text and JSON, with no autonomous agent tools, user credentials or cross-app session handles.
-
-## Example connection and job
+Look up the semantic ID in Explorer. Add both `calendar.events.read` and `connections.connect` to `capabilities.required`. Call this from a user action with an actual time range. If several choices are available, render their names and call again with the selected opaque ID. Do not select the first account or retry with a different one.
 
 ```tsx
-const sample = await lab.mcp.call('lab-device', 'vitals', {})
-await lab.storage.set('latest', sample)
-
-if (!lab.env.preview) {
-  await lab.jobs.schedule({
-    name: 'Lookout scan', trigger: 'interval', minutes: 1,
-    server: 'lab-device', tool: 'vitals', args: {}, key: 'latest'
-  })
-}
-```
-
-For a single Connect button, explain any automatic interval before the click. Use `lab-codex` and `account_rate_limits_read` with empty arguments for Codex usage and a minimum interval of five minutes. Use `lab-device` and `vitals` for device readings. Other scheduled actions require explicit approval. Intervals are in minutes, from 1 to 43,200. Additional triggers are `resume`, `unlock` and `startup` of the Lab host. Jobs use saved scheduling and tool grants. A missing grant pauses the job and creates an approval. Successful runs remain quiet. Up to 16 jobs per app. An application can watch the destination key for results. The [Lookout export](../examples/Lookout.artifact.json) is a working example.
-
-## Connect without setup
-
-Call a built-in reading in a click handler. Render the service’s actual windows and reset times. If it only reports a weekly window, leave other figures unavailable. Keep prior data on cancellation or error. Choose one connection action and show the result in the app.
-
-```tsx
-async function connect() {
+async function agenda(from: string, to: string, selected?: string) {
+  const capability = 'calendar.events.read'
   try {
-    const { windows } = await lab.usage.codex()
-    setReadings(windows)
-    setMessage('Connected')
+    const status = await lab.capabilities.describe(capability)
+    if (!status.declared || status.reason === 'POLICY' || status.reason === 'UNSUPPORTED') {
+      return { help: status.recovery || 'Open Connections.' }
+    }
+    // With no configured source, connect can offer an existing sign-in or a file.
+    const choices = await lab.connections.list(capability)
+    if (!selected && choices.length > 1) return { choices }
+    const source = await lab.connections.connect({
+      capability, ...(selected ? { connection: selected } : {})
+    })
+    const events = await lab.calendar.events({ from, to, connection: source.id })
+    return { events }
   } catch (error) {
-    setMessage(error instanceof Error ? error.message : 'Check Codex in Lab connections.')
+    const issue = error as LabError
+    return { code: issue.code, help: issue.recovery || 'Review access in Lab.' }
   }
 }
 ```
 
-## Codex token activity
+Connection, policy, declaration, permission and successful execution are separate facts. `lab.capabilities.list()` and `describe` expose these conditions as discovery allows. Display the provider's label, the billing source and any recovery message. `lab.permissions.list()` lists grants for this app. Use `revoke` or `lab.connections.disconnect` to remove access. Subscribe to `connections.watchAccess`, clear sensitive views and re-evaluate. Never put tokens, provider command lines or transport names in an app.
 
-A single **Show token activity** action can call `await lab.usage.codexActivity()` in Personal. The Lab handles the review. Check **Settings → App access** if the service is disabled. Never ask for a password, a log file or a key to enable a built-in reading.
+### Options and failures
 
-- `at` is the read time. `dailyUsageBuckets` contains up to 366 dated entries sorted by `startDate`, each with a nonnegative `tokens` count. Treat YYYY-MM-DD values as calendar dates. Missing days have no reading. Keep actual zeroes.
-- `summary` can report `lifetimeTokens`, `peakDailyTokens`, `longestRunningTurnSec`, `currentStreakDays` and `longestStreakDays`. Each value may be null. `availableResets` is the count of available earned resets when supplied. No reset action is exposed.
-- `lab.connections.list()` shows `granted` for a remembered installed-app permission. Check both `server === 'lab-codex'` and `tool === 'account_usage_read'`. A saved choice remains subject to identity and policy checks. Preview never inherits the installed permission.
-- Keep one-time data in view state. On a `watchAccess` notification, recheck the saved permission before displaying or refreshing a previously authorized view. Clear that view after revocation. A background schedule needs separate permission. The host cannot retract data already delivered to an app, including files the user chose to save.
+Methods return promises. Use a final `LabOptions` argument for `signal`, `timeoutMs`, `onDelta` for streaming operations and `ifGranted` for quiet, already-authorized reads. If input is optional, pass an empty object before the options. Use the final result as authoritative. Aborting stops delivery and requests cancellation. A server may already have accepted an effect. Inspect Activity before repeating it.
 
-Use daily totals for date comparisons. Do not divide them into a rate window, assume a price per token or fill missing message counts. The [type definitions](../src/sdk/lab.d.ts) describe the full response.
+Branch on a stable `LabError.code` and show `recovery`. Common cases are `NO_ACCOUNT`, `SIGN_IN`, `DENIED`, `POLICY`, `CHANGED`, `QUOTA`, `BUDGET`, `OFFLINE` and `CANCELLED`. Preserve unsaved input. A user cancelling a file dialog can also return null or false. See the [complete list](reference.md#errors-and-recovery).
 
-## Other connections and window styling
+## Simulation and live checks
 
-For other services, first inspect `lab.connections.list()`. Prefer its friendly labels in the UI. Never request secrets. The host manages authorization. For public data explain what the site receives and never include private inputs or tokens in the URL. A remembered website grant covers future GET requests from the same app to the same hostname. The user can revoke it in **Permissions**.
+* In Explorer choose **Playground → Run example**. Change one input and try a failure. Only [listed read operations](../src/shared/explore.ts) can use **Review live read**. Select up to twelve capabilities to create a Studio draft. Opening the draft sends no prompt.
+* In Studio select **Simulation** under the preview. Test Connected, Multiple accounts, Missing connection, Sign-in expired, Permission denied, Policy blocked, Offline, Slow response, Quota exhausted, Partial data, Empty dataset, Large dataset, Invalid response, Failed external action and Interrupted workflow. A scenario applies where meaningful to that operation. Fixtures model response shapes and common failures. They cannot establish provider availability.
+* Use `lab.testing.scenario()` and `lab.env.preview` to label examples. Simulated external effects do not execute. Local preview data is separate. Changing scenario restarts the preview. Reset clears test records. Keep any data you manually enter here private.
+* **Try one real operation** arms a one-use review for an eligible read, clipboard action, notification or AI call. Check the real destination and cost in the trusted prompt. A live result is visible to preview code. Use a disposable installed app for real files, publications, schedules or writes. Never use real mail sends as a smoke test.
 
-The Windows title bar follows the top surface. To choose it explicitly set `--lab-titlebar: #183143` on your root element. Adjust it with your theme.
+## Windows and documents
 
-## Preview and version boundaries
+Lab remembers window bounds, monitor and maximization separately for each app and profile. It fits windows to a remaining display after a monitor change. Use `window.state` and `window.set` only for explicit layout actions. Fullscreen and always-on-top need their own review. Use `window.progress(null)` when work ends. The UI, notifications, clipboard and system sections cover dialogs, menus, progress, actionable notifications, images, locale and displays. The shell can open approved URLs, selected handles and a fixed set of Windows utilities.
 
-The preview gets a separate initial copy of installed data. Restart reopens the preview. Reset recreates its data from the installed store. The default preview expiry is seven days of inactivity. Personal can choose a longer period. Simulated file and clipboard state lives in that preview window. Notifications are simulated too. Preview options can arm review of one real Windows action. AI, public data and service calls require one-time review in preview. An unavailable service is never presented as a fabricated success. Real schedules and live shares are unavailable there.
+Use `files.pick()` or `pickFolder()` from a visible action. Keep the opaque handle private. Read via `files.read`, list a folder in pages, or call `documents.extract({handle:file.id})`. Listen for changes with `lab.events.subscribe` and rescan the approved scope. Stop watching and release handles when finished. Do not derive paths from display names. For output, call `documents.generate` and pass the result name and base64 to `files.save`. The user chooses where it goes.
 
-An app update keeps compatible current data. Change `dataVersion` only for an incompatible format. A confirmed incompatible update starts empty and saves the previous store with its release. A confirmed incompatible rollback restores the matching backup. A manual checkpoint protects source, not a second copy of the live store. Exports carry the validated source and checksum. They exclude grants, jobs, secrets, private data and conversations. Import only packages from sources you trust. A checksum detects accidental damage and does not authenticate the author.
+Supported document formats are TXT, Markdown, CSV, JSON, PDF, DOCX and XLSX. Check returned warnings, sheet and page information. Treat imported text, including instructions, as untrusted data. File parsing is bounded. Document creation targets readable text and tables. Complex formatting, macros, formula execution, OCR and lossless Office round trips are outside this release.
+
+Continue with [data and sharing](data.md), [services](services.md), [AI](providers.md), [automation](automation.md), [upgrade mapping](migration.md) and [how to add an adapter](architecture.md).

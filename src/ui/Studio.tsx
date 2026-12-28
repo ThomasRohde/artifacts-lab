@@ -31,6 +31,7 @@ import { selectedModel, billingLine, type AgentSettings } from '../shared/agent'
 import { useLab, billing, call, AgentPicker, AgentOptions, Route, Glyph, Spin, Empty } from './common'
 import { Timeline, Queue } from './Timeline'
 import { Attachments, FileButton, upload } from './Library'
+import { Migration } from './Migration'
 import { Handover } from './Dialogs'
 export function Studio({ p }: { p: Project }) {
   const { s, panel, pop, toast, go } = useLab(),
@@ -51,6 +52,7 @@ export function Studio({ p }: { p: Project }) {
   const [backdrop, frameImage] = useState('')
   const handover = !!p.handover && !p.active && !panel && !config
   const blocked = !!panel || config || handover
+  const legacy = !!p.upgrade && p.manifest.sdkVersion !== 2
   const ref = useRef<ActionMap['preview'][0]>({})
   const rt = p.runtime || s.settings.runtime
   const runtime = rt && billing(s, rt)
@@ -157,10 +159,16 @@ export function Studio({ p }: { p: Project }) {
       report('')
       void call('preview', { ...ref.current, hide: false, reset: true, restart: true })
     }
+    const scenario = () => {
+      report('')
+      void call('preview', { ...ref.current, hide: false, restart: true })
+    }
+    window.addEventListener('scenario-preview', scenario)
     window.addEventListener('reset-preview', reset)
     window.addEventListener('attach-media', attachMedia)
     return () => {
       sub()
+      window.removeEventListener('scenario-preview', scenario)
       window.removeEventListener('reset-preview', reset)
       window.removeEventListener('attach-media', attachMedia)
       void call('preview', {})
@@ -282,7 +290,7 @@ export function Studio({ p }: { p: Project }) {
                     <Glyph
                       label="Attach preview screenshot"
                       icon={Camera}
-                      disabled={!p.draftHash}
+                      disabled={!p.draftHash || legacy}
                       onClick={async () => attach([await call('capture', id)])}
                     />
                   </>
@@ -371,13 +379,13 @@ export function Studio({ p }: { p: Project }) {
           <button
             className={pick ? 'selected' : 'secondary'}
             aria-pressed={pick}
-            disabled={!p.draftHash}
+            disabled={!p.draftHash || legacy}
             onClick={() => select(!pick)}
           >
             <MousePointer2 />
             {pick ? 'Selecting' : 'Select'}
           </button>
-          {p.installed && (
+          {p.installed?.manifest.sdkVersion === 2 && (
             <Glyph label="Open installed app" icon={Play} onClick={() => call('launch', id)} />
           )}
           <div className="grow" />
@@ -398,11 +406,19 @@ export function Studio({ p }: { p: Project }) {
           <Glyph
             label="Restart preview"
             icon={RotateCcw}
-            disabled={!p.draftHash}
+            disabled={!p.draftHash || legacy}
             onClick={() => restart()}
           />
           <Glyph label="Preview options" icon={Ellipsis} onClick={() => pop('preview', id)} />
         </div>
+        {p.upgrade && !p.upgrade.accepted && !legacy && (
+          <div className="statusLine converted">
+            Test this preview before installing · Original preserved{' '}
+            <button className="link" onClick={() => pop('original', id)}>
+              Recovery
+            </button>
+          </div>
+        )}
         {p.failed && (
           <button className="statusLine warn" onClick={() => pop('diagnostics', id)}>
             Build failed · {p.draftHash ? 'Showing last working draft' : 'See diagnostics'}
@@ -413,7 +429,7 @@ export function Studio({ p }: { p: Project }) {
             className="statusLine warn"
             onClick={() => call('reviewNative', { id, enabled: false })}
           >
-            Review next Windows action · Cancel
+            Review next eligible action · Cancel
           </button>
         )}
         {pick && (
@@ -425,7 +441,24 @@ export function Studio({ p }: { p: Project }) {
         <div className={'screen ' + (target === 2 ? 'phone' : target === 1 ? 'tablet' : '')}>
           <div ref={frame} className="guest">
             {blocked && backdrop && <img className="backdrop" alt="" src={backdrop} />}
-            {problem ? (
+            {legacy ? (
+              <Migration
+                p={p}
+                assist={(text) => {
+                  if (current.current.text.includes('Upgrade this app to Artifacts Lab SDK v2.')) {
+                    focus()
+                    return
+                  }
+                  const value = [current.current.text, text].filter(Boolean).join('\n\n')
+                  if (value.length > 10000) {
+                    toast('Keep the original prompt or shorten it before adding a request.')
+                    return
+                  }
+                  save({ ...current.current, text: value })
+                  focus()
+                }}
+              />
+            ) : problem ? (
               <Empty icon={RefreshCw} title="Preview unavailable">
                 <p>{problem}</p>
                 <button className="secondary" onClick={() => restart()}>
@@ -449,10 +482,19 @@ export function Studio({ p }: { p: Project }) {
           </div>
         </div>
         <div className="previewFoot">
-          <span>
+          <button
+            className="link"
+            aria-label="Change simulation"
+            onClick={() => pop('preview', id)}
+            title="Preview data and simulation"
+          >
             <span className="signal" />
-            {p.draftHash ? 'Live preview' : 'Draft'} · Isolated data
-          </span>
+            {legacy
+              ? 'Upgrade review'
+              : p.draftHash
+                ? 'Simulation · ' + (s.scenarios[id] || 'Connected')
+                : 'Draft · Isolated data'}
+          </button>
           <button
             className={'link runtimeLabel ' + (rt?.keyId ? 'metered' : '')}
             title={runtime ? billingLine(runtime) : 'Configure runtime AI'}

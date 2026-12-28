@@ -1,0 +1,31 @@
+# Changelog
+
+## [2.0.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) · 28 December 2026
+
+### Breaking changes
+
+* SDK v2 uses semantic operations with versioned schemas, stable errors and host-selected connections. The 1.x execution surface, including raw connector calls, provider-specific usage APIs, shared keys and legacy jobs, is retired. See [the mapping and recovery instructions](docs/migration.md).
+* Back up a 1.x library before upgrading. Existing app source, private data and the pre-upgrade profile have distinct recovery paths. Review converted code in Studio before installation. Old grants and jobs confer no v2 authority.
+* The 2.x updater stays within its installed major. The x64 installer has a distinct filename, so upgrading from 1.2.2 requires a manual installation. [Distribution details](docs/packaging.md#update-trust-and-the-major-boundary).
+
+### Added
+
+* [Capability Explorer](docs/reference.md), interactive examples, a [component gallery](docs/components.md), generated TypeScript, declaration checks, semantic diagnostics, repair guidance, isolated previews and smoke tests.
+* Profile-scoped, revocable access to approved accounts, local snapshots, services and devices. AI model and usage discovery, cost provenance, managed tasks and distinct billing routes. [Provider support](docs/providers.md).
+* Window and desktop controls, selected file and folder handles, text and image clipboard operations, seven document formats and offline document processing.
+* [Typed collections](docs/data.md), transactions, indexing, full-text and semantic retrieval, migrations, backups, published datasets, bounded query actions and app navigation.
+* [Automations](docs/automation.md) with schedules, events, reviewed background permissions, step history and interruption recovery.
+* [Four installable apps](docs/applications.md), a fictional exercise pack and a fifth provider example. Six additional offline narrated lessons bring the Guide to nine demonstrations.
+
+### Changed
+
+* Studio selects agent context from the registry and checks code before advancing the working build. Failed changes leave a usable previous version. Handover and quota decisions preserve the selected route and queued work.
+* The compact Library supports an expanded navigation option. Title bars and window placement follow the app. Approval controls stay accessible in narrow windows.
+* The installer validates versioned files, offers repair, protects unexpected files and coordinates with the offline npm launcher. Both use the same per-profile source and data outside npm caches.
+* Activity distinguishes provider readings, local measurements and estimates. Search scores are independent of records in other apps and previews. Restoring a window applies placement before showing its content.
+
+Read the [release notes](docs/release-2.0.0.md), [verification matrix](docs/verification.md) and [security model](SECURITY.md) for availability and limits.
+
+## 1.2.2
+
+The [previous Windows release](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v1.2.2) introduced the compact title bar, navigation and Library density retained in 2.0.

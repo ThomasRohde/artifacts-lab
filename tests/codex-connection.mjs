@@ -13,6 +13,7 @@ import { Broker } from '../src/core/broker.ts'
 import { policyFor } from '../src/core/policy.ts'
 import { Connectors } from '../src/core/connectors.ts'
 import { hashSource } from '../src/core/build.ts'
+import { obj, str, count, bool } from '../src/contracts/schema.ts'
 import { starter } from '../src/shared/project.ts'
 const root = isolated('codex-connection', { fresh: true })
 const policy = policyFor('Personal', root)
@@ -26,11 +27,12 @@ const broker = new Broker(db, connectors, gateway, {
   attention: noop,
   native: noop,
   storage: noop,
-  shares: noop,
 })
 const p = db.add('Read word count', { provider: 'codex' }, 'studio')
-const hash = hashSource(starter)
-db.publishDraft(p.id, { hash, source: starter, js: '/*fixture*/' }, p.goal)
+const source = structuredClone(starter)
+source.manifest.capabilities.optional = ['services.invoke']
+const hash = hashSource(source)
+db.publishDraft(p.id, { hash, source, js: '/*fixture*/' }, p.goal)
 db.release(p.id, hash)
 const caller = {
   appId: p.id,
@@ -72,30 +74,48 @@ try {
   const tool = gateway.connections[0].public
   assert.equal(tool.tool, 'count_words')
   assert.equal(tool.server, 'codex.' + server)
-  const exec = () => broker.call(caller, 'tool', [tool.server, tool.tool, { text: 'one two three' }])
-  const denied = exec()
+  broker.services.map({
+    title: 'Word count',
+    description: 'Count the words in a sample sentence',
+    type: 'service',
+    server: tool.server,
+    operation: tool.tool,
+    input: obj({ text: str }),
+    output: obj({ count, clean: bool }),
+  })
+  const [service] = await broker.invoke(caller, 'services.list')
+  assert.equal(service.name, 'Word count')
+  const exec = () =>
+    broker.invoke(caller, 'services.invoke', { action: service.id, input: { text: 'one two three' } })
+  const verify = async (choice) => {
+    const req = exec()
+    await new Promise((resolve) => setImmediate(resolve))
+    const [a] = broker.approvals()
+    assert.ok(a.detail.includes('one two three') && a.onceOnly && !a.yolo)
+    assert.throws(() => broker.respond(a.id, 'allow'))
+    broker.respond(a.id, choice)
+    if (choice === 'deny') await assert.rejects(req, { code: 'DENIED' })
+    else assert.equal((await req).count, 3)
+    assert.deepEqual(db.all('grant', p.id), [])
+  }
+  await verify('deny')
   assert.equal(processes, 1)
-  broker.respond(broker.approvals()[0].id, 'deny')
-  await assert.rejects(denied, /denied/)
-  assert.equal(processes, 1)
-  const accepted = exec()
-  const a = broker.approvals()[0]
-  assert.ok(a.detail.includes('one two three'))
-  broker.respond(a.id, 'allow')
-  assert.equal((await accepted).count, 3)
+  await verify('once')
   assert.equal(processes, 2)
-  assert.equal((await exec()).count, 3)
+  await verify('once')
   assert.equal(processes, 3)
-  assert.equal(db.all('grant', p.id)[0].binding, gateway.connections[0].fingerprint)
+  const current = gateway.connections[0].fingerprint
   gateway.connections[0].fingerprint = 'changed'
-  await assert.rejects(exec(), /changed/)
+  await assert.rejects(exec(), { code: 'CHANGED' })
   assert.equal(processes, 3)
+  gateway.connections[0].fingerprint = current
   db.setPolicy('codexTools', false)
   broker.reconcile()
   assert.ok(!connectors.tools.find((t) => t.server === tool.server))
-  await assert.rejects(exec(), /policy|blocked|disabled|off/i)
+  await assert.rejects(exec(), { code: 'CHANGED' })
+  assert.equal(processes, 3)
   console.log(
-    'PASS real Codex CLI discovery and tool calls. Local word count only. Denied, remembered, changed binding and disabled by policy. No model turn.',
+    'PASS real Codex CLI discovery and tool calls. Local word count only. Denied, explicitly approved twice, changed binding and disabled by policy. No model turn.',
   )
 } finally {
   childProcess.spawn = orig

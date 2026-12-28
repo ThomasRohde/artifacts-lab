@@ -56,8 +56,13 @@ export function cleanEnv() {
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
   }
 }
+// Recognizable provider secrets and credential-bearing URLs are never accepted as content.
+const credentials =
+  /\b(?:sk-[a-zA-Z0-9_-]{16,}|github_pat_[\w-]{25,}|gh[pousr]_[\w-]{24,}|AIza[\w-]{25,}|ya29\.[\w.-]{16,}|xox[baprs]-[\w-]{12,}|AKIA[A-Z0-9]{16})/
+const privateMaterial =
+  /-----BEGIN [\w ]*PRIVATE KEY-----|\bbearer\s+[a-z0-9._~+\/-]{8,}|eyJ[\w-]{6,}\.[\w-]{4,}\.[\w-]{8,}|[?&](?:access_token|refresh_token|client_secret|x-amz-signature|x-goog-signature|sig)=[^&#\s"']{8,}/i
 export function rejectCredential(text: string) {
-  if (/\b(?:sk-[a-zA-Z0-9_-]{16,}|github_pat_[\w-]{25,}|gh[pousr]_[\w-]{24,}|AIza[\w-]{25,})/.test(text))
+  if (credentials.test(text) || privateMaterial.test(text))
     throw Error('Possible API credential. Remove it and use Connections for supported keys.')
 }
 // An approval is transient. Show the actual destination and full inputs,
@@ -65,12 +70,19 @@ export function rejectCredential(text: string) {
 // account masking. Neither the approval text nor tool inputs go into grants.
 export function forReview(value: unknown) {
   return String(value instanceof Error ? value.message : value)
+    .replace(/-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*$/i, '[private key withheld]')
     .replace(
-      /\b(?:github_pat_[\w-]{15,}|sk-[\w-]{8,}|AIza[\w-]{20,}|gh[pousr]_[\w-]{12,}|eyJ[\w.-]{25,})/gi,
+      /([?&](?:access_token|refresh_token|client_secret|x-amz-signature|x-goog-signature|sig)=)[^&#\s"']+/gi,
+      '$1[redacted]',
+    )
+    .replace(/\bbearer\s+[a-z0-9._~+\/=-]+/gi, 'Bearer [redacted]')
+    .replace(/eyJ[\w-]{6,}\.[\w-]{4,}\.[\w-]{8,}/g, '[redacted]')
+    .replace(
+      /\b(?:ya29\.[\w.-]{12,}|xox[baprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}|github_pat_[\w-]{15,}|sk-[\w-]{8,}|AIza[\w-]{20,}|gh[pousr]_[\w-]{12,}|eyJ[\w.-]{25,})/gi,
       '[redacted]',
     )
     .replace(
-      /((?:bearer|authorization|access[_-]?token|password|api[_-]?key|client[_-]?secret)["'\s:=]+)[^\s,;"']+/gi,
+      /((?:bearer|authorization|(?:access|refresh)[_-]?token|password|api[_-]?key|client[_-]?secret)["'\s:=]+)[^\s,;"']+/gi,
       '$1[redacted]',
     )
     .replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
@@ -79,7 +91,7 @@ export function serviceData(value: unknown) {
   const text = JSON.stringify(value ?? null)
   rejectCredential(text)
   if (
-    /"(?:(?:api[-_]?key|password|authorization|access[-_]?token|refresh[-_]?token|client[-_]?secret|private[-_]?key))"\s*:|\bbearer\s+[a-z0-9._-]{8,}|eyJ[\w.-]{25,}|-----BEGIN [\w ]*PRIVATE KEY-----/i.test(
+    /"(?:(?:api[-_]?key|password|authorization|access[-_]?token|refresh[-_]?token|client[-_]?secret|private[-_]?key))"\s*:|\bbearer\s+[a-z0-9._-]{8,}|(?<![a-z0-9+/_-])eyJ[\w.-]{25,}|eyJ[\w-]{6,}\.[\w-]{4,}\.[\w-]{8,}|-----BEGIN [\w ]*PRIVATE KEY-----/i.test(
       text,
     )
   )
@@ -89,7 +101,7 @@ export function serviceData(value: unknown) {
   return text
 }
 export function redact(value: unknown) {
-  return forReview(value)
+  return forReview(String(value instanceof Error ? value.message : value).slice(0, 8192))
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[account]')
     .replaceAll(homedir(), '%USERPROFILE%')
     .slice(0, 3200)

@@ -5,6 +5,11 @@ function Get-LabElement([System.Diagnostics.Process]$Process,[string]$Name,[int]
  do {
  $Process.Refresh()
  if($Process.HasExited){throw "Lab closed with code $($Process.ExitCode)"}
+ if($Process.MainWindowHandle -eq [IntPtr]::Zero){
+   Show-LabFixture $Process 'Artifacts Lab · Personal'
+   Show-LabFixture $Process 'Artifacts Lab Setup'
+   Show-LabFixture $Process 'Upgrade Personal to Artifacts Lab 2.0?'
+ }
  if($Process.MainWindowHandle -ne 0){
  $root=[System.Windows.Automation.AutomationElement]::FromHandle($Process.MainWindowHandle)
  if($root){
@@ -39,4 +44,43 @@ function Get-LabTestPath([string]$TestRoot) {
  $tmp=[System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\')
  if(([System.IO.Path]::GetDirectoryName($dir) -ne $tmp) -or ((Split-Path $dir -Leaf) -notmatch '^ArtifactsLab-test-[\w-]+$')){throw 'Expected isolated profile path'}
  return $dir
+}
+
+# Only expose the interactive fixture under test. Background helpers always stay hidden.
+if(!('LabInteractiveFixture' -as [type])){
+ Add-Type -TypeDefinition @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class LabInteractiveFixture {
+ public delegate bool Visit(IntPtr hwnd, IntPtr extra);
+ [DllImport("user32.dll")] static extern bool EnumWindows(Visit fn, IntPtr extra);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder title, int size);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+ [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int how);
+ public static void Show(uint pid, string title) {
+   EnumWindows(delegate(IntPtr hwnd,IntPtr extra) {
+      uint owner;
+      GetWindowThreadProcessId(hwnd,out owner);
+      if(owner!=pid) return true;
+      var name = new StringBuilder(240);
+      if(GetWindowText(hwnd,name,name.Capacity)==0) return true;
+      if(title!=null && name.ToString()==title && !IsWindowVisible(hwnd)) ShowWindowAsync(hwnd,5);
+      return true;
+   }, IntPtr.Zero);
+ }
+}
+"@
+}
+function Show-LabFixture([System.Diagnostics.Process]$Client,[string]$Title) {
+ if(!$env:ARTIFACTS_LAB_TEST_ROOT -or $Client.HasExited){return}
+ $dir=Get-LabTestPath $env:ARTIFACTS_LAB_TEST_ROOT
+ $builds=[System.IO.Path]::GetFullPath("$PSScriptRoot\..\release\")
+ if($Client.Path -and ($Client.Path.StartsWith("$dir\Programs\Artifacts Lab\") -or $Client.Path.StartsWith($builds))){
+   [LabInteractiveFixture]::Show($Client.Id, $Title)
+ }
+}
+function Show-LabShortcut([string]$Exe,[string]$Title='Artifacts Lab · Personal'){
+ Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe -and [IntPtr]::Zero -eq $_.MainWindowHandle } | ForEach-Object { Show-LabFixture $_ $Title }
 }

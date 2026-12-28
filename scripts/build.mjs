@@ -1,7 +1,18 @@
 import { build } from 'esbuild'
-import { copyFileSync, mkdirSync, existsSync } from 'node:fs'
+import { copyFileSync, mkdirSync, existsSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs'
 import { build as render } from 'vite'
 mkdirSync('dist', { recursive: true })
+mkdirSync('dist/reader', { recursive: true })
+for (const file of ['pdf.mjs', 'pdf.worker.mjs'])
+  copyFileSync('node_modules/pdfjs-dist/build/' + file, 'dist/reader/' + file)
+await build({
+  bundle: true,
+  entryPoints: ['src/documents/reader.ts'],
+  outfile: 'dist/reader/reader.js',
+  format: 'iife',
+  target: 'chrome140',
+  minify: true,
+})
 const host = {
   bundle: true,
   format: 'cjs',
@@ -19,14 +30,32 @@ for (const [source, dest] of [
   if (existsSync('src/' + source + '.ts'))
     await build({ ...host, entryPoints: ['src/' + source + '.ts'], outfile: 'dist/' + dest + '.cjs' })
 }
-await build({
+const runtime = await build({
   bundle: true,
   entryPoints: ['src/sdk/runtime.tsx'],
-  outfile: 'dist/runtime.js',
+  outdir: 'dist',
+  format: 'esm',
+  target: 'chrome140',
+  splitting: true,
+  chunkNames: 'part-[name]-[hash]',
+  metafile: true,
   define: { 'process.env.NODE_ENV': '"production"' },
   minify: true,
 })
-for (const file of ['design.css', 'lab.d.ts']) copyFileSync('src/sdk/' + file, 'dist/' + file)
+const parts = Object.keys(runtime.metafile.outputs)
+  .map((file) => file.split('/').pop())
+  .filter((name) => name.startsWith('part-') && name.endsWith('.js'))
+if (existsSync('dist/parts.json')) {
+  const prev = JSON.parse(readFileSync('dist/parts.json', 'utf8'))
+  for (const name of prev)
+    if (/^part-[\w-]+\.js$/.test(name) && !parts.includes(name) && existsSync('dist/' + name))
+      unlinkSync('dist/' + name)
+}
+writeFileSync('dist/parts.json', JSON.stringify(parts))
+writeFileSync(
+  'dist/design.css',
+  ['design', 'toolkit'].map((f) => readFileSync('src/sdk/' + f + '.css', 'utf8')).join('\n'),
+)
 if (existsSync('index.html'))
   await render({
     base: './',

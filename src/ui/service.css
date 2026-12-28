@@ -1,0 +1,117 @@
+.services .setupServices {
+  padding: 0 20px;
+  margin-bottom: 12px;
+}
+.services .setupServices > .row {
+  padding: 18px 0;
+  gap: 14px;
+}
+.services .row .serviceIcon {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--blue) 9%, transparent);
+  color: var(--blueText);
+}
+.services .serviceIcon svg {
+  width: 20px;
+}
+.services b,
+.services summary {
+  font-weight: 600;
+}
+.services small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.services .setupServices > .linkedSource {
+  padding: 11px 6px 11px 54px;
+}
+.linkedSource svg,
+.serviceNote svg {
+  flex-shrink: 0;
+}
+.serviceNote {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  gap: 7px;
+  margin: 12px 0 22px;
+}
+.serviceNote svg {
+  color: var(--green);
+}
+.services .serviceSection {
+  padding: 0 20px;
+  margin-bottom: 10px;
+}
+.services .serviceSection > summary {
+  display: flex;
+  list-style: none;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  cursor: pointer;
+}
+.services .serviceSection > summary::after {
+  content: '';
+  margin-left: auto;
+  margin-right: 8px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(45deg);
+}
+.services .serviceSection[open] > summary::after {
+  transform: rotate(225deg);
+}
+.services .serviceSection > summary svg {
+  width: 18px;
+  color: var(--muted);
+}
+.services .accountGroup {
+  border-width: 1px 0 0;
+  padding: 0 0 12px;
+  border-radius: 0;
+  margin: 0;
+}
+.services .accountGroup .row {
+  padding: 10px 0;
+}
+.serviceFields {
+  display: grid;
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.schemaPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.schemaPair textarea {
+  font:
+    13px/1.5 Consolas,
+    monospace;
+}
+@media (max-width: 850px) {
+  .services .setupServices > .row {
+    gap: 9px;
+  }
+  .services .row .serviceIcon {
+    display: none;
+  }
+  .services .setupServices > .linkedSource {
+    padding-left: 12px;
+  }
+}

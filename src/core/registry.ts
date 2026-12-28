@@ -1,3 +1,6 @@
+import type { RuntimeTask } from '../shared/credentials'
+import type { Flow, Execution } from '../shared/workflow'
+import { initCollections, clearCollections, dumpData, restoreData } from './collections'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import {
@@ -35,6 +38,9 @@ type Kinds = {
   project: Project
   activity: Activity
   job: Job
+  task: RuntimeTask
+  flow: Flow
+  execution: Execution
   grant: Grant
   share: Share
   server: Server
@@ -53,6 +59,7 @@ export class Registry {
    CREATE TABLE IF NOT EXISTS blobs(hash TEXT PRIMARY KEY,kind TEXT NOT NULL,created INTEGER NOT NULL,payload BLOB NOT NULL);
    CREATE TABLE IF NOT EXISTS storage(app TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(app,scope,key));
    CREATE TABLE IF NOT EXISTS settings(id TEXT PRIMARY KEY,value TEXT NOT NULL);`)
+    initCollections(this.db)
     if (policy.profile === 'Personal') {
       const limits = this.settings().limits
       for (const key of switches) if (typeof limits?.[key] === 'boolean') policy[key] = limits[key]!
@@ -95,6 +102,7 @@ export class Registry {
         this.put('project', p)
       }
     }
+    for (const project of this.all('project')) this.protectLegacy(project.id)
     for (const job of this.all('job'))
       if (job.busy) {
         job.busy = false
@@ -170,7 +178,10 @@ export class Registry {
   saveWindowState(id: string, value: unknown) {
     const key = 'window:' + id
     if (value === undefined) this.db.prepare('DELETE FROM settings WHERE id=?').run(key)
-    else this.db.prepare('INSERT OR REPLACE INTO settings(id,value) VALUES(?,?)').run(key, JSON.stringify(value))
+    else
+      this.db
+        .prepare('INSERT OR REPLACE INTO settings(id,value) VALUES(?,?)')
+        .run(key, JSON.stringify(value))
   }
   settings(): Settings {
     const row = this.db.prepare("SELECT value FROM settings WHERE id='user'").get()
@@ -337,11 +348,121 @@ export class Registry {
       schema: p.manifest.dataVersion,
     })
   }
+  // Back up before retiring any 1.x privileges. No source from a legacy bundle is evaluated.
+  protectLegacy(id: string) {
+    const p = this.require('project', id)
+    const source = p.draftHash || p.installed?.hash
+    if (
+      p.upgrade ||
+      !source ||
+      (p.manifest.sdkVersion === 2 && (!p.installed || p.installed.manifest.sdkVersion === 2))
+    )
+      return
+    const saved = this.bundle(source)
+    if (p.installed) this.bundle(p.installed.hash)
+    this.atomic(() => {
+      const keys = this.keys(id, 'installed').length
+      const prior = this.db
+        .prepare("SELECT key,value FROM storage WHERE app=? AND scope='preview' ORDER BY rowid")
+        .all(id)
+      const grants = this.all('grant', id),
+        jobs = this.all('job', id)
+      const shares = this.all('share').filter((s) => s.target === id || s.owner === id)
+      const backup = (raw: string) => this.writeBlob(digest('data:' + raw), 'data', raw)
+      p.upgrade = {
+        at: Date.now(),
+        source,
+        draft: p.draftHash,
+        installed: p.installed,
+        data: backup(dumpData(this.db, id)),
+        keys,
+        preview: backup(JSON.stringify(prior)),
+        previewKeys: prior.length,
+        grants: grants.length,
+        shares: shares.length,
+        jobs: jobs.length,
+      }
+      for (const g of grants) this.delete('grant', g.id)
+      for (const g of shares) this.delete('share', g.id)
+      for (const j of jobs)
+        this.put('job', {
+          ...j,
+          busy: false,
+          enabled: false,
+          error: 'From SDK v1. Recreate in Automations after review.',
+        })
+      this.clearData(id, 'preview')
+      delete p.previewAt
+      p.access = 'ask'
+      delete p.askFor
+      if (p.queue.length) p.paused = true
+      p.manifest = saved.source.manifest
+      p.draftHash = source
+      this.put('project', p)
+      this.log(
+        'done',
+        'Original preserved · ' + p.manifest.name,
+        keys + ' installed values. Review the SDK v2 upgrade in Studio.',
+        id,
+      )
+    })
+  }
+  checkOriginal(id: string) {
+    const p = this.require('project', id)
+    const u = p.upgrade
+    if (!u) throw Error('No matching SDK v1 backup.')
+    if (u.installed) this.bundle(u.installed.hash)
+    for (const k of [u.data, u.preview]) {
+      const raw = this.readBlob(k, 'data')
+      if (digest('data:' + raw) !== k)
+        throw Error('Backup integrity check failed. The current version was kept.')
+    }
+    return this.bundle(u.source).source
+  }
+  rollbackUpgrade(id: string) {
+    const p = this.require('project', id),
+      u = p.upgrade
+    if (!u || p.active || p.archived) throw Error('Finish current tasks before recovery.')
+    const old = this.checkOriginal(id)
+    return this.atomic(() => {
+      if (p.installed?.manifest.sdkVersion === 2) {
+        this.saveData(id, 'Before SDK v1 recovery')
+      }
+      if (p.draftHash && p.manifest.sdkVersion === 2)
+        this.checkpoint(p, 'Draft before SDK v1 recovery', true)
+      this.restoreSnapshot(id, u.data)
+      this.clearData(id, 'preview')
+      for (const grant of this.all('grant', id)) this.delete('grant', grant.id)
+      for (const flow of this.all('flow', id)) this.delete('flow', flow.id)
+      p.draftHash = u.source
+      p.installed = u.installed
+      p.manifest = old.manifest
+      p.access = 'ask'
+      delete p.askFor
+      delete p.failed
+      delete p.previewAt
+      delete u.accepted
+      delete u.reviewed
+      if (p.queue.length) p.paused = true
+      p.modified = Date.now()
+      this.put('project', p)
+      this.log(
+        'done',
+        'Restored original · ' + p.manifest.name,
+        'SDK v1 source and private data restored for review. No access restored.',
+        id,
+      )
+      return p
+    })
+  }
+
   restoreDraft(id: string, version: string) {
     const v = this.require('version', version),
       p = this.require('project', id)
     if (v.appId !== id || p.active || v.kind === 'release')
       throw Error('Finish the running request before restoring this draft.')
+    if (this.bundle(v.hash).source.manifest.sdkVersion !== 2)
+      throw Error('This checkpoint uses SDK v1. Use the original recovery controls in Version history.')
     return this.publishDraft(id, this.bundle(v.hash), 'Restored · ' + v.label)
   }
   ensurePreview(id: string, reset = false) {
@@ -349,17 +470,48 @@ export class Registry {
     if (reset || !p.previewAt || p.previewAt < Date.now() - this.retention().previewDays * dayMs) {
       this.atomic(() => {
         this.clearData(id, 'preview')
-        this.db
-          .prepare(
-            "INSERT INTO storage SELECT app,'preview',key,value FROM storage WHERE app=? AND scope='installed'",
-          )
-          .run(id)
       })
     }
     p.previewAt = Date.now()
     this.put('project', p)
   }
+  saveData(id: string, label: string) {
+    const p = this.require('project', id)
+    if (!p.installed) throw Error('Install this app first.')
+    const list = this.all('version', id).filter((v) => v.kind === 'manual' && v.data)
+    if (list.length >= 12)
+      throw Error('Manage this app’s data checkpoints in History before making another.')
+    const raw = dumpData(this.db, id)
+    const data = this.writeBlob(digest('data:' + raw), 'data', raw)
+    return this.put('version', {
+      id: randomUUID(),
+      appId: id,
+      hash: p.installed.hash,
+      label,
+      at: Date.now(),
+      kind: 'manual',
+      schema: p.installed.manifest.dataVersion,
+      data,
+    }).id
+  }
+  restoreSnapshot(id: string, hash: string) {
+    const snapshot = this.readBlob(hash, 'data')
+    if (digest('data:' + snapshot) !== hash) throw Error('Data checkpoint could not be verified.')
+    this.clearData(id, 'installed')
+    restoreData(this.db, id, snapshot)
+  }
+  recoverData(id: string, version: string) {
+    const p = this.require('project', id),
+      v = this.require('version', version)
+    if (!v.data || v.appId !== id || v.schema !== p.installed?.manifest.dataVersion)
+      throw Error('Choose a matching data checkpoint in this profile.')
+    this.atomic(() => {
+      this.saveData(id, 'Before data recovery')
+      this.restoreSnapshot(id, v.data!)
+    })
+  }
   clearData(id: string, scope: Scope) {
+    clearCollections(this.db, id, scope)
     this.db.prepare('DELETE FROM storage WHERE app=? AND scope=?').run(id, scope)
   }
   read(id: string, scope: Scope, key: string) {
@@ -396,6 +548,7 @@ export class Registry {
     restoreId?: string,
     replace = false,
     finalize?: (p: Project) => void,
+    reviewed?: string,
   ) {
     return this.atomic(() => {
       const p = this.require('project', id)
@@ -406,15 +559,24 @@ export class Registry {
       const dest = restoreId ? this.require('version', restoreId) : null
       if (dest && (!prev || dest.appId !== id || dest.kind !== 'release' || dest.hash !== hash))
         throw Error('Invalid rollback version.')
+      if (next.source.manifest.sdkVersion !== 2)
+        throw Error('Review the upgrade in Studio. SDK v1 cannot run in this host.')
+      if (p.upgrade && !p.upgrade.accepted) {
+        if (restoreId || reviewed !== hash)
+          throw Error('Preview and explicitly accept this converted draft before installing it.')
+        this.checkOriginal(id)
+        if (prev && prev.manifest.dataVersion !== next.source.manifest.dataVersion)
+          throw Error('Keep the original data version during the upgrade to preserve stored values.')
+        p.upgrade.accepted = Date.now()
+        p.upgrade.reviewed = hash
+        p.access = 'ask'
+        for (const grant of this.all('grant', id)) this.delete('grant', grant.id)
+      }
       const incompatible = prev && prev.manifest.dataVersion !== next.source.manifest.dataVersion
       if (incompatible && !replace)
         throw Error('Storage versions differ. Confirm a data backup and replacement first.')
       if (prev) {
-        const snapshot = JSON.stringify(
-          this.db
-            .prepare("SELECT key,value FROM storage WHERE app=? AND scope='installed' ORDER BY key")
-            .all(id),
-        )
+        const snapshot = dumpData(this.db, id)
         const data = this.writeBlob(digest('data:' + snapshot), 'data', snapshot)
         this.put('version', {
           id: randomUUID(),
@@ -429,12 +591,8 @@ export class Registry {
         })
       }
       if (incompatible) {
-        this.clearData(id, 'installed')
-        if (dest) {
-          const rows = JSON.parse(this.readBlob(dest.data!, 'data'))
-          for (const row of rows)
-            this.db.prepare("INSERT INTO storage VALUES(?,'installed',?,?)").run(id, row.key, row.value)
-        }
+        if (dest) this.restoreSnapshot(id, dest.data!)
+        else this.clearData(id, 'installed')
       }
       p.installed = {
         hash,
@@ -464,6 +622,8 @@ export class Registry {
         if (share.owner === id || share.target === id) this.delete('share', share.id)
       if (erase) {
         this.saveWindowState(id, undefined)
+        this.clearData(id, 'installed')
+        this.clearData(id, 'preview')
         this.db.prepare('DELETE FROM records WHERE app=?').run(id)
         this.db.prepare('DELETE FROM storage WHERE app=?').run(id)
       } else {
@@ -507,6 +667,12 @@ export class Registry {
       const sources = new Set<string>()
       if (p.draftHash) sources.add(p.draftHash)
       if (p.installed) sources.add(p.installed.hash)
+      if (p.upgrade) {
+        sources.add(p.upgrade.source)
+        if (p.upgrade.installed) sources.add(p.upgrade.installed.hash)
+        used.add(p.upgrade.data)
+        used.add(p.upgrade.preview)
+      }
       for (const v of this.all('version', p.id)) {
         sources.add(v.hash)
         if (v.data) used.add(v.data)

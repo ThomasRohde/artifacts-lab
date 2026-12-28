@@ -1,8 +1,13 @@
+import { Explorer } from '../core/explore'
+import { changeService, connectExisting } from './services'
+import { serviceIds } from '../contracts/services'
+import { ServiceVault } from './credentials'
+import { nativeAction } from './native'
 import {
   app,
   BrowserWindow,
-  dialog,
   clipboard,
+  dialog,
   nativeTheme,
   Notification,
   shell,
@@ -20,7 +25,8 @@ import { redact, rejectCredential } from '../agents/process'
 import { requireOption, requireProvider, checkExchange, exchangeFolder } from '../core/policy'
 import { Vault } from './vault'
 import { StudioService, agentSchema } from '../core/studio'
-import { archive, unpack } from '../core/build'
+import { archive, unpack, hashSource } from '../core/build'
+import { migrationPlan } from '../core/semantic'
 import { developmentRoute, providers, type Provider } from '../shared/agent'
 import { starter } from '../shared/project'
 import type { Policy } from '../shared/profile'
@@ -55,6 +61,7 @@ const settingsSchema = z
     preferred: z.enum(providers),
     developmentModels: z.partialRecord(z.enum(providers), z.string().max(120)),
     runtime: agentSchema.optional(),
+    recovery: z.enum(['stop', 'ask']),
     notifications: z.boolean(),
     desktop: z.boolean(),
     autoUpdates: z.boolean(),
@@ -70,9 +77,11 @@ const guides: Record<Provider, string> = {
 }
 export class Lab {
   db: Registry
+  credentials: ServiceVault
   vault: Vault
   agents: Gateway
   mcp: Connectors
+  explorer: Explorer
   broker: Broker
   studio: StudioService
   windows: Windows
@@ -94,10 +103,18 @@ export class Lab {
     private testRoot?: string,
   ) {
     const db = (this.db = new Registry(policy))
+    this.credentials = new ServiceVault(policy)
     this.vault = new Vault(policy)
     this.agents = new Gateway(join(policy.storage, 'Sessions'), policy, this.vault)
     this.mcp = new Connectors(db, this.agents)
     this.broker = new Broker(db, this.mcp, this.agents, {
+      theme: this.theme,
+      credentials: this.credentials,
+      startAtLogin: () => this.login.enabled,
+      event: (id, scope, event) =>
+        this.windows.guests.each((c) => {
+          if (c.appId === id && c.target === scope && !c.wc.isDestroyed()) c.wc.send('lab:event', event)
+        }),
       changed: this.changed,
       attention: this.attention,
       simulated: (action) =>
@@ -114,14 +131,9 @@ export class Lab {
           if (!c.wc.isDestroyed()) c.wc.send('lab:connection-access')
         })
       },
-      shares: (id, revoke) => {
-        this.windows.guests.each((c) => {
-          if (c.appId === id && c.target === 'installed') c.wc.send('lab:shares')
-        })
-        if (revoke) void this.windows.updateWindow(id).catch((e) => this.failure(id, redact(e)))
-      },
       native: (...args) => this.native(...args),
     })
+    this.explorer = new Explorer(this.broker)
     this.windows = new Windows(
       db,
       this.broker,
@@ -139,6 +151,8 @@ export class Lab {
     )
     this.studio = new StudioService(db, this.agents, {
       compiler: this.compiler,
+      inventory: () =>
+        this.broker.inventory().map(({ id, blocked, available }) => ({ id, blocked, available })),
       dir: this.dist,
       cwd: policy.storage,
       check: (id, b) => this.windows.guests.check(id, b, this.theme()),
@@ -181,82 +195,121 @@ export class Lab {
     this.changed()
     try {
       await this.agents.discover()
+      if (!this.closing) this.broker.refreshConnections()
     } finally {
       this.discovering = false
       this.changed()
     }
   }
+  private get loginSettings() {
+    return {
+      path: process.execPath,
+      name: 'Artifacts Lab ' + this.policy.profile,
+      args: ['--lab-profile=' + this.policy.profile, '--lab-background', '--lab-login'],
+    }
+  }
+  private get login() {
+    const available = !this.testRoot && app.isPackaged && this.policy.background
+    return { available, enabled: available && app.getLoginItemSettings(this.loginSettings).openAtLogin }
+  }
+  private startup(enabled: boolean) {
+    if (!this.login.available || typeof enabled !== 'boolean')
+      throw Error('Use an installed Windows profile that allows background work.')
+    app.setLoginItemSettings({ ...this.loginSettings, openAtLogin: enabled, enabled })
+    this.changed()
+  }
   async start() {
+    this.broker.reconcileSharing()
     this.windows.rebindShortcuts()
     await this.mcp.start()
-    // A configured Codex service is known only after account discovery. Keep
-    // startup nonblocking for users without an inherited scheduled action.
-    if (
-      this.policy.codexTools &&
-      this.db.all('job').some((j) => j.enabled && j.server.startsWith('codex.'))
-    )
-      void this.discover().then(() => {
-        if (!this.closing) this.broker.tick('startup')
-      })
-    else this.broker.tick('startup')
+    const login = process.argv.includes('--lab-login')
+    const start = () => {
+      if (this.closing) return
+      this.broker.tick('startup')
+      if (login) this.broker.flows.tick('login')
+      this.broker.tick()
+    }
+    if (this.db.all('flow').some((f) => f.enabled)) void this.discover().then(start)
+    else start()
     this.updates = LabUpdates.forInstallation(this, this.testRoot)
     this.started = true
     this.changed()
   }
   private async native(c: Caller, method: string, args: unknown[]) {
-    const [a, b] = args as string[]
     if (c.signal.aborted) throw Error('Window closed')
-    if (method === 'copy') {
-      await clipboard.writeText(a)
+    if (method === 'contributor') {
+      const id = String(args[0])
+      await this.windows.launch(id, true)
+      if (args[1]) this.broker.hooks.event?.(id, 'installed', 'open:' + String(args[1]))
+      return null
+    }
+    if (method === 'choose') {
+      const [label, choices] = args as [string, string[]]
+      const { response } = await dialog.showMessageBox({
+        type: 'question',
+        title: 'Choose a connection',
+        message: label,
+        detail: 'You can change this connection later in Lab.',
+        buttons: [...choices, 'Cancel'],
+        cancelId: choices.length,
+        noLink: true,
+      })
+      return response < choices.length ? response : -1
+    }
+    if (method === 'runtimeRecovery') {
+      const { response } = await dialog.showMessageBox({
+        type: 'info',
+        message: 'Runtime request stopped',
+        detail: String(args[0]) + ' No new request will be sent automatically.',
+        buttons: ['Keep current route', 'Review runtime settings'],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      if (response === 1) this.open({ kind: 'navigate', page: 'Settings' })
       return
     }
-    if (method === 'paste') return (await clipboard.readText()).slice(0, 1000000)
-    if (method === 'notify') {
-      new Notification({
-        title: this.db.require('project', c.appId).manifest.name + ' · ' + a,
-        body: b,
-      }).show()
+    if (method === 'connect') {
+      if (
+        args[1] &&
+        serviceIds.includes(String(args[0])) &&
+        (await connectExisting(this.broker, c.appId, String(args[0]), c.signal))
+      )
+        return
+      this.open({
+        kind: 'navigate',
+        page: 'Connections',
+        panel:
+          serviceIds.includes(String(args[0])) ||
+          /^(devices|services|ai\.(images|audio|embeddings))\./.test(String(args[0]))
+            ? 'services'
+            : undefined,
+      })
       return
     }
-    if (method === 'open') {
-      const result = await dialog.showOpenDialog({
-        title: 'Open a text document',
-        properties: ['openFile'],
-        filters: [{ name: 'Text', extensions: ['txt', 'md', 'json', 'csv', 'log'] }],
-      })
-      if (result.canceled || c.signal.aborted) return null
-      const path = result.filePaths[0]
-      if (!/\.(txt|md|json|csv|log)$/i.test(path) || statSync(path).size > 1000000)
-        throw Error('Choose a text file under 1 MB.')
-      return { name: path.split(/[\\/]/).at(-1), text: readFileSync(path, 'utf8') }
-    }
-    if (method === 'save') {
-      const proposed = a.replace(/[^\w .-]/g, '').slice(0, 80)
-      const result = await dialog.showSaveDialog({
-        title: 'Save a text document',
-        defaultPath: /^[\w -]+\.(txt|md|csv|json)$/i.test(proposed) ? proposed : 'Document.txt',
-        filters: [{ name: 'Text', extensions: ['txt', 'md', 'json', 'csv'] }],
-      })
-      if (result.canceled || c.signal.aborted || !result.filePath) return false
-      if (!/\.(txt|md|csv|json)$/i.test(result.filePath)) throw Error('Only text files can be saved.')
-      writeFileSync(result.filePath, b, 'utf8')
-      return true
-    }
-    throw Error('Unsupported native action.')
+    return nativeAction(this, c, method, args)
   }
   private snapshot = (): Snapshot => ({
     policy: this.policy,
     theme: this.theme(),
     key: this.vault.record(),
+    scenarios: this.broker.previewScenarios,
+    services: this.broker.services.state(),
+    credentials: this.credentials.list(),
+    tasks: this.db.all('task', undefined, 100),
     settings: this.db.settings(),
     projects: this.db.all('project'),
     agents: [...this.agents.agents.values()],
     discovering: this.discovering,
     tools: this.mcp.tools,
+    publications: this.broker.publications.info(),
     servers: this.mcp.servers(),
     grants: this.db.all('grant'),
-    shares: this.db.all('share'),
+    capabilities: this.broker.inventory(),
+    handles: this.broker.files.summaries(),
     jobs: this.db.all('job'),
+    flows: this.db.all('flow'),
+    executions: this.db.all('execution', undefined, 150),
+    login: this.login,
     approvals: this.broker.approvals(),
     activity: this.db.all('activity', undefined, 250),
     realPreview: this.broker.realPreview,
@@ -423,15 +476,27 @@ export class Lab {
     proc.unref()
     this.host?.hide()
   }
-  private async release(id: string, desktop: boolean, version?: string, replace = false) {
+  private async release(
+    id: string,
+    desktop: boolean,
+    version?: string,
+    replace = false,
+    reviewed?: string,
+  ) {
     const p = this.db.require('project', id)
-    if (p.active || p.archived || this.db.all('job', id).some((j) => j.busy))
+    if (p.active || p.archived || this.broker.flows.running(id))
       throw Error('Finish current tasks first.')
     const v = version ? this.db.require('version', version) : null
     if (v && v.appId !== id) throw Error('No matching release')
     const hash = v?.hash || p.draftHash
     if (!hash) throw Error('Build the app before installing it.')
     const bundle = this.db.bundle(hash)
+    if (bundle.source.manifest.sdkVersion !== 2)
+      throw Error('This is an SDK v1 source backup. Review it in Studio first.')
+    if (p.upgrade && !p.upgrade.accepted && (reviewed !== hash || !this.windows.hasPreview(id, hash)))
+      throw Error(
+        'Open the converted preview in Studio and review this exact draft before installing it.',
+      )
     if (
       p.installed &&
       p.installed.manifest.dataVersion !== bundle.source.manifest.dataVersion &&
@@ -450,7 +515,9 @@ export class Lab {
     const latest = this.db.require('project', id)
     if (p.installed?.version !== latest.installed?.version)
       throw Error('A different version was just installed. Review it first.')
-    this.db.release(id, hash, version, replace, (r) => this.windows.shortcuts(r, desktop))
+    this.db.release(id, hash, version, replace, (r) => this.windows.shortcuts(r, desktop), reviewed)
+    this.broker.reconcile(id)
+    this.broker.reconcileSharing(id)
     await this.windows.updateWindow(id)
     this.changed()
   }
@@ -469,7 +536,9 @@ export class Lab {
     if (
       !(await this.windows.confirm(
         'Review local package',
-        'Create a new isolated draft of “' +
+        (source.manifest.sdkVersion === 2
+          ? 'Create a new isolated draft of “'
+          : 'This app uses SDK v1. Preserve its source and review conversion in Studio without running “') +
           source.manifest.name +
           '”? No app data, connections or permissions will be imported. Only open packages you trust.',
         'Import draft',
@@ -480,9 +549,18 @@ export class Lab {
   }
   async importSource(source: ReturnType<typeof unpack>) {
     requireOption(this.policy, 'localPackages')
+    rejectCredential(JSON.stringify(source))
     const p = this.db.add(source.manifest.description, developmentRoute(this.db.settings()), 'import')
     try {
-      await this.studio.manual(p.id, source)
+      if (source.manifest.sdkVersion !== 2) {
+        this.db.publishDraft(
+          p.id,
+          { hash: hashSource(source), source, js: '' },
+          'Original SDK v1 package',
+        )
+        this.db.protectLegacy(p.id)
+        this.changed()
+      } else await this.studio.manual(p.id, source)
       return p.id
     } catch (e) {
       this.db.archive(p.id, true)
@@ -494,17 +572,77 @@ export class Lab {
     if (existsSync(icon)) unlinkSync(icon)
   }
   private commands: Commands = {
+    migration: (id) => migrationPlan(this.db.checkOriginal(id)),
+    prepareMigration: async ({ id, original }) => {
+      const p = this.db.require('project', id)
+      if (
+        !p.upgrade ||
+        p.upgrade.accepted ||
+        p.draftHash !== original ||
+        p.upgrade.source !== original ||
+        p.active ||
+        p.archived
+      )
+        throw Error('Reopen the original upgrade report.')
+      const plan = await migrationPlan(this.db.checkOriginal(id))
+      if (plan.review.length || plan.checks.length)
+        throw Error('Some calls need your review in Studio. The original is unchanged.')
+      if (this.db.require('project', id).draftHash !== original)
+        throw Error('The draft changed. Reopen Studio.')
+      await this.studio.manual(id, plan.source)
+    },
+    recoverOriginal: async (id) => {
+      const p = this.db.require('project', id)
+      this.db.checkOriginal(id)
+      if (p.active || p.archived || this.broker.flows.running(id) || this.windows.live.has(id))
+        throw Error('Close the app and finish running tasks before recovery.')
+      if (
+        !(await this.windows.confirm(
+          'Restore original SDK v1 work?',
+          'Save the current draft and installed data, then restore the original source and values. The original stays paused for review. New permissions, shared views and schedules will be removed.',
+          'Restore original',
+        ))
+      )
+        return false
+      const now = this.db.require('project', id)
+      if (
+        now.draftHash !== p.draftHash ||
+        now.installed?.hash !== p.installed?.hash ||
+        now.active ||
+        this.windows.live.has(id) ||
+        this.broker.flows.running(id)
+      )
+        throw Error('The app changed. Review recovery again.')
+      this.broker.reconcile(id)
+      this.windows.closePreview()
+      this.db.rollbackUpgrade(id)
+      this.broker.reconcileSharing(id)
+      this.broker.files.forget(id)
+      const restored = this.db.require('project', id)
+      this.windows.removeLinks(id)
+      if (restored.installed) this.windows.shortcuts(restored, !!restored.desktop)
+      this.broker.hooks.accessChanged?.()
+      this.changed()
+      return true
+    },
     guide: this.guide,
     snapshot: () => this.snapshot(),
+    trial: (t) => this.explorer.run(t, () => !!this.host?.isFocused()),
+    cancelTrial: (key) => this.explorer.cancel(key),
+    exploreDraft: (ids) => this.explorer.draft(ids),
+    scenario: ({ id, name }) => this.broker.setScenario(id, name),
+    service: (c) => changeService(this.broker, c),
+    credential: async (c) => {
+      await this.credentials.change(c)
+      this.broker.reconcile()
+      this.changed()
+    },
+    cancelTask: (id) => this.broker.ai.cancel(id),
     key: async (v) => {
-      const key = this.vault.record()
+      const old = this.vault.record()?.id
       await this.vault.change(v)
-      if (key) {
-        for (const g of this.db.all('grant'))
-          if (g.action.startsWith('ai/copilot/' + key.id + '/')) this.db.delete('grant', g.id)
-        for (const a of this.broker.approvals())
-          if (a.action.startsWith('ai/copilot/' + key.id + '/')) this.broker.respond(a.id, 'deny')
-      }
+      if (old && old !== this.vault.record()?.id) this.studio.invalidateKey(old)
+      this.broker.reconcile()
       this.changed()
     },
     refresh: async () => {
@@ -516,7 +654,9 @@ export class Lab {
         .object({ key: z.enum(switches), enabled: z.boolean() })
         .strict()
         .parse(raw)
+      if (key === 'background' && !enabled && this.login.enabled) this.startup(false)
       this.db.setPolicy(key, enabled)
+      if (key === 'sharing' && !enabled) this.broker.reconcileSharing()
       this.broker.reconcile()
       if (!enabled && (key === 'handover' || key === 'attachments')) {
         for (const p of this.db.all('project')) {
@@ -536,9 +676,6 @@ export class Lab {
         else void this.discover()
       }
       if (key === 'customMcp' || key === 'device') await this.mcp.sync()
-      if (key === 'sharing')
-        for (const id of new Set(this.db.all('share').map((v) => v.target)))
-          await this.windows.updateWindow(id)
       this.changed()
     },
     access: ({ id, mode }) => {
@@ -590,6 +727,7 @@ export class Lab {
         next.developmentModels = models
       }
       this.db.saveSettings(next)
+      if (Object.hasOwn(v, 'runtime')) this.broker.reconcile()
       if (v.theme) this.windows.publishTheme()
       this.changed()
     },
@@ -642,7 +780,13 @@ export class Lab {
     preview: async (spec) => this.windows.show(previewSchema.parse(spec)),
     source: ({ id, hash }) => {
       const p = this.db.require('project', id)
-      if (hash && hash !== p.draftHash && !this.db.all('version', id).some((v) => v.hash === hash))
+      if (
+        hash &&
+        hash !== p.draftHash &&
+        hash !== p.upgrade?.source &&
+        hash !== p.upgrade?.installed?.hash &&
+        !this.db.all('version', id).some((v) => v.hash === hash)
+      )
         throw Error('No matching source')
       return hash || p.draftHash ? this.db.bundle((hash || p.draftHash)!).source : starter
     },
@@ -673,7 +817,7 @@ export class Lab {
         await this.windows.refresh(id)
       }
     },
-    install: (r) => this.release(r.id, r.desktop),
+    install: (r) => this.release(r.id, r.desktop, undefined, false, r.reviewed),
     launch: (id) => this.windows.launch(id),
     pin: (id) => {
       const p = this.db.require('project', id)
@@ -686,6 +830,7 @@ export class Lab {
       if (route) this.agents.validate(agentSchema.parse(route), true)
       p.runtime = route && this.agents.route(route)
       this.db.put('project', p)
+      this.broker.reconcile(id)
       this.changed()
     },
     rememberWindow: ({ id, enabled }) => {
@@ -713,9 +858,11 @@ export class Lab {
         return
       this.windows.live.get(id)?.owner.destroy()
       this.windows.removeLinks(id)
+      this.broker.publications.reconcile(id, true)
+      this.broker.flows.reconcile(id, true)
+      this.broker.files.forget(id)
+      this.broker.reconcile(id)
       for (const j of this.db.all('job', id)) await this.broker.manage(j.id, 'remove')
-      for (const s of this.db.all('share'))
-        if (s.owner === id || s.target === id) this.broker.unshare(s.id)
       if (erase) this.eraseSource(p)
       this.db.archive(id, erase)
       this.changed()
@@ -728,10 +875,10 @@ export class Lab {
       this.changed()
     },
     importApp: () => this.importApp(),
-    exportApp: async ({ id, installed }) => {
+    exportApp: async ({ id, installed, original }) => {
       requireOption(this.policy, 'localPackages')
       const p = this.db.require('project', id)
-      const hash = installed ? p.installed?.hash : p.draftHash
+      const hash = original ? p.upgrade?.source : installed ? p.installed?.hash : p.draftHash
       if (!hash) throw Error('No build available to export.')
       const source = this.db.bundle(hash).source
       const { filePath, canceled } = await dialog.showSaveDialog({
@@ -749,10 +896,18 @@ export class Lab {
         r.id,
         z.enum(['allow', 'once', 'deny', 'yolo', 'allowMetered']).parse(r.choice),
       ),
+    withdraw: ({ owner, name }) => this.broker.publications.withdraw(owner, name),
     revoke: (id) => this.broker.revoke(id),
     yolo: (r) => this.windows.yolo(r.id, r.on),
-    share: (r) => this.broker.share(r),
-    unshare: (id) => this.broker.unshare(id),
+    forgetHandle: ({ appId, id }) => {
+      this.broker.files.release(appId, id)
+      this.broker.reconcile(appId)
+    },
+    saveFlow: ({ appId, recipe, id }) => this.broker.flows.save(appId, recipe, id).id,
+    startup: (enabled) => this.startup(enabled),
+    automation: (r) => {
+      this.broker.flows.control(r.id, r.action)
+    },
     job: (r) => this.broker.manage(r.id, r.action),
     server: async (r) => {
       requireOption(this.policy, 'customMcp')

@@ -57,7 +57,9 @@ export class Vault {
     )
     mkdirSync(join(this.policy.storage, 'Keys'), { recursive: true })
     const temp = this.file + '.' + r.data.id
-    writeFileSync(temp, JSON.stringify({ ...r.data, sealed: encrypted.toString('base64') }), { flag: 'wx' })
+    writeFileSync(temp, JSON.stringify({ ...r.data, sealed: encrypted.toString('base64') }), {
+      flag: 'wx',
+    })
     renameSync(temp, this.file)
   }
   async token(id: string) {
@@ -66,7 +68,10 @@ export class Vault {
       const data = JSON.parse(readFileSync(this.file, 'utf8'))
       const { result } = await safeStorage.decryptStringAsync(Buffer.from(data.sealed, 'base64'))
       const decoded = JSON.parse(result)
+      this.check()
       if (
+        data.id !== id ||
+        this.record()?.id !== id ||
         decoded.profile !== this.policy.profile ||
         decoded.id !== id ||
         decoded.model !== data.model ||

@@ -1,78 +1,67 @@
-# Artifacts Lab
+# Artifacts Lab 2.0
 
-Build a Windows app with a coding agent, try it in a live preview and pin it to Start. When you want a change, select the part of the running app you want to improve. Studio opens with the source, selection and screenshot ready for review.
+Build a Windows app by describing it. Try it in Studio, install it with its own window and Start shortcut, then let other apps use the pieces you choose to share.
 
-**[Download the Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/latest)** · [Run from source](#run-from-source) · [Examples](examples) · [SDK](docs/sdk.md) · [MIT licence](LICENSE)
+[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.0.0/Artifacts-Lab-2.0.0-Setup-x64.exe) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
 
-![Artifacts Lab Studio previewing Daybreak, a coffee journal with a ratio calculator and a private brew notebook](docs/images/studio.png)
-
-*Daybreak running in Studio with the conversation panel collapsed. Press Ctrl+B to bring the conversation back.*
-
-## Learn inside Lab
-
-Press **F1** or choose **Lab Guide** in the sidebar, tray or a running app’s Lab menu. The guide opens alongside your work. No import, sign-in or AI request is needed. It includes three offline narrated simulations, practice exercises, captions, searchable help and bookmarks. The walkthroughs illustrate the Personal profile. Work availability depends on machine policy.
-
-Progress, playback preferences and bookmarks are local to the active profile. An earlier imported Lab Guide remains a separate app with its own progress. The built-in guide updates with Lab. Narration was generated using Codex Sound.
+![The compact Library with four installed apps and a prompt for the next one](docs/images/library-2.png)
 
 ## Install on Windows
 
-On the [latest release](https://github.com/ThomasRohde/artifacts-lab/releases/latest), open **Assets** and download the file ending in `-Setup.exe`. No Node.js installation is needed. The executable has no Windows publisher certificate. Follow your device policy and verify the checksum before running it.
+Run the [2.0.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.0.0/Artifacts-Lab-2.0.0-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. The npm launcher is available for [local testing](docs/packaging.md) only.
 
-Choose **Install**, then **Open Lab**. Already using an older version? Quit Lab from the system tray and choose **Update**. The installer keeps your apps and data.
+**Moving from 1.x?** Back up your library and read the [migration guide](docs/migration.md) before running setup. Version 2 requires a manual installation and app conversion.
 
-Starting with 1.1.0, registered GitHub installations check for stable releases in Personal. Use **Settings → Lab updates** to check manually or disable automatic checks. When an update is available, choose **Download update**. Lab verifies the publisher signature and the installer before offering **Quit & open setup**. Finish in the Windows installer. [How updates work](docs/packaging.md#github-updates)
+## Start with an app you can use
+
+1. Open Lab and press **F1** for the narrated, offline guide. It includes practice exercises, captions, searchable transcripts and remembered progress.
+2. In **Library**, use **Import an app** next to Search. Try [Daybreak](examples/v2/Daybreak.artifact.json), a coffee journal. The editor builds the source on this PC. Record a brew in the preview.
+3. Choose **Install**, review the requested access and confirm. Open Daybreak from Start. The installed notebook starts empty. Save a brew and reposition the window. Quit Lab from the system tray and reopen Daybreak to see both again.
+4. To change it, press **Ctrl+E** in the running app. Studio opens with a separate preview. Changes stay there until you install an update.
+
+You can run local examples without an AI account. For conversational development, sign in with a supported local client, open **Connections** and refresh. Choose the agent and model beside the prompt. For example, try this request.
+
+> Make a reading log with title, author, date and one memorable sentence. Add a searchable table, an undoable archive and a chart of completed books per month. Keep everything on this PC. Include a small-screen layout and test creating an entry.
+
+Review the route and billing before sending. Studio shows the agent's progress, checks the code and opens a preview. Queue follow-ups, attach a screenshot, or select an element to edit. The runtime AI setting controls what an installed app may request separately.
+
+## Find out what this PC can do
+
+![Explorer showing a read-only calendar snapshot and the scope of a future approval](docs/images/explorer-2.png)
+
+In **Explorer**, choose a capability and open **Playground**. Try a simulated connection failure. Select several capabilities and start a Studio draft. In **Components**, interact with the controls and copy their TSX examples.
+
+A calendar request can use an approved account or an imported snapshot. An app only needs to know how to ask for calendar events. It gets an opaque reference and a typed response. Lab resolves the provider, checks policy, requests permission and handles credentials. An existing sign-in can make a connection available. Granting access to a particular app is a separate choice.
+
+To see how apps work together, try [Morning Brief and Personal Dashboard](docs/applications.md). Publish a briefing and its upcoming meetings, authorize Dashboard to read them, then close Morning Brief. Lab can still query that selected snapshot. Withdraw it in **Connections** to stop new reads.
 
 ## Run from source
 
-Use Windows x64, PowerShell and x64 Node.js with npm. The tested toolchain is Node 25.9.0 with npm 11.21.3. In the repository root, run
+Use a Windows x64 development machine, Git, PowerShell and Node.js with npm. The tested toolchain is Node 25.9.0 and npm 11.21.3. From this checkout, use a fresh, isolated test root. This keeps local builds away from a real Lab library, shortcuts and settings. Personal can still discover installed clients. Use a separate Windows test account to isolate those too.
 
 ```powershell
 npm ci
 npm run build
+npm run apps
+$env:ARTIFACTS_LAB_TEST_ROOT = Join-Path ([IO.Path]::GetTempPath()) ("ArtifactsLab-test-review-" + [guid]::NewGuid().ToString("N"))
 npm start
 ```
 
-The first launch can download Electron. After installing dependencies, `npm run dev` builds and launches in one step. A normal source launch shares the installed Lab's profile. If you already use Lab, quit it from the tray first. For an independent test, see [desktop checks](CONTRIBUTING.md#desktop-checks).
+Keep the same environment variable to reopen that library. The four importable application packages are in `release\Applications`. The [installation guide](docs/packaging.md) also covers a portable copy, the per-user installer and offline npx testing. For normal installations, quitting a window leaves the profile running in the tray. Use **Quit** to stop its apps and automations.
 
-## Try an app without an AI account
+## Learn more
 
-1. Choose **Import an app** in the Library. Open [Daybreak.artifact.json](examples/Daybreak.artifact.json).
-2. In the preview, enter **23 g** of coffee at **1:16**. The calculator should show **368 g** of water.
-3. Choose **Install → Install on Windows**. Open Daybreak from Start, name a brew and save it. Preview changes stay separate from the installed notebook.
-4. In Daybreak, press **Ctrl+Shift+E** and select a heading. Studio shows the selection before you send anything. To try a live edit, connect an agent and ask it to add a copper underline to that heading.
-
-Other examples include [Typecase](examples/Surprise.artifact.json) for offline label design, [Lookout](examples/Lookout.artifact.json) for local device readings and [Margin](examples/Margin.artifact.json) for an approved AI rewrite. Imports create new drafts without data, chat history or permissions.
-
-## Pick up where you left off
-
-Lab and installed apps remember their window size, monitor, position and maximized state separately for each profile. If a monitor is disconnected, the window reopens on the primary display. Turn off **Lab → Settings → Remember window size and position** in an installed app to forget its layout and use the default on the next launch.
-
-Ask Studio to remember preferences such as units, filters or a compact view. The [settings API](docs/sdk.md#remembering-preferences) stores those choices locally. Existing apps get window memory automatically. In-app choices depend on what the app saves.
-
-## Build your own
-
-Open **Connections** to check a local Codex, Claude Code, Antigravity or GitHub Copilot client. Sign in through the provider's supported client. Press **Ctrl+N**, choose an agent beside the prompt and describe the app. Check the model, account and billing source before sending.
-
-> Build a small reading journal. Let me enter a title, author and a one-line note. Save entries on this PC and filter them as I type.
-
-- **Iterate in Studio.** Queue follow-up prompts, inspect activity, compare versions and review what gets handed over when switching agents. Your installed version keeps running until you choose **Update app**.
-- **Keep the source.** Each app has a manifest, React component and stylesheet. Export them as a single artifact file. Lab hosts installed apps in their own windows with separate local storage and shortcuts.
-- **Choose what apps can do.** Review sensitive actions, allow one request or save a grant for that action. Use the window's **Permissions** shield to revoke access. Imported apps start in **Ask first** mode.
-
-## Local data and billing
-
-Lab keeps projects under `%LOCALAPPDATA%\Artifacts Lab\Profiles`. Closing the window leaves the tray process and permitted jobs running. Quit the profile before backing up its folder. Work has a separate library and requires machine policy.
-
-AI requests can send prompts, source and attachments to an external provider. Development access and AI inside an app are separate. Copilot with a Personal OpenAI key uses metered API billing. Running out of subscription quota never switches you to that key automatically.
-
-| Guide | What's inside |
+| Task | Read |
 | --- | --- |
-| [Connections](docs/providers.md) | CLI setup, agent capabilities, sign-in and billing |
-| [Profiles and permissions](docs/profiles.md) | Personal, managed Work, saved approvals and temporary YOLO |
-| [Architecture](docs/architecture.md) and [app SDK](docs/sdk.md) | Electron host, sandbox, storage, tools and background jobs |
-| [Windows builds](docs/packaging.md) | Installer, portable build, local npx tarball and upgrades |
-| [Contributing](CONTRIBUTING.md) and [security](SECURITY.md) | Testing, trust boundaries and private reporting |
+| Connect an account, choose a model, understand the bill | [Agents and AI](docs/providers.md) and [services](docs/services.md) |
+| Approve an operation or manage a Work profile | [Profiles and permissions](docs/profiles.md) and [security](SECURITY.md) |
+| Build, check and package an app | [Developer guide](docs/sdk.md), [capabilities](docs/reference.md), [types](docs/sdk-v2.d.ts), [gallery](docs/components.md) |
+| Use private data, publish a view or run on a schedule | [Data and composition](docs/data.md) and [automations](docs/automation.md) |
+| Understand and extend the host | [Architecture and adapters](docs/architecture.md) and [machine-readable contracts](docs/catalog.json) |
+| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-2.0.0.md) and [changelog](CHANGELOG.md) |
 
-## Licence
+## Privacy and licence
 
-Artifacts Lab is available under the [MIT licence](LICENSE). Third-party software and connected services have their own terms.
+Lab needs no Lab account or hosted backend. Personal and Work have separate libraries. Lab telemetry is off. Ordinary project data, conversations and backups are local and readable by the Windows user. Explicit API secrets use Windows protection. Approved external connections, model requests and GitHub update checks can contact their respective providers. Provider terms, costs and retention apply.
+
+Artifacts Lab uses the [MIT licence](LICENSE). Third-party software, the [offline model](models/NOTICE.md) and connected services have their own terms.

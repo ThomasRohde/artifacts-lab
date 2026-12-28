@@ -1,0 +1,114 @@
+.migration {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reportBody {
+  max-width: 740px;
+  margin: auto;
+  padding: clamp(16px, 4cqw, 38px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.mig-top,
+.mig-top small,
+.preserved,
+.mig-list h3,
+.mig-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.mig-top small {
+  gap: 6px;
+  color: var(--blueText);
+  font-weight: 620;
+  font-size: 12px;
+}
+.mig-top h2 {
+  margin: 2px 0 0;
+  font-size: 22px;
+}
+.migration p,
+.migration ul,
+.migration h3 {
+  margin: 0;
+}
+.migration p,
+.mig-list li {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.preserved {
+  background: var(--mint);
+  color: var(--green);
+  border-radius: 11px;
+  width: 100%;
+  padding: 12px 15px;
+}
+.preserved svg {
+  flex-shrink: 0;
+}
+.preserved span {
+  display: block;
+  font-size: 12px;
+}
+.mig-list {
+  border-block: 1px solid var(--line);
+  padding: 16px 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.mig-list h3 {
+  gap: 8px;
+  font-size: 16px;
+}
+.mig-list ul {
+  padding: 0 0 0 20px;
+}
+.mig-list li {
+  padding-block: 3px;
+}
+.mig-list summary {
+  cursor: pointer;
+  color: var(--blueText);
+  font-weight: 550;
+  margin-bottom: 3px;
+}
+.mig-list pre {
+  padding: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--soft);
+  border-radius: 8px;
+  font: 12px/1.5 var(--mono);
+}
+.mig-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mig-actions button svg {
+  width: 16px;
+  height: 16px;
+}
+.migration .link {
+  text-align: left;
+  white-space: normal;
+}
+.migration small {
+  line-height: 1.5;
+}
+.statusLine.converted {
+  background: var(--mint);
+  color: var(--green);
+  flex-wrap: wrap;
+}

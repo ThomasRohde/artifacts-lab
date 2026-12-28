@@ -1,3 +1,7 @@
+import type { Trial, TrialResult } from './explore'
+import type { ServiceChange, ServiceState } from './services'
+import type { RuntimeTask, Credential, CredentialChange } from './credentials'
+import type { Flow, Execution, Recipe, Control } from './workflow'
 import type { Source, Manifest, JobPlan } from './project'
 import type { Provider, Agent, AgentSettings, Attachment, KeyRecord, Billing } from './agent'
 import type { Policy, Profile, Switch } from './profile'
@@ -27,6 +31,7 @@ export type Message = {
   review?: boolean
 }
 export type Project = {
+  upgrade?: import('./migration').Upgrade
   id: string
   created: number
   modified: number
@@ -75,6 +80,12 @@ export type Job = JobPlan & {
   busy?: boolean
 }
 export type Grant = {
+  workflow?: string
+  connection?: string
+  capability?: string
+  resource?: string
+  background?: boolean
+  metered?: boolean
   id: string
   appId: string
   action: string
@@ -86,6 +97,12 @@ export type Grant = {
 export type Share = { id: string; owner: string; target: string; key: string; write: boolean }
 export type Choice = 'allow' | 'once' | 'deny' | 'yolo' | 'allowMetered'
 export type Approval = {
+  workflow?: string
+  binding?: string
+  capability?: string
+  connection?: string
+  resource?: string
+  background?: boolean
   windowId?: number
   yolo?: boolean
   metered?: boolean
@@ -139,6 +156,7 @@ export type UpdateState = {
   error?: string
 }
 export type Settings = {
+  recovery?: 'stop' | 'ask'
   autoUpdates?: boolean
   updateCheckedAt?: number
   updatePending?: string
@@ -152,6 +170,23 @@ export type Settings = {
   desktop: boolean
 }
 export type Snapshot = {
+  services: ServiceState
+  credentials: Credential[]
+  tasks: RuntimeTask[]
+  publications: Array<{
+    owner: string
+    app: string
+    id: string
+    kind: 'action' | 'dataset'
+    title: string
+    description: string
+    version: number
+    fields: string[]
+    writable: boolean
+    consumers: string[]
+    updated?: number
+    revision?: number
+  }>
   update?: UpdateState
   policy: Policy
   settings: Settings
@@ -163,10 +198,20 @@ export type Snapshot = {
   tools: Tool[]
   servers: Server[]
   grants: Grant[]
-  shares: Share[]
+  capabilities: Array<{
+    id: string
+    blocked: boolean
+    available: boolean
+    choices: import('../core/adapter').Connection[]
+  }>
+  handles: Array<{ app: string; id: string; name: string; folder: boolean }>
   jobs: Job[]
+  flows: Flow[]
+  executions: Execution[]
+  login: { available: boolean; enabled: boolean }
   approvals: Approval[]
   activity: Activity[]
+  scenarios: Record<string, string>
   realPreview?: string
   openIds: string[]
   yolo: string[]
@@ -180,7 +225,7 @@ export type ShellEvent =
   | { kind: 'message'; message: Message }
   | {
       kind: 'navigate'
-      page: 'Studio' | 'Activity' | 'Connections' | 'Settings' | 'Library'
+      page: 'Explorer' | 'Studio' | 'Automations' | 'Activity' | 'Connections' | 'Settings' | 'Library'
       appId?: string
       panel?: string
     }
@@ -190,8 +235,19 @@ export type ShellEvent =
   | { kind: 'previewShortcut'; appId: string; key: 'toggle' | 'select' }
   | { kind: 'selection'; appId: string; value: Selection | null }
 export type ActionMap = {
+  migration: [string, import('./migration').MigrationPlan]
+  prepareMigration: [{ id: string; original: string }, void]
+  recoverOriginal: [string, boolean]
+  trial: [Trial, TrialResult]
+  cancelTrial: [string, void]
+  exploreDraft: [string[], string]
+  scenario: [{ id: string; name: string }, void]
+  service: [ServiceChange, void]
+  credential: [CredentialChange, void]
+  cancelTask: [string, void]
   key: [{ command: 'save' | 'remove'; value?: string; model?: string; label?: string }, void]
   guide: [null, void]
+  withdraw: [{ owner: string; name: string }, void]
   snapshot: [null, Snapshot]
   studio: [{ id: string; limit: number }, StudioData]
   refresh: [null, void]
@@ -237,7 +293,7 @@ export type ActionMap = {
   saveCheckpoint: [{ id: string; label: string }, void]
   deleteCheckpoint: [{ id: string; version: string }, void]
   restore: [{ id: string; version: string; replace?: boolean }, void]
-  install: [{ id: string; desktop: boolean }, void]
+  install: [{ id: string; desktop: boolean; reviewed?: string }, void]
   launch: [string, void]
   pin: [string, void]
   runtime: [{ id: string; route?: AgentSettings }, void]
@@ -245,12 +301,14 @@ export type ActionMap = {
   remove: [{ id: string; erase: boolean }, void]
   recover: [string, void]
   importApp: [null, string | undefined]
-  exportApp: [{ id: string; installed: boolean }, boolean]
+  exportApp: [{ id: string; installed: boolean; original?: boolean }, boolean]
   respond: [{ id: string; choice: Choice }, void]
   revoke: [string, void]
   yolo: [{ id: string; on: boolean }, void]
-  share: [Omit<Share, 'id'>, void]
-  unshare: [string, void]
+  forgetHandle: [{ appId: string; id: string }, void]
+  automation: [{ id: string; action: Control }, void]
+  saveFlow: [{ appId: string; recipe: Recipe; id?: string }, string]
+  startup: [boolean, void]
   job: [{ id: string; action: 'run' | 'cancel' | 'toggle' | 'remove' }, void]
   server: [
     {

@@ -265,6 +265,20 @@ export class Windows {
     live.owner.setTitleBarOverlay(live.style)
     this.sync(live)
   }
+  // A Windows shortcut can show its frame before native sizing has settled.
+  // Never apply a zero-size/minimized layout. Recheck the live child after show,
+  // focus and restore, without making a child hidden for approval visible.
+  private layoutApp(live: Live, repaint = false) {
+    const { owner, view, ctx } = live
+    if (owner.isDestroyed() || owner.isMinimized() || ctx.wc.isDestroyed()) return
+    const [width, height] = owner.getContentSize()
+    const top = 40
+    if (width < 1 || height <= top) return
+    const bounds = view.getBounds()
+    if (bounds.x || bounds.y !== top || bounds.width !== width || bounds.height !== height - top)
+      view.setBounds({ x: 0, y: top, width, height: height - top })
+    if (repaint && !live.request && view.getVisible() && owner.isVisible()) ctx.wc.invalidate()
+  }
   private sync(live: Live) {
     const { ctx, owner, view } = live
     if (owner.isDestroyed() || ctx.wc.isDestroyed()) return
@@ -290,6 +304,7 @@ export class Windows {
     } else if (!approval && previous) {
       delete live.backdrop
       view.setVisible(true)
+      this.layoutApp(live, true)
       if (owner.isFocused()) ctx.wc.focus()
     }
     const state: FrameState = {
@@ -467,15 +482,21 @@ export class Windows {
       }
     })
   }
-  async launch(id: string) {
+  async launch(id: string, fromApp = false) {
     const current = this.live.get(id)
     if (current && !current.owner.isDestroyed()) {
       current.owner.show()
       current.owner.focus()
+      this.layoutApp(current, true)
       return
     }
     const p = this.db.require('project', id)
     if (!p.installed || p.archived) throw Error('This app is not installed.')
+    if (p.installed.manifest.sdkVersion !== 2) {
+      if (fromApp) throw Error('Upgrade this provider first.')
+      this.hooks.open({ kind: 'navigate', page: 'Studio', appId: id })
+      return
+    }
     const b = this.db.bundle(p.installed.hash),
       icon = this.icon(p)
     const placement = windowPlacement(this.db, id)
@@ -523,14 +544,18 @@ export class Windows {
       }
       const item: Live = { owner, view, ctx }
       this.live.set(id, item)
+      if (!fromApp) this.broker.flows.tick('open', Date.now(), id)
       this.menu(item)
-      owner.contentView.addChildView(view)
-      const resize = () => {
-        const [width, height] = owner.getContentSize()
-        item.view.setBounds({ x: 0, y: 40, width, height: Math.max(1, height - 40) })
-      }
+      let mounted = false
+      const resize = () => mounted && this.layoutApp(item)
+      const refresh = () => mounted && this.layoutApp(item, true)
       owner.on('resize', resize)
-      owner.on('focus', () => owner.flashFrame(false))
+      owner.on('show', refresh)
+      owner.on('restore', refresh)
+      owner.on('focus', () => {
+        owner.flashFrame(false)
+        refresh()
+      })
       owner.webContents.on('before-input-event', (e, k) => {
         if (k.type === 'keyDown' && k.key === 'F1' && !k.isAutoRepeat) {
           e.preventDefault()
@@ -550,14 +575,27 @@ export class Windows {
         this.hooks.changed()
       })
       this.bindKeys(ctx)
-      resize()
       await this.paint(item)
       if (owner.isDestroyed()) return
+      // Attach and size the guest on the visible Windows widget. While its
+      // owner is hidden, the native view can retain an empty clipped region
+      // even with valid logical bounds. Never resize the user's window to reset it.
       placement.show(owner)
+      // updateWindow may already have attached a newer guest during paint().
+      if (item.ctx === ctx) {
+        view.setVisible(false)
+        owner.contentView.addChildView(view)
+      }
+      mounted = true
+      resize()
+      if (!item.request) item.view.setVisible(true)
+      refresh()
       setTimeout(() => {
-        if (!owner.isDestroyed()) void this.paint(item)
+        if (owner.isDestroyed()) return
+        refresh()
+        void this.paint(item)
       }, 240)
-      ctx.wc.focus()
+      if (!item.request) item.ctx.wc.focus()
       this.hooks.changed()
     } catch (e) {
       if (!owner.isDestroyed()) owner.destroy()
@@ -606,11 +644,12 @@ export class Windows {
     owner.setTitle(this.title(id))
     owner.setIcon(this.icon(p))
     this.menu(old)
+    this.layoutApp(old, true)
     void this.paint(old)
     setTimeout(() => {
       if (!owner.isDestroyed()) void this.paint(old)
     }, 240)
-    if (active) ctx.wc.focus()
+    if (active && !old.request) ctx.wc.focus()
     this.hooks.changed()
   }
   private position(live: Live, b: Bounds) {
@@ -628,6 +667,10 @@ export class Windows {
     if (this.preview?.ctx.appId !== id) throw Error('Open the preview first.')
     this.broker.reviewNative(caller(this.preview.ctx), enabled)
   }
+  hasPreview(id: string, hash: string) {
+    const c = this.preview?.ctx
+    return c?.appId === id && c.hash === hash && !c.wc.isDestroyed()
+  }
   async refresh(id: string) {
     if (this.layout.id === id) await this.show({ ...this.layout }, true)
   }
@@ -640,7 +683,7 @@ export class Windows {
       return
     }
     const p = this.db.require('project', id)
-    if (!p.draftHash || p.archived) {
+    if (!p.draftHash || p.archived || p.manifest.sdkVersion !== 2) {
       this.closePreview()
       return
     }

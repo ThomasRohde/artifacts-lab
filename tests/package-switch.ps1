@@ -1,10 +1,11 @@
-param([string]$Cirro,[string]$Resume,[switch]$VerifyOnly)
+param([string]$Cirro,[string]$Resume,[switch]$VerifyOnly,[ValidateRange(1,12)][int]$ColdStarts=3)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\ui-automation.ps1"
+New-Item -ItemType Directory -Force -Path "$PSScriptRoot\..\.local","$PSScriptRoot\..\evidence" | Out-Null
 $repo=Split-Path $PSScriptRoot -Parent
 $build=Get-Content "$repo\out\build.json" -Raw | ConvertFrom-Json
-$tgz=(Resolve-Path "$repo\release\artifacts-lab-$($build.version).tgz").Path
-$setup=(Resolve-Path "$repo\release\Artifacts-Lab-$($build.version)-Setup.exe").Path
+$tgz=(Resolve-Path "$repo\release\$($build.version)\artifacts-lab-$($build.version).tgz").Path
+$setup=(Resolve-Path "$repo\release\$($build.version)\Artifacts-Lab-$($build.version)-Setup-x64.exe").Path
 if ($Resume) {$root=Get-LabTestPath $Resume} else {
  $root=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-switch-$([guid]::NewGuid().ToString('N'))")
  New-Item $root -ItemType Directory | Out-Null
@@ -21,11 +22,12 @@ New-Item $env:npm_config_userconfig -ItemType File -Force | Out-Null
 function Add-Proof([string]$Event){
  Write-Host $Event
  $results.events+=$Event
- $results | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$repo\evidence\package-switch.json" -Encoding utf8
+ $results | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$repo\evidence\package-switch-2.json" -Encoding utf8
 }
 function Get-TestHost([string]$Profile='Personal'){
  $deadline=(Get-Date).AddSeconds(35)
  do{
+ Show-LabShortcut $exe "Artifacts Lab · $Profile"
  $found=@(Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowTitle -eq "Artifacts Lab · $Profile" })
  if ($found.Count -eq 1){ $w=$found[0];$null=Get-LabElement $w 'Library';return $w }
  Start-Sleep -Milliseconds 250
@@ -49,13 +51,18 @@ function Confirm-Work([System.Diagnostics.Process]$Client,[switch]$Initialize){
  if(!$work.WaitForExit(15000)){throw 'Work did not quit'}
  Add-Proof 'Separate Work process showed an empty library and persisted its own dark theme, independent of Personal.'
 }
-function Start-FromNpm([string]$Label){
+function Start-FromNpm([string]$Label,[string]$ExpectedFailure){
  $cache=Join-Path $root "cache $Label"
  $dir=Join-Path $root "clean $Label"
  New-Item -ItemType Directory -Path $cache,$dir | Out-Null
  Push-Location $dir
  try{
  $output=& npx.cmd --yes --offline --cache "$cache" "--package=$tgz" artifacts-lab 2>&1
+ if($ExpectedFailure){
+  if(!$LASTEXITCODE -or ($output -join ' ') -notmatch $ExpectedFailure){throw "Unexpected npm status $LASTEXITCODE. $output"}
+  if((Get-ChildItem -Force).Count){throw 'npx modified the launch directory'}
+  return
+ }
  $output | ForEach-Object { Write-Host $_ }
  if($LASTEXITCODE -ne 0){throw "npx failed with code $LASTEXITCODE"}
  if((Get-ChildItem -Force).Count){throw 'npx modified the launch directory'}
@@ -141,38 +148,59 @@ if(!(Test-Path $labLink)){throw 'Installer shortcut missing'}
 $shell=New-Object -ComObject WScript.Shell
 if($shell.CreateShortcut($labLink).TargetPath -ne $exe){throw 'Unexpected installed executable'}
 Start-Sleep -Milliseconds 750
-Start-Process -FilePath $labLink -WindowStyle Normal
+Start-Process -FilePath $labLink -WindowStyle Hidden
 $w=Get-TestHost
 Get-SharedApp $w 'installer-launch'
 Confirm-Work $w
-Start-Process -FilePath $labLink -WindowStyle Normal
+Start-Process -FilePath $labLink -WindowStyle Hidden
 $w=Get-TestHost
 Stop-LabTest $w
 Confirm-Continuity
 $appLink=Join-Path $root 'Desktop\Daybreak.lnk'
 $desktopShortcut=$shell.CreateShortcut($appLink)
 if($desktopShortcut.TargetPath -ne $exe -or $desktopShortcut.Arguments -notmatch '^--lab-profile=Personal --lab-app='){ throw 'Wrong shortcut' }
-Start-Process -FilePath $appLink -WindowStyle Normal
-$deadline=(Get-Date).AddSeconds(30)
-do {
- $appHost=Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowTitle -eq 'Daybreak' } | Select-Object -first 1
- if($appHost){break}
- Start-Sleep -Milliseconds 250
-}while((Get-Date) -lt $deadline)
-if(!$appHost){throw 'Could not open independent Daybreak shortcut'}
-$null=Get-LabElement $appHost 'Reuse Continuity roast'
-Add-Proof 'Started Daybreak directly from its Windows desktop shortcut with no running Lab or Studio window. Saved brew still present.'
-if($Cirro) { & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo .local\independent.png) -WindowId $appHost.MainWindowHandle.ToInt64() -Title 'Daybreak' | Out-Host }
-$appHost.CloseMainWindow() | Out-Null
-Start-Sleep -Milliseconds 700
-Start-Process -FilePath $labLink -WindowStyle Normal
-$again=Get-TestHost
-if($again.Id -ne $appHost.Id){throw 'Tray host was not reused.'}
-Stop-LabTest $again
-Confirm-Continuity
+for($trial=1;$trial -le $ColdStarts;$trial++){
+ Start-Process -FilePath $appLink -WindowStyle Hidden
+ if($trial % 2 -eq 0){Start-Sleep -Milliseconds 1400}
+ $deadline=(Get-Date).AddSeconds(30)
+ do {
+  Show-LabShortcut $exe 'Daybreak'
+  $appHost=Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowTitle -eq 'Daybreak' } | Select-Object -first 1
+  if($appHost){break}
+  Start-Sleep -Milliseconds 250
+ }while((Get-Date) -lt $deadline)
+ if(!$appHost){throw 'Could not open independent Daybreak shortcut'}
+ $null=Get-LabElement $appHost 'Reuse Continuity roast'
+ Add-Proof 'Started Daybreak directly from its Windows desktop shortcut with no running Lab or Studio window. Saved brew still present.'
+ if($Cirro -and $trial -eq 1) { & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo .local\independent.png) -WindowId $appHost.MainWindowHandle.ToInt64() -Title 'Daybreak' | Out-Host }
+ $appHost.CloseMainWindow() | Out-Null
+ Start-Sleep -Milliseconds 700
+ Start-Process -FilePath $labLink -WindowStyle Hidden
+ $again=Get-TestHost
+ if($again.Id -ne $appHost.Id){throw 'Tray host was not reused.'}
+ Stop-LabTest $again
+ Confirm-Continuity
+}
 Add-Proof 'Tray host reused by installer shortcut. Closed and verified data.'
 $w=Start-FromNpm ('d'+[guid]::NewGuid().ToString('N').Substring(0,6))
 Get-SharedApp $w 'npx-after-setup'
 Stop-LabTest $w
 Confirm-Continuity
-Add-Proof 'PASS. Settings, app ID, source hash and stored data survived both directions and process restarts.'
+Add-Proof 'Settings, app ID, source hash and stored data survived both directions and process restarts.'
+$marker=Join-Path $root 'Profiles\Personal\host-version.txt'
+$runtime=Split-Path $exe -Parent
+if(!$runtime.StartsWith("$root\Programs\Artifacts Lab\Versions\") -or (Get-Content $marker -Raw) -ne $build.version){throw 'Expected isolated runtime and version'}
+$stamp=(Get-FileHash -LiteralPath $exe).Hash
+try{
+  Set-Content -LiteralPath $marker -Value '99.0.0' -NoNewline
+  Start-FromNpm ('future'+[guid]::NewGuid().ToString('N').Substring(0,6)) 'requires Artifacts Lab 99\.0\.0'
+}finally{
+  Set-Content -LiteralPath $marker -Value $build.version -NoNewline
+}
+$extra=Join-Path $runtime 'unexpected.fixture'
+New-Item -ItemType File -Path $extra | Out-Null
+Start-FromNpm ('tampered'+[guid]::NewGuid().ToString('N').Substring(0,6)) 'Incomplete or unexpected build'
+if(!(Test-Path -LiteralPath $extra) -or $stamp -ne (Get-FileHash -LiteralPath $exe).Hash){throw 'Unexpected file replacement'}
+if(Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exe -and $_.MainWindowHandle -ne 0}){throw 'Unexpected app launch'}
+Confirm-Continuity
+Add-Proof 'PASS. A newer profile and then an unexpected payload file each stopped the launcher without overwriting the test application or runtime.'

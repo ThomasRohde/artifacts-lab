@@ -1,3 +1,6 @@
+import { Original } from './Migration'
+import { scenarios } from '../contracts/basics'
+import { InstallDisclosure } from './Published'
 import { useEffect, useState } from 'react'
 import { Permission } from './Permission'
 import { everyday } from '../shared/capabilities'
@@ -174,7 +177,13 @@ function AppMenu({ p }: { p: Project }) {
           </div>
         </div>
         <div className="menuList">
-          {p.installed && (
+          {p.upgrade && (
+            <button onClick={() => pop('original', id)}>
+              <Archive />
+              Original and recovery
+            </button>
+          )}
+          {p.installed?.manifest.sdkVersion === 2 && (
             <button
               onClick={() => {
                 pop()
@@ -239,10 +248,12 @@ function AppMenu({ p }: { p: Project }) {
 }
 function Install({ p }: { p: Project }) {
   const { s, pop, toast } = useLab()
+  const upgrade = !!p.upgrade && !p.upgrade.accepted
+  const [reviewed, accept] = useState('')
   const [desktop, toggle] = useState(p.desktop ?? s.settings.desktop),
     [saving, busy] = useState(false)
   return (
-    <Modal title={p.installed ? 'Update app' : 'Install app'}>
+    <Modal title={upgrade ? 'Review the SDK v2 upgrade' : p.installed ? 'Update app' : 'Install app'}>
       <section className="form">
         <div className="menuIntro">
           <Art m={p.manifest} size={62} />
@@ -258,13 +269,35 @@ function Install({ p }: { p: Project }) {
             : 'The installed app starts with private storage. Preview data stays in Studio.'}
         </p>
         <div className="well">
-          <b>{everyday(p, s.policy) ? 'Everyday access' : 'Ask first'}</b>
+          <b>{everyday(p, s.policy) ? 'Everyday actions' : 'Ask first'}</b>
           <p>
             {everyday(p, s.policy)
               ? 'This app can open file pickers, copy text, show notifications and refresh built-in readings you connect. Sensitive actions ask first.'
               : 'Sensitive actions and new connections need permission. Choose how this app works in Permissions.'}
           </p>
         </div>
+        {upgrade && (
+          <div className="well">
+            <b>Preserve the original and start with fresh permissions</b>
+            <p>
+              {p.installed
+                ? 'The converted app will have access to its ' +
+                  p.upgrade!.keys +
+                  ' original saved values. Review its source and permissions first.'
+                : 'The original package stays available in Version history.'}{' '}
+              Old permissions and background jobs stay off. You can roll back to upgrade review.
+            </p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!reviewed && reviewed === p.draftHash}
+                onChange={(e) => accept(e.target.checked ? p.draftHash || '' : '')}
+              />
+              I tried this preview and want to install this version.
+            </label>
+          </div>
+        )}
+        <InstallDisclosure p={p} />
         <label className="check">
           <input type="checkbox" checked={desktop} onChange={(e) => toggle(e.target.checked)} />
           Add a desktop shortcut
@@ -272,12 +305,12 @@ function Install({ p }: { p: Project }) {
         <div className="actions">
           <button onClick={() => pop()}>Cancel</button>
           <button
-            disabled={saving}
+            disabled={saving || (upgrade && (!reviewed || reviewed !== p.draftHash))}
             className="primary"
             onClick={async () => {
               busy(true)
               try {
-                await call('install', { id: p.id, desktop })
+                await call('install', { id: p.id, desktop, ...(upgrade ? { reviewed } : {}) })
                 pop()
                 toast(p.manifest.name + ' is ready to open.')
               } finally {
@@ -294,7 +327,7 @@ function Install({ p }: { p: Project }) {
   )
 }
 function History({ p }: { p: Project }) {
-  const { pop, toast } = useLab(),
+  const { s, pop, toast } = useLab(),
     id = p.id,
     d = useData(id)
   const [label, edit] = useState(''),
@@ -337,8 +370,9 @@ function History({ p }: { p: Project }) {
           </button>
         </div>
         <small>
-          Manual checkpoints stay until deleted. Automatic versions last 30 days. The previous
-          installation and matching data backup are always kept.
+          Manual checkpoints stay until deleted. Automatic versions last{' '}
+          {s.settings.retention?.historyDays ?? 30} days. The previous installation and matching data
+          backup are always kept.
         </small>
         {p.installed && (
           <div className="well">
@@ -347,6 +381,12 @@ function History({ p }: { p: Project }) {
               {date(p.installed.at)} · Format {p.installed.manifest.dataVersion}
             </p>
           </div>
+        )}
+        {p.upgrade && (
+          <button className="secondary" onClick={() => pop('original', id)}>
+            <Archive />
+            Original and recovery
+          </button>
         )}
         {!d ? (
           <Spin />
@@ -389,9 +429,17 @@ function History({ p }: { p: Project }) {
                 <button
                   className="secondary"
                   disabled={!!p.active || working}
-                  onClick={() => restore(v)}
+                  onClick={() =>
+                    p.upgrade && (v.hash === p.upgrade.source || v.hash === p.upgrade.installed?.hash)
+                      ? pop('original', id)
+                      : restore(v)
+                  }
                 >
-                  {v.kind === 'release' ? 'Roll back' : 'Restore'}
+                  {p.upgrade && (v.hash === p.upgrade.source || v.hash === p.upgrade.installed?.hash)
+                    ? 'Original'
+                    : v.kind === 'release'
+                      ? 'Roll back'
+                      : 'Restore'}
                 </button>
               </div>
             ))}
@@ -401,17 +449,19 @@ function History({ p }: { p: Project }) {
     </Modal>
   )
 }
-function SourceEditor({ p, hash }: { p: Project; hash?: string }) {
+function SourceEditor({ p, hash, proposal = false }: { p: Project; hash?: string; proposal?: boolean }) {
   const { pop, toast } = useLab()
   const [files, edit] = useState<string[]>(),
     [i, choose] = useState(0),
     [saving, busy] = useState(false),
     [error, fail] = useState('')
   useEffect(() => {
-    void call('source', { id: p.id, hash })
+    void (
+      proposal ? call('migration', p.id).then((plan) => plan.source) : call('source', { id: p.id, hash })
+    )
       .then((v) => edit([v.tsx, v.css, JSON.stringify(v.manifest, null, 2)]))
       .catch((e) => fail(e.message))
-  }, [p.id, hash])
+  }, [p.id, hash, proposal])
   async function apply() {
     if (!files) return
     busy(true)
@@ -429,7 +479,16 @@ function SourceEditor({ p, hash }: { p: Project; hash?: string }) {
     }
   }
   return (
-    <Modal title={hash ? 'Saved source · ' + hash.slice(0, 9) : 'Source editor'} wide>
+    <Modal
+      title={
+        proposal
+          ? 'Edit SDK v2 conversion'
+          : hash
+            ? 'Saved source · ' + hash.slice(0, 9)
+            : 'Source editor'
+      }
+      wide
+    >
       <section className="form">
         <div className="line">
           {['app.tsx', 'styles.css', 'manifest.json'].map((name, n) => (
@@ -624,6 +683,8 @@ export function Dialogs() {
   if (!p || !id) return null
   if (name === 'menu') return <AppMenu p={p} />
   if (name === 'install') return <Install p={p} />
+  if (name === 'convert' && p.upgrade) return <SourceEditor p={p} proposal />
+  if (name === 'original' && p.upgrade) return <Original p={p} />
   if (name === 'source') return <SourceEditor p={p} hash={version} />
   if (name === 'diagnostics') return <Diagnostics p={p} />
   if (name === 'history') return <History p={p} />
@@ -683,18 +744,38 @@ export function Dialogs() {
     )
   if (name === 'preview')
     return (
-      <Modal title="Preview data">
+      <Modal title="Preview data and simulation">
         <section className="form">
           <p>
-            Studio keeps an isolated copy for seven days after use. Reset replaces it with a fresh copy
-            of the installed data, or empty storage for a new app. Your draft stays intact.
+            Studio keeps separate test data. Reset starts with empty storage. Your draft and installed
+            data stay intact.
           </p>
+          <label>
+            Simulation scenario
+            <select
+              aria-label="Simulation scenario"
+              value={s.scenarios[p.id] || 'Connected'}
+              onChange={async (e) => {
+                await call('scenario', { id: p.id, name: e.target.value })
+                pop()
+                requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('scenario-preview')))
+              }}
+            >
+              {scenarios.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+          <small>
+            Changing the scenario restarts the preview. Reset clears only this draft’s test records. Test
+            scenarios never change your actual accounts.
+          </small>
           <div className="well">
-            <b>Windows actions</b>
+            <b>Try one real operation</b>
             <p>
-              Clipboard and file actions use a temporary preview copy. Notifications are simulated. To
-              try a real action, turn on review and approve that action once. AI and MCP always need
-              separate review in preview.
+              By default, the preview uses simulated services. You can review one eligible read,
+              clipboard action, notification or AI call. A real request can share data or incur charges.
+              Use an installed app for files, sharing, schedules and external writes.
             </p>
             <button
               className="secondary"
@@ -704,7 +785,7 @@ export function Dialogs() {
                 pop()
               }}
             >
-              {s.realPreview === p.id ? 'Keep simulating' : 'Review next Windows action'}
+              {s.realPreview === p.id ? 'Keep simulating' : 'Review next eligible action'}
             </button>
           </div>
           <div className="actions">

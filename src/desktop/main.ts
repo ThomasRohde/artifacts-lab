@@ -2,7 +2,7 @@ import { app, protocol, session, Menu, Tray, powerMonitor, dialog } from 'electr
 import { join, resolve, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { guardVersion } from '../core/host-version'
+import { protectProfile } from '../core/profile-upgrade'
 import { Lab } from './lab'
 import { machinePolicy, policyFor } from '../core/policy'
 import { redact } from '../agents/process'
@@ -70,6 +70,7 @@ else {
   app.on('before-quit', () => {
     if (lab) {
       lab.closing = true
+      lab.broker.flows.shutdown()
       lab.studio.pauseAll()
       for (const id of lab.studio.active) lab.studio.cancel(id)
       void lab.mcp.close()
@@ -80,7 +81,27 @@ else {
   app
     .whenReady()
     .then(async () => {
-      if (app.isPackaged) guardVersion(policy.storage, app.getVersion())
+      if (
+        (app.isPackaged || !testRoot) &&
+        !(await protectProfile(policy.storage, app.getVersion(), async () => {
+          if (process.argv.includes('--lab-background') && !queued) return false
+          const result = await dialog.showMessageBox({
+            type: 'question',
+            title: 'Upgrade ' + profile + ' to Artifacts Lab 2.0?',
+            message: 'Back up and upgrade your ' + profile + ' library?',
+            detail:
+              'Lab will save a private database copy in this profile’s Recovery folder. Existing apps stay paused until you review a 2.0 preview. Permissions, shared access and schedules must be set up again. After upgrading, older Lab versions cannot open this profile. Choose Later to keep the current library unchanged.',
+            buttons: ['Later', 'Back up and upgrade'],
+            defaultId: 0,
+            cancelId: 0,
+            noLink: true,
+          })
+          return result.response === 1
+        }))
+      ) {
+        app.quit()
+        return
+      }
       Menu.setApplicationMenu(null)
       session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
       session.defaultSession.setPermissionCheckHandler(() => false)
@@ -131,12 +152,16 @@ else {
             headers: {
               'Content-Type': mime,
               'Content-Security-Policy':
-                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'",
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data:; font-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'",
             },
           },
         )
       })
       lab = new Lab(policy, testRoot)
+      if (!queued && process.argv.includes('--lab-login') && !policy.background) {
+        app.quit()
+        return
+      }
       tray = new Tray(join(__dirname, 'icons', 'lab.ico'))
       tray.setToolTip('Artifacts Lab · ' + profile)
       tray.on('click', () => lab.open())

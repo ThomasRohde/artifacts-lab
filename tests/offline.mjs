@@ -14,7 +14,11 @@ function ok(msg) {
   console.log(msg)
   report.push(msg)
 }
-const exported = resolve('examples/Daybreak.artifact.json')
+import { archive, unpack } from '../src/core/build.ts'
+const fixture = unpack(readFileSync('examples/v2/Daybreak.artifact.json', 'utf8'))
+fixture.manifest.capabilities.optional = ['ai.text.generate']
+const exported = resolve('.local/offline-daybreak.artifact.json')
+writeFileSync(exported, archive(fixture))
 const sample = JSON.parse(readFileSync(exported, 'utf8'))
 let d = await desktop(root)
 try {
@@ -39,10 +43,10 @@ try {
   assert.ok(existsSync(link))
   await show('Daybreak', false)
   const live = (code) => guest('Daybreak', false, code)
-  await live('lab.storage.set("fixture",{revision:1})')
-  assert.equal(await guest('Daybreak', true, 'lab.storage.get("fixture")'), null)
+  await live('lab.data.set("fixture",{revision:1})')
+  assert.equal(await guest('Daybreak', true, 'lab.data.get("fixture")'), null)
   ok(
-    'Imported exact Studio export into an empty library. Built, installed and launched it with a private empty store and a real isolated Start shortcut.',
+    'Imported an SDK v2 example with an optional runtime capability into an empty library. Built, installed and launched it with a private empty store and a real isolated Start shortcut.',
   )
   let hits = 0
   const server = createServer((_req, res) => {
@@ -75,7 +79,7 @@ try {
       ({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'Daybreak')?.id,
     )
   const before = await handle()
-  const next = JSON.parse(readFileSync('examples/Daybreak-edited.artifact.json', 'utf8'))
+  const next = JSON.parse(readFileSync('examples/v2/Daybreak-edited.artifact.json', 'utf8'))
   await call('saveSource', { id, source: next.source })
   assert.equal((await project('Daybreak')).installed.hash, p.draftHash)
   await click('Update app')
@@ -83,7 +87,7 @@ try {
   await until(() => live('!!document.querySelector("#calcTitle")'))
   await delay(350)
   assert.equal(await handle(), before)
-  assert.deepEqual(await live('lab.storage.get("fixture")'), { revision: 1 })
+  assert.deepEqual(await live('lab.data.get("fixture")'), { revision: 1 })
   const older = (await call('studio', { id, limit: 10 })).versions.find((v) => v.kind === 'release')
   await call('restore', { id, version: older.id })
   assert.equal(await handle(), before)
@@ -95,7 +99,9 @@ try {
   await call('key', { command: 'save', value: fake, model: 'gpt-5.4', label: 'Fixture' })
   const key = (await state()).key
   await call('runtime', { id, route: { provider: 'copilot', keyId: key.id, model: key.model } })
-  const pending = live('lab.ai.ask("Synthetic billing test").then(()=>"unexpected",e=>e.message)')
+  const pending = live(
+    'lab.ai.generate({input:"Synthetic billing test"}).then(()=>"unexpected",e=>e.message)',
+  )
   await until(async () => (await state()).approvals.length > 0)
   const a = (await state()).approvals[0]
   assert.equal(a.onceOnly, false)
@@ -126,12 +132,12 @@ try {
   assert.equal((await state()).grants.length, 0)
   assert.equal(key.verified, false)
   await call('key', { command: 'remove' })
-  const error = await live('lab.ai.ask("Invalidated key").catch(e=>e.message)')
+  const error = await live('lab.ai.generate({input:"Invalidated key"}).catch(e=>e.message)')
   assert.match(error, /changed/i)
   assert.equal((await state()).approvals.length, 0)
   await call('runtime', { id })
   await call('settings', { runtime: undefined })
-  assert.match(await live('lab.ai.ask("Disabled").catch(e=>e.message)'), /disabled/i)
+  assert.match(await live('lab.ai.generate({input:"Disabled"}).catch(e=>e.message)'), /is off/i)
   ok(
     'Explicit metered runtime choice showed agent, provider, model and key label. Denied before any external request. Removing key blocked reuse. Off disabled runtime.',
   )
@@ -142,7 +148,7 @@ try {
   await click('Restore')
   await until(() => existsSync(link))
   await show('Daybreak', false)
-  assert.deepEqual(await live('lab.storage.get("fixture")'), { revision: 1 })
+  assert.deepEqual(await live('lab.data.get("fixture")'), { revision: 1 })
   await close('Daybreak')
   ok('Archive removed shortcuts. Restore recreated the shortcut and recovered private data.')
   await app.close()

@@ -281,7 +281,15 @@ details[open] summary {
   }
 }
 .permission {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: 12px;
+}
+.permissionBody {
   display: grid;
+  grid-auto-rows: max-content;
   gap: 13px;
   overflow-wrap: anywhere;
   min-width: 0;
@@ -344,15 +352,42 @@ details[open] summary {
 .permission .advancedAccess .link {
   padding-left: 0;
 }
+dialog[open]:has(> section > .permission),
 .appApproval[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog > section:has(> .permission) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+dialog .permissionBody {
+  overflow: auto;
+  min-height: 0;
+  padding: 2px 6px 2px 1px;
+  outline-offset: -2px;
+  overscroll-behavior: contain;
+}
+dialog .permission .permissionDetail {
+  max-height: none;
+  overflow: visible;
+}
+dialog .permission .actions {
+  flex: none;
+  margin-top: 0;
+}
+.appApproval[open] {
+  inset: 40px 0 0;
   width: min(454px, calc(100% - 28px));
   max-width: 100%;
-  max-height: calc(100vh - 65px);
+  max-height: min(680px, calc(100vh - 56px));
   padding: 21px 24px;
-  overflow: auto;
   border-radius: 16px;
 }
 .appApproval > .permissionMeta {
+  flex: none;
   padding-bottom: 13px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
@@ -366,6 +401,30 @@ details[open] summary {
   .permission .actions button {
     font-size: 12px;
     padding-inline: 6px;
+  }
+}
+@media (max-height: 510px) {
+  .appApproval[open] {
+    padding-block: 10px;
+  }
+  .appApproval > .permissionMeta {
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+  .appApproval .permission,
+  .appApproval .permissionBody {
+    gap: 8px;
+  }
+  .appApproval .permission h3 {
+    font-size: 17px;
+  }
+  .appApproval .permission .serviceName {
+    margin: 0;
+    font-size: 13px;
+  }
+  .appApproval .permission .permissionDetail {
+    padding: 8px 10px;
   }
 }
 .appAccess .spread h2 {
@@ -478,4 +537,29 @@ details[open] summary {
   .accessRule {
     gap: 9px;
   }
+}
+
+.disclosureLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 2px 0;
+}
+.disclosureLine small {
+  flex-shrink: 0;
+}
+.publication details {
+  margin-top: 5px;
+  font-size: 13px;
+}
+.publication summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.publication code {
+  overflow-wrap: anywhere;
+}
+.publication {
+  flex-wrap: wrap;
 }

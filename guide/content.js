@@ -1,3 +1,4 @@
+import { course, handbook } from './course'
 export const lessons = [
   {
     title: 'Build your first app',
@@ -98,6 +99,7 @@ export const lessons = [
     ],
     correct: 2,
   },
+  ...course,
 ]
 export const topics = [
   [
@@ -112,14 +114,14 @@ export const topics = [
     'Start here',
     'Can I try Lab without an AI account?',
     'Yes. In Personal, choose Import an app in the Library and select a trusted .artifact.json file. Review the name and choose Import draft. Inspect the preview and source before installing.',
-    'Try the Daybreak example from the Artifacts Lab repository. Enter 23 g at 1:16. You should see 368 g of water. Creating or editing with an agent requires a connection. Imported source packages carry no user data, permissions or chat history.',
+    'Try the Daybreak example under examples/v2 in the Lab repository. Enter 23 g at 1:16. You should see 368 g of water. Creating or editing with an agent requires a connection. Imported source packages carry no user data, permissions or chat history.',
     'example import offline download',
   ],
   [
     'Start here',
     'Why are my preview entries missing?',
     'The preview has its own data. Installing the draft preserves the app’s design and logic. The installed app starts with its own store. Open it from Start to enter records you want to keep.',
-    'Preview clipboard, file and notification actions can be simulated. Review a proposed real action carefully. Some other preview actions, including a service read, can use real data with approval.',
+    'Preview uses examples for connected services and system actions by default. Some operations also support an explicit live test. Check each request before letting it use real data.',
     'lost storage empty installed test',
   ],
   [
@@ -162,7 +164,7 @@ export const topics = [
     'Studio',
     'Can I switch agents mid-project?',
     'Choose another agent beside the prompt. Review and edit the handover summary and check the proposed draft, queued work and attachments before confirming.',
-    'Earlier screenshots and the entire raw chat do not follow automatically. Attach critical references again as needed. Work disables handover. Review billing again before sending.',
+    'Earlier screenshots and the entire raw chat do not follow automatically. Attach critical references again as needed. Work can restrict handover. Review billing again before sending.',
     'handoff model transfer agent change',
   ],
   [
@@ -197,14 +199,14 @@ export const topics = [
     'Connections',
     'Can a finished app use AI?',
     'The agent building a draft and the AI inside an installed app are separate choices. Check Runtime AI in App settings. In Personal, eligible Codex accounts and explicitly selected Copilot with an OpenAI API key can serve runtime requests.',
-    'Claude Code, Antigravity and native Copilot are development choices here. Work disables runtime AI. Review what the app sends. API calls may incur charges, including interrupted requests.',
+    'Claude Code, Antigravity and native Copilot are development choices here. Work policy controls availability. Review what the app sends. API calls may incur charges, including interrupted requests.',
     'runtime AI provider model key price',
   ],
   [
     'Connections',
     'Do I need to configure MCP?',
-    'Start with the task you want. Lab already offers device readings, supported Codex usage and eligible connected services. Ask Studio to use available connections first and explain any missing capability.',
-    'Codex usage windows and token activity need separate approvals. An account may report only a weekly window. Missing message caps, invoices and costs cannot be inferred. A listed tool can still be offline.',
+    'Start with the task you want. Explorer lists the available operations. Connections shows compatible services. Ask Studio to use available connections first and explain any missing capability.',
+    'Current allowance and activity history have separate approvals. An account may report only a weekly window. Missing message caps, invoices and costs cannot be inferred. A listed tool can still be offline.',
     'tools service server usage token quota limits',
   ],
   [
@@ -219,7 +221,7 @@ export const topics = [
     'Access & data',
     'What does YOLO change?',
     'This advanced Personal option needs confirmation for a foreground window. It can allow clipboard access, external writes, website requests and subscription usage. Use it only with trusted apps and data.',
-    'It never authorizes payment or exposes API keys. Background jobs do not inherit it. Work disables YOLO. A single saved action is usually a narrower choice.',
+    'It never authorizes payment or exposes API keys. Background jobs do not inherit it. Work disables YOLO. A single saved permission is usually a narrower choice.',
     'skip prompts approval permissions',
   ],
   [
@@ -232,7 +234,7 @@ export const topics = [
   [
     'Access & data',
     'How can I remember settings and window size?',
-    'Lab 1.1.1 remembers each installed window’s size, position, display and maximized state. If a display disappears, Lab moves the window back to the main display.',
+    'Lab remembers each installed window’s size, position, display and maximized state. If a display disappears, Lab moves the window back to the main display.',
     'To forget the layout, turn off Remember window size and position in Lab → Settings inside the app. For filters, units or views, ask Studio to save the preference locally with lab.settings and read it on launch.',
     'monitor reset preferences placement storage',
   ],
@@ -246,8 +248,9 @@ export const topics = [
   [
     'Access & data',
     'Why does Lab stay in the tray?',
-    'Closing the main window leaves the profile and permitted jobs running. Review scheduled work in Activity. Use Quit for that profile to stop its apps and jobs.',
-    'A schedule needs the corresponding tool permission. Revoking it can pause dependent work. Check access first, then deliberately re-enable paused jobs in Activity.',
+    'Closing the main window leaves the profile and permitted jobs running. Review scheduled work in Automations. Use Quit for that profile to stop its apps and jobs.',
+    'Each sensitive step needs its own background permission. Revocation can pause a routine. Review its history and access before restarting it in Automations.',
     'background schedule exit notification',
   ],
+  ...handbook,
 ]

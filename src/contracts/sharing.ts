@@ -1,0 +1,156 @@
+import { define as cap, type Options } from './definition'
+import { obj, empty, str, id, label, bool, nothing, count, int, one, many, record } from './schema'
+import { filterFields } from './data'
+const about = obj({
+  name: id,
+  version: count,
+  title: label,
+  description: str,
+  provider: id,
+  app: str,
+  writable: bool,
+  permitted: bool,
+  'grant?': str,
+  revision: count,
+  updated: count,
+  input: record,
+  output: record,
+  mode: one('snapshot'),
+})
+const data = obj({
+  rows: many(record, 500),
+  revision: count,
+  total: count,
+  'next?': count,
+  updated: count,
+  provider: id,
+  app: str,
+  source: str,
+})
+const changes = obj({ revision: count, updated: count })
+const local: Options = {
+  policy: 'sharing',
+  offline: true,
+  simulation: true,
+  scope: 'Published contract',
+  implementations: ['Installed apps'],
+}
+const publish: Options = {
+  ...local,
+  effect: 'local',
+  access: 'publish',
+  background: true,
+  event: 'publication',
+  limits: '500 reviewed rows per update, 2 MB per publication. Consumers need separate permission.',
+}
+const read: Options = { ...local, access: 'review', background: true }
+const request = { name: id, version: int(1, 10000), 'provider?': id }
+const rows = [{ title: 'Project outline', date: '2026-12-28' }],
+  sample = { revision: 1, updated: 1798416000000 },
+  result = { ...sample, rows, total: 1, provider: 'example', app: 'Notes', source: 'Notes' }
+const fields = obj({ title: str, date: str })
+const contract = {
+  title: 'Shared notes',
+  version: 1,
+  description: 'Reviewed notes from the local notebook.',
+  provider: 'example',
+  app: 'Notes',
+  writable: false,
+  permitted: false,
+  mode: 'snapshot',
+  input: empty,
+  output: many(fields),
+  ...sample,
+}
+export const sharingContracts = [
+  cap(
+    'apps.list',
+    'Find contributing apps',
+    'See installed apps that have deliberately published a dataset or action.',
+    empty,
+    many(obj({ id, name: str, offers: many(id) })),
+    {},
+    { ...local, fixture: [{ id: 'example', name: 'Notes', offers: ['notes.recent'] }] },
+  ),
+  cap(
+    'apps.open',
+    'Open a contributing app',
+    'Show the app or its published view. Only declared publication names can be passed. This does not start app-open routines.',
+    obj({ provider: id, 'publication?': id }),
+    nothing,
+    { provider: 'example' },
+    { ...local, access: 'everyday', effect: 'local' },
+  ),
+  cap(
+    'actions.list',
+    'Browse app actions',
+    'Find versioned computations that run on published snapshots, even with the provider window closed.',
+    empty,
+    many(about),
+    {},
+    { ...local, fixture: [{ ...contract, name: 'notes.recent' }] },
+  ),
+  cap(
+    'datasets.list',
+    'Browse datasets',
+    'Discover the fields, version and owner of shared data. No rows are returned.',
+    empty,
+    many(about),
+    {},
+    { ...local, fixture: [{ ...contract, name: 'notes.entries' }] },
+  ),
+  cap(
+    'datasets.publish',
+    'Publish selected data',
+    'Offer only the named fields to approved apps. The dataset stays published until withdrawn in Lab.',
+    obj({ name: id, rows: many(record, 500) }),
+    changes,
+    { name: 'notes.entries', rows },
+    { ...publish, fixture: sample },
+  ),
+  cap(
+    'actions.publish',
+    'Publish an action',
+    'Submit explicitly selected rows for a declared query, filter or aggregation. The host executes the action without access to the provider’s private state.',
+    obj({ name: id, rows: many(record, 500) }),
+    changes,
+    { name: 'notes.recent', rows },
+    { ...publish, fixture: sample },
+  ),
+  cap(
+    'actions.invoke',
+    'Run a published action',
+    'Query an approved snapshot. Returns rows, provider, source, timestamp and revision. No provider code or inherited grants.',
+    obj({ ...request, 'input?': record }),
+    data,
+    { name: 'notes.recent', version: 1, input: {} },
+    { ...read, fixture: result },
+  ),
+  cap(
+    'datasets.read',
+    'Read a shared view',
+    'Page, order and filter an approved dataset. Changes can be observed through events.',
+    obj({ ...request, ...filterFields }),
+    data,
+    { name: 'notes.entries', version: 1, limit: 10 },
+    { ...read, fixture: result, event: 'dataset' },
+  ),
+  cap(
+    'datasets.write',
+    'Write to a shared dataset',
+    'Append or replace rows in an explicitly writable publication using its latest revision.',
+    obj({ ...request, revision: int(1), mode: one('append', 'replace'), rows: many(record, 500) }),
+    changes,
+    { name: 'notes.entries', version: 1, revision: 1, mode: 'append', rows },
+    { ...read, effect: 'external', event: 'dataset', fixture: { ...sample, revision: 2 } },
+  ),
+  cap(
+    'datasets.withdraw',
+    'Withdraw published data',
+    'Stop sharing this dataset or action. Every consumer loses access to this publication.',
+    obj({ name: id }),
+    nothing,
+    { name: 'notes.entries' },
+    { ...local, effect: 'local' },
+  ),
+]
