@@ -1,3 +1,4 @@
+import { listeningContracts } from './listening'
 import { serviceContracts } from './services'
 import { aiContracts } from './ai'
 import { automationContracts } from './automation'
@@ -11,6 +12,7 @@ export const contracts: Contract[] = [
   ...basics,
   ...dataContracts,
   ...desktopContracts,
+  ...listeningContracts,
   ...sharingContracts,
   ...automationContracts,
   ...aiContracts,

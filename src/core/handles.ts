@@ -36,6 +36,9 @@ export const extensions = [
   'wav',
   'ogg',
   'm4a',
+  'm4b',
+  'flac',
+  'aac',
   'webm',
 ]
 export const supported = (file: string) =>

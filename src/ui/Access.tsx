@@ -29,8 +29,12 @@ const groups: [string, [Switch, string, string][]][] = [
         'Service accounts',
         'Allow reviewed access to connected calendars, mail, tasks and repositories.',
       ],
-      ['device', 'Device vitals', 'Read CPU load, memory and uptime.'],
-      ['nativeFiles', 'File dialogs', 'Read and save text files you choose in Windows.'],
+      ['device', 'Devices', 'Read PC vitals and review access to paired devices and media players.'],
+      [
+        'nativeFiles',
+        'Files and media',
+        'Choose documents or audio, preview files and review exports to removable drives.',
+      ],
       ['clipboard', 'Clipboard', 'Copy text. Reading the clipboard requires approval.'],
       [
         'background',

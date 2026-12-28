@@ -17,8 +17,8 @@ import { Readable } from 'node:stream'
 import assert from 'node:assert/strict'
 import * as host from '../src/core/updates.ts'
 import { extractFile, listPackage } from '@electron/asar'
-const stable = '31f7501e9788cc31bd37a9a9f1ba769d1cf4f131'
-const previous = '2.0.1'
+const stable = 'c3d2ee277834816dbbebe67e9489da9ee1633c3c'
+const previous = '2.0.2'
 const candidate = JSON.parse(readFileSync('out/build.json', 'utf8'))
 assert.equal(candidate.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.equal(candidate.githubRelease, true)
@@ -89,6 +89,12 @@ try {
   const asar = join(output, 'Windows', 'resources', 'app.asar')
   const packed = (...names) => extractFile(asar, join(...names))
   assert.equal(sha(readFileSync(asar)), candidate.files['resources/app.asar'])
+  const native = JSON.parse(packed('dist', 'native.json'))
+  assert.deepEqual(Object.keys(native).sort(), ['LabAudio.exe', 'LabDevices.exe', 'LabPlayer.exe'])
+  for (const [file, hash] of Object.entries(native)) {
+    assert.equal(sha(readFileSync(join(dirname(asar), file))), hash)
+    assert.equal(candidate.files['resources/' + file], hash)
+  }
   const meta = JSON.parse(packed('package.json'))
   assert.equal(meta.version, candidate.version)
   assert.equal(meta.githubRelease, true)

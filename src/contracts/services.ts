@@ -80,6 +80,7 @@ const letter = {
 }
 const repo = { repository: 'octocat/Hello-World' }
 const mapped = { id, name: label, description: s(500), 'input?': record, 'output?': record }
+const device = { ...mapped, 'access?': one('read', 'command'), 'feature?': label }
 const service: Options = {
   access: 'review',
   policy: 'serviceAccess',
@@ -236,13 +237,31 @@ export const serviceContracts = [
   cap(
     'devices.list',
     'Available devices',
-    'Find user-reviewed device actions. For this computer use system information instead.',
+    'Find supported device operations by feature and access. Availability does not imply a physical connection.',
     empty,
-    many(obj(mapped), 64),
+    many(obj(device), 96),
     {},
     {
       simulation: true,
       fixture: [{ id: 'sample', name: 'Study light', description: 'Control a light' }],
+    },
+  ),
+  cap(
+    'devices.read',
+    'Read a device',
+    'Read a supported device or explicitly trusted sensor. Repeat an approved reading with ifGranted while the app is open. No control commands.',
+    obj({ device: id, input: record }),
+    json,
+    { device: 'sample', input: {} },
+    {
+      ...service,
+      effect: 'read',
+      policy: 'device',
+      offline: true,
+      implementations: ['Windows device driver', 'Reviewed sensor'],
+      limits:
+        'One device and operation. Readings are separate from control permissions. No background jobs.',
+      fixture: { temperature: 21.4 },
     },
   ),
   cap(
@@ -252,7 +271,12 @@ export const serviceContracts = [
     obj({ device: id, input: record }),
     json,
     { device: 'sample', input: { power: true } },
-    { ...service, fixture: { power: true } },
+    {
+      ...service,
+      policy: 'device',
+      implementations: ['Windows device driver', 'Reviewed local mapping'],
+      fixture: { power: true },
+    },
   ),
   cap(
     'services.list',

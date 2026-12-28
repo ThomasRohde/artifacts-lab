@@ -1,7 +1,9 @@
+import { buildNative } from './native.mjs'
 import { build } from 'esbuild'
 import { copyFileSync, mkdirSync, existsSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs'
 import { build as render } from 'vite'
 mkdirSync('dist', { recursive: true })
+buildNative()
 mkdirSync('dist/reader', { recursive: true })
 for (const file of ['pdf.mjs', 'pdf.worker.mjs'])
   copyFileSync('node_modules/pdfjs-dist/build/' + file, 'dist/reader/' + file)

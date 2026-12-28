@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.1.0) · 28 December 2026
+
+* Connect installed Personal apps to supported paired devices. Remember sensor readings separately from reviewed controls. The first built-in headset driver supports OpenSwim Pro.
+* Choose local audio, hear an excerpt and prepare verified numbered MP3s with optional quiet breaks. Save to a new folder or a selected removable drive.
+* Read the Windows media timeline or request a position change on the same paused item with one-time approval. See [SDK examples and limits](docs/media.md).
+
 ## [2.0.2](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.2) · 28 December 2026
 
 * Open older installed apps from Library or Start with a short update prompt. **Update & open** checks eligible private Personal apps locally, keeps their data and launches the updated app. **Preview first** remains available.

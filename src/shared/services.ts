@@ -12,6 +12,7 @@ export type MappingSpec = {
   type: 'device' | 'service'
   server: string
   operation: string
+  reading?: boolean
   input: Schema
   output: Schema
 }

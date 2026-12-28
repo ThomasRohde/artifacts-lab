@@ -473,6 +473,8 @@ interface Lab {
  readonly files: Lab_files
  readonly documents: Lab_documents
  readonly shell: Lab_shell
+ readonly media: Lab_media
+ readonly audio: Lab_audio
  readonly apps: Lab_apps
  readonly actions: Lab_actions
  readonly datasets: Lab_datasets
@@ -668,6 +670,8 @@ interface Lab_files {
  watch(input: { folder: string }, options?: LabOptions): Promise<null>
  /** Stop watching a folder · files.folder.unwatch v1 */
  unwatch(input: { folder: string }, options?: LabOptions): Promise<null>
+ /** Check removable storage · files.removable v1 */
+ removable(options?: LabOptions): Promise<Array<{ id: string; name: string; format: string; writable: boolean; available: number; total: number }>>
 }
 interface Lab_documents {
  /** Read document contents · documents.extract v1 */
@@ -682,6 +686,20 @@ interface Lab_shell {
  open(handle: string, options?: LabOptions): Promise<null>
  /** Open a Windows app · shell.app.open v1 */
  launch(app: "calculator" | "notepad" | "paint", options?: LabOptions): Promise<null>
+}
+interface Lab_media {
+ /** Read the current player · media.current v1 */
+ current(options?: LabOptions): Promise<{ id: string; source: string; title: string; artist: string; paused: boolean; canSeek: boolean; positionMs: number; durationMs: number } | null>
+ /** Move a paused player · media.seek v1 */
+ seek(input: { session: string; fromMs: number; toMs: number }, options?: LabOptions): Promise<{ accepted: boolean; verified: boolean }>
+}
+interface Lab_audio {
+ /** Choose audio files · audio.pick v1 */
+ pick(options?: LabOptions): Promise<Array<{ id: string; name: string; title: string; author: string; album: string; durationMs: number; number: number; bytes: number; modified: number; usable: boolean }>>
+ /** Listen to a recording · audio.preview v1 */
+ preview(input: { handle: string; startMs: number; endMs: number }, options?: LabOptions): Promise<string>
+ /** Prepare audio for a player · audio.export v1 */
+ export(input: { drive?: string; folder: string; parts: Array<{ handle: string; startMs: number; endMs: number }>; segmentSeconds?: number; preferPauses?: boolean }, options?: LabOptions): Promise<{ folder: string; destination: string; verified: boolean; files: Array<{ name: string; part: number; startMs: number; endMs: number; bytes: number }> }>
 }
 interface Lab_apps {
  /** Find contributing apps · apps.list v1 */
@@ -807,7 +825,9 @@ interface Lab_repositories {
 }
 interface Lab_devices {
  /** Available devices · devices.list v1 */
- list(options?: LabOptions): Promise<Array<{ id: string; name: string; description: string; input?: { [field: string]: unknown }; output?: { [field: string]: unknown } }>>
+ list(options?: LabOptions): Promise<Array<{ id: string; name: string; description: string; input?: { [field: string]: unknown }; output?: { [field: string]: unknown }; access?: "read" | "command"; feature?: string }>>
+ /** Read a device · devices.read v1 */
+ read(input: { device: string; input: { [field: string]: unknown } }, options?: LabOptions): Promise<unknown>
  /** Control a device · devices.command v1 */
  command(input: { device: string; input: { [field: string]: unknown } }, options?: LabOptions): Promise<unknown>
 }

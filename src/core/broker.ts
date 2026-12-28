@@ -18,6 +18,7 @@ import { declared, resources } from '../contracts/manifest'
 import { safeJSON, validate } from '../contracts/schema'
 import { CapabilityError, stop, errorOf } from '../contracts/errors'
 import { Publications } from './publications'
+import { listeningAdapter } from './listening'
 import { desktopAdapter } from './desktop-adapter'
 import { FileHandles } from './handles'
 import { dataAdapter } from './collections'
@@ -48,6 +49,7 @@ export class Broker {
   private pending = new Map<string, Pending>()
   private temporary = new Map<number, string>()
   private running = new Map<string, Flight>()
+  private readingLog = new Map<string, number>()
   private adapters = new Map<string, Adapter>()
   private reviewing?: { id: string; signal: AbortSignal }
   private scenarios = new Map<string, string>()
@@ -75,7 +77,7 @@ export class Broker {
           !!g.resource &&
           resources.has(g.resource) &&
           !!g.capability &&
-          ['files.', 'documents.', 'shell.item.'].some((n) => g.capability!.startsWith(n)),
+          ['files.', 'documents.', 'shell.item.', 'audio.'].some((n) => g.capability!.startsWith(n)),
       )
     })
     this.publications = new Publications(env, (owner, name, binding) => {
@@ -90,6 +92,7 @@ export class Broker {
       usageAdapter(env),
       dataAdapter(env),
       desktopAdapter(env, this.files),
+      listeningAdapter(env, this.files),
       this.publications.adapter(),
       this.flows.adapter(),
       ...this.ai.adapters(),
@@ -258,6 +261,7 @@ export class Broker {
     this.refreshConnections(id)
     this.flows.reconcile(id)
     this.files.stop(id)
+    for (const driver of this.hooks.devices || []) driver.stop(id)
     if (!this.db.policy.yolo) this.temporary.clear()
     for (const f of this.running.values())
       if (!id || f.app === id) f.abort.abort(new CapabilityError('CHANGED'))
@@ -292,6 +296,8 @@ export class Broker {
         .run('account:' + opaque(g.appId, g.capability), g.connection)
     this.flows.revoke(g)
     this.publications.revoke(g)
+    if (g.capability === 'devices.read')
+      for (const driver of this.hooks.devices || []) driver.stop(g.appId)
     if (g.capability === 'files.folder.watch') this.files.stop(g.appId)
     const p = this.db.require('project', g.appId)
     p.askFor = [...new Set([...(p.askFor || []), g.action])].slice(-2048)
@@ -748,7 +754,7 @@ export class Broker {
             caller,
             d,
             this.offers(d, c.appId),
-            id === 'devices.command'
+            id === 'devices.command' || id === 'devices.read'
               ? r.input.device
               : id === 'services.invoke'
                 ? r.input.action
@@ -757,6 +763,10 @@ export class Broker {
                   r.input.route ||
                   adapter.defaultConnection?.(r),
           )
+        }
+        if (adapter.prepare) {
+          await adapter.prepare(r)
+          this.check(caller, d)
         }
         const plan = this.resolve(r, adapter),
           approval = this.permission(r, plan)
@@ -786,6 +796,17 @@ export class Broker {
         const output = JSON.parse(JSON.stringify(value === undefined ? null : value))
         safeJSON(output, 4500000)
         validate(d.output, output, 'Response')
+        if (audited && id === 'devices.read' && c.ifGranted) {
+          // A live display can sample every few seconds. Keep successes visible without
+          // inserting an unbounded activity stream. Failures are always recorded.
+          const k = r.action || ''
+          const now = Date.now()
+          if ((this.readingLog.get(k) || 0) > now - 60000) audited = false
+          else {
+            if (this.readingLog.size >= 256) this.readingLog.clear()
+            this.readingLog.set(k, now)
+          }
+        }
         if (audited) {
           this.db.log('done', d.name, d.id, c.appId)
           this.hooks.changed()

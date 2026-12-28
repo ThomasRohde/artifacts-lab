@@ -40,7 +40,8 @@ function MappingForm({ close, tools }: { close: () => void; tools: Tool[] }) {
               spec: {
                 title: get('title'),
                 description: get('description'),
-                type: get('type') === 'device' ? 'device' : 'service',
+                type: get('type') === 'service' ? 'service' : 'device',
+                ...(get('type') === 'sensor' ? { reading: true } : {}),
                 server: tool.server,
                 operation: tool.tool,
                 input: JSON.parse(get('input')),
@@ -54,8 +55,8 @@ function MappingForm({ close, tools }: { close: () => void; tools: Tool[] }) {
         }}
       >
         <p>
-          Only expose an operation you trust. Apps see your name, explanation and schemas. Each
-          invocation requires review. A connector may change external data.
+          Only expose an operation you trust. Actions require review each time. Choose a sensor only for
+          a trusted local reader with no arguments. Apps can ask to remember sensor access.
         </p>
         <label>
           Operation
@@ -73,7 +74,13 @@ function MappingForm({ close, tools }: { close: () => void; tools: Tool[] }) {
             Available to
             <select name="type">
               <option value="service">Services</option>
-              <option value="device">Devices</option>
+              <option value="device">Device command</option>
+              {tool.readOnly &&
+                tool.source === 'local' &&
+                (tool.inputSchema as { type?: string }).type === 'object' &&
+                !Object.keys((tool.inputSchema as { properties?: object }).properties || {}).length && (
+                  <option value="sensor">Device sensor · allow repeated reads</option>
+                )}
             </select>
           </label>
           <label>
@@ -354,7 +361,7 @@ export function ServiceHub({ children }: { children: ReactNode }) {
                 <div className="grow">
                   <b>{m.title}</b>
                   <small>
-                    {m.type} · {m.operation} ·{' '}
+                    {m.reading ? 'Sensor' : m.type} · {m.operation} ·{' '}
                     {m.available
                       ? 'Ready for approval'
                       : 'Changed or unavailable. Review a new mapping.'}

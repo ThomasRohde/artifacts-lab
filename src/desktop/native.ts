@@ -154,6 +154,21 @@ export async function nativeAction(lab: Lab, c: Caller, method: string, args: un
       ])
       break
     }
+    case 'pickAudio': {
+      const { canceled, filePaths } = await dialog.showOpenDialog(owner(), {
+        title: name + ' · Choose audio to read and prepare',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Audio files', extensions: ['mp3', 'm4b', 'm4a', 'aac', 'flac', 'wav'] }],
+      })
+      return canceled ? [] : filePaths
+    }
+    case 'audioFolder': {
+      const { canceled, filePaths } = await dialog.showOpenDialog(owner(), {
+        title: name + ' · Choose a destination for a new audio folder',
+        properties: ['openDirectory'],
+      })
+      return canceled ? null : filePaths[0]
+    }
     case 'pick': {
       const folder = !!args[0]
       const { canceled, filePaths } = await dialog.showOpenDialog(owner(), {

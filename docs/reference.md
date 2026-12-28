@@ -12,10 +12,10 @@ Examples show input shape. Use real IDs from discovery, current dates and handle
 
 - [Intelligence](#intelligence) (18)
 - [Productivity](#productivity) (11)
-- [Files and documents](#files-and-documents) (10)
-- [This computer](#this-computer) (19)
+- [Files and documents](#files-and-documents) (11)
+- [This computer](#this-computer) (24)
 - [Online services](#online-services) (6)
-- [Connected devices](#connected-devices) (2)
+- [Connected devices](#connected-devices) (3)
 - [Application data](#application-data) (25)
 - [My applications](#my-applications) (19)
 - [Automation](#automation) (9)
@@ -561,6 +561,7 @@ await lab.messages.send({ chat: 'example', body: 'Can we review the agenda?' })
 | [Stop watching a folder](#labfilesunwatch) | `lab.files.unwatch` | App scope | local | none |
 | [Read document contents](#labdocumentsextract) | `lab.documents.extract` | Review | read | none |
 | [Create a document](#labdocumentsgenerate) | `lab.documents.generate` | App scope | read | none |
+| [Check removable storage](#labfilesremovable) | `lab.files.removable` | Everyday access | read | none |
 
 ### lab.files.pick
 
@@ -712,6 +713,21 @@ await lab.documents.generate({ format: 'md', name: 'Report', text: '# Weekly rep
 - App scope · This app · private data
 - Isolated app state · Files up to 12 MB. Text up to 800,000 characters, 160 PDF pages. No macros or OCR.
 
+### lab.files.removable
+
+**Check removable storage** · `files.removable` revision 1 · Declare in the manifest
+
+Find mounted removable drives, available space and format. No files are listed.
+
+```ts
+await lab.files.removable()
+```
+
+- Offline option · Foreground only · Personal only
+- Windows · Local profile
+- Everyday access · Removable drives · sensitive data · Policy `nativeFiles`
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
 ## This computer
 
 | Operation | Method | Access | Effect | Billing |
@@ -735,6 +751,11 @@ await lab.documents.generate({ format: 'md', name: 'Report', text: '# Weekly rep
 | [Open a website](#labshellopenurl) | `lab.shell.openURL` | Review | transfer | none |
 | [Open a chosen item](#labshellopen) | `lab.shell.open` | Review | external | none |
 | [Open a Windows app](#labshelllaunch) | `lab.shell.launch` | Review | local | none |
+| [Read the current player](#labmediacurrent) | `lab.media.current` | Review | read | none |
+| [Move a paused player](#labmediaseek) | `lab.media.seek` | Review | external | none |
+| [Choose audio files](#labaudiopick) | `lab.audio.pick` | User choice | read | none |
+| [Listen to a recording](#labaudiopreview) | `lab.audio.preview` | Review | read | none |
+| [Prepare audio for a player](#labaudioexport) | `lab.audio.export` | Review | external | none |
 
 ### lab.app.info
 
@@ -1023,6 +1044,85 @@ await lab.shell.launch('calculator')
 - Review · Selected application · sensitive data
 - Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
 
+### lab.media.current
+
+**Read the current player** · `media.current` revision 1 · Declare in the manifest
+
+Read the title, artist, playback position and duration reported by the current Windows media player. Pause the item first for an accurate position.
+
+```ts
+await lab.media.current()
+```
+
+- Offline option · Foreground only · Personal only
+- Windows media session · Local profile
+- Review · Current Windows player · sensitive data · Policy `device`
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.media.seek
+
+**Move a paused player** · `media.seek` revision 1 · Declare in the manifest
+
+Seek the same paused Windows item. The player may sync changes to its own account. Verification refers only to the local player.
+
+```ts
+await lab.media.seek({ session: 'sample-session', fromMs: 20000, toMs: 30000 })
+```
+
+- Offline option · Foreground only · Personal only
+- Windows media session · Local profile
+- Review · Current Windows player · sensitive data · Policy `device`
+- Simulated unless explicitly reviewed · Confirm the exact player, item and position. Never retries or starts playback.
+
+### lab.audio.pick
+
+**Choose audio files** · `audio.pick` revision 1 · Declare in the manifest
+
+Select up to 100 local audio files. Read metadata and duration using Windows. Encrypted or unsupported formats cannot be prepared.
+
+```ts
+await lab.audio.pick()
+```
+
+- Offline option · Foreground only · Personal only
+- Windows audio · Local profile
+- User choice · Selected recordings · sensitive data · Policy `nativeFiles`
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.audio.preview
+
+**Listen to a recording** · `audio.preview` revision 1 · Declare in the manifest
+
+Read up to two minutes as base64 MP3 from one selected recording. Times are milliseconds in the original file. Choose Always allow for continuous listening.
+
+```ts
+await lab.audio.preview({ handle: 'sample-recording', startMs: 0, endMs: 30000 })
+```
+
+- Offline option · Foreground only · Personal only
+- Windows audio · Local profile
+- Review · Selected recordings · sensitive data · Policy `nativeFiles`
+- Simulated unless explicitly reviewed · One approved recording. Up to 120 seconds per request.
+
+### lab.audio.export
+
+**Prepare audio for a player** · `audio.export` revision 1 · Declare in the manifest
+
+Export numbered MP3 tracks to a new folder. Choose a removable drive by its current identifier or omit it to pick a local folder. Existing files are never replaced. Set preferPauses for speech to move cuts up to three seconds toward nearby silence. Use the returned time ranges for resume.
+
+```ts
+await lab.audio.export({
+  folder: 'Lake',
+  parts: [{ handle: 'sample-recording', startMs: 0, endMs: 30000 }],
+  segmentSeconds: 60,
+})
+```
+
+- Offline option · Streaming · Foreground only · Personal only
+- Windows audio · Local profile
+- Review · Selected recordings · sensitive data · Policy `nativeFiles`
+- Simulated unless explicitly reviewed · Up to two hours, 120 input ranges, 240 files. Rechecks destination and source identity, flushes and verifies each file.
+
 ## Online services
 
 | Operation | Method | Access | Effect | Billing |
@@ -1133,13 +1233,14 @@ await lab.services.invoke({ action: 'sample', input: { day: '2026-12-28' } })
 | Operation | Method | Access | Effect | Billing |
 | --- | --- | --- | --- | --- |
 | [Available devices](#labdeviceslist) | `lab.devices.list` | App scope | read | none |
+| [Read a device](#labdevicesread) | `lab.devices.read` | Review | read | none |
 | [Control a device](#labdevicescommand) | `lab.devices.command` | Review | external | none |
 
 ### lab.devices.list
 
 **Available devices** · `devices.list` revision 1 · Automatic in app scope
 
-Find user-reviewed device actions. For this computer use system information instead.
+Find supported device operations by feature and access. Availability does not imply a physical connection.
 
 ```ts
 await lab.devices.list()
@@ -1149,6 +1250,21 @@ await lab.devices.list()
 - Lab · Local profile
 - App scope · This app · private data
 - Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.devices.read
+
+**Read a device** · `devices.read` revision 1 · Declare in the manifest
+
+Read a supported device or explicitly trusted sensor. Repeat an approved reading with ifGranted while the app is open. No control commands.
+
+```ts
+await lab.devices.read({ device: 'sample', input: {} })
+```
+
+- Offline option · Foreground only · Personal only
+- Windows device driver, Reviewed sensor · Managed connection
+- Review · One configured action · sensitive data · Policy `device`
+- Simulated unless explicitly reviewed · One device and operation. Readings are separate from control permissions. No background jobs.
 
 ### lab.devices.command
 
@@ -1161,8 +1277,8 @@ await lab.devices.command({ device: 'sample', input: { power: true } })
 ```
 
 - No offline guarantee · Foreground only · Personal only
-- Reviewed local mapping · Managed connection
-- Review · One configured action · sensitive data · Policy `serviceAccess`
+- Windows device driver, Reviewed local mapping · Managed connection
+- Review · One configured action · sensitive data · Policy `device`
 - Simulated unless explicitly reviewed · One request at a time. Review the exact inputs and destination before enabling a custom action.
 
 ## Application data

@@ -7030,6 +7030,814 @@
       "preview": "Simulated unless explicitly reviewed"
     },
     {
+      "id": "media.current",
+      "domain": "This computer",
+      "name": "Read the current player",
+      "description": "Read the title, artist, playback position and duration reported by the current Windows media player. Pause the item first for an accurate position.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "source": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 220
+              },
+              "title": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 220
+              },
+              "artist": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 220
+              },
+              "paused": {
+                "type": "boolean"
+              },
+              "canSeek": {
+                "type": "boolean"
+              },
+              "positionMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "durationMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "source",
+              "title",
+              "artist",
+              "paused",
+              "canSeek",
+              "positionMs",
+              "durationMs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "example": {},
+      "access": "review",
+      "effect": "read",
+      "path": "media.current",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows media session"
+      ],
+      "authentication": "Local profile",
+      "scope": "Current Windows player",
+      "policy": "device",
+      "stream": false,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {
+        "id": "sample-session",
+        "source": "Music",
+        "title": "At the lake",
+        "artist": "North",
+        "positionMs": 20000,
+        "durationMs": 600000,
+        "paused": true,
+        "canSeek": true
+      },
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "media.seek",
+      "domain": "This computer",
+      "name": "Move a paused player",
+      "description": "Seek the same paused Windows item. The player may sync changes to its own account. Verification refers only to the local player.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "fromMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "toMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "session",
+          "fromMs",
+          "toMs"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted",
+          "verified"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "session": "sample-session",
+        "fromMs": 20000,
+        "toMs": 30000
+      },
+      "access": "review",
+      "effect": "external",
+      "path": "media.seek",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows media session"
+      ],
+      "authentication": "Local profile",
+      "scope": "Current Windows player",
+      "policy": "device",
+      "stream": false,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "Confirm the exact player, item and position. Never retries or starts playback.",
+      "fixture": {
+        "accepted": true,
+        "verified": true
+      },
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "audio.pick",
+      "domain": "This computer",
+      "name": "Choose audio files",
+      "description": "Select up to 100 local audio files. Read metadata and duration using Windows. Encrypted or unsupported formats cannot be prepared.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "name": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 255
+            },
+            "title": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 250
+            },
+            "author": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 250
+            },
+            "album": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 250
+            },
+            "durationMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "number": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "modified": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "usable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "title",
+            "author",
+            "album",
+            "durationMs",
+            "number",
+            "bytes",
+            "modified",
+            "usable"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 100,
+        "minItems": 0
+      },
+      "example": {},
+      "access": "choose",
+      "effect": "read",
+      "path": "audio.pick",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows audio"
+      ],
+      "authentication": "Local profile",
+      "scope": "Selected recordings",
+      "policy": "nativeFiles",
+      "stream": false,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": [
+        {
+          "id": "sample-recording",
+          "name": "Lake.mp3",
+          "title": "At the lake",
+          "author": "North",
+          "album": "Places",
+          "durationMs": 600000,
+          "number": 1,
+          "bytes": 9631000,
+          "modified": 0,
+          "usable": true
+        }
+      ],
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "audio.preview",
+      "domain": "This computer",
+      "name": "Listen to a recording",
+      "description": "Read up to two minutes as base64 MP3 from one selected recording. Times are milliseconds in the original file. Choose Always allow for continuous listening.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "startMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "endMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "handle",
+          "startMs",
+          "endMs"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string",
+        "minLength": 0,
+        "maxLength": 4000000
+      },
+      "example": {
+        "handle": "sample-recording",
+        "startMs": 0,
+        "endMs": 30000
+      },
+      "access": "review",
+      "effect": "read",
+      "path": "audio.preview",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows audio"
+      ],
+      "authentication": "Local profile",
+      "scope": "Selected recordings",
+      "policy": "nativeFiles",
+      "stream": false,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "One approved recording. Up to 120 seconds per request.",
+      "fixture": "",
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "files.removable",
+      "domain": "Files and documents",
+      "name": "Check removable storage",
+      "description": "Find mounted removable drives, available space and format. No files are listed.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "name": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 160
+            },
+            "format": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 32
+            },
+            "writable": {
+              "type": "boolean"
+            },
+            "available": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "format",
+            "writable",
+            "available",
+            "total"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 26,
+        "minItems": 0
+      },
+      "example": {},
+      "access": "everyday",
+      "effect": "read",
+      "path": "files.removable",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows"
+      ],
+      "authentication": "Local profile",
+      "scope": "Removable drives",
+      "policy": "nativeFiles",
+      "stream": false,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": [
+        {
+          "id": "sample-drive",
+          "name": "Player (D:)",
+          "format": "FAT32",
+          "writable": true,
+          "available": 12000000000,
+          "total": 32000000000
+        }
+      ],
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "audio.export",
+      "domain": "This computer",
+      "name": "Prepare audio for a player",
+      "description": "Export numbered MP3 tracks to a new folder. Choose a removable drive by its current identifier or omit it to pick a local folder. Existing files are never replaced. Set preferPauses for speech to move cuts up to three seconds toward nearby silence. Use the returned time ranges for resume.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "drive": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "handle": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "startMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "endMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "handle",
+                "startMs",
+                "endMs"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 120,
+            "minItems": 1
+          },
+          "segmentSeconds": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 1800
+          },
+          "preferPauses": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "folder",
+          "parts"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 64
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 160
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 128
+                },
+                "part": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 119
+                },
+                "startMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "endMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "name",
+                "part",
+                "startMs",
+                "endMs",
+                "bytes"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 240,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "folder",
+          "destination",
+          "verified",
+          "files"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "folder": "Lake",
+        "parts": [
+          {
+            "handle": "sample-recording",
+            "startMs": 0,
+            "endMs": 30000
+          }
+        ],
+        "segmentSeconds": 60
+      },
+      "access": "review",
+      "effect": "external",
+      "path": "audio.export",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows audio"
+      ],
+      "authentication": "Local profile",
+      "scope": "Selected recordings",
+      "policy": "nativeFiles",
+      "stream": true,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "Up to two hours, 120 input ranges, 240 files. Rechecks destination and source identity, flushes and verifies each file.",
+      "fixture": {
+        "folder": "Lake",
+        "destination": "Player (D:)",
+        "verified": true,
+        "files": [
+          {
+            "name": "001 Lake.mp3",
+            "part": 0,
+            "startMs": 0,
+            "endMs": 30000,
+            "bytes": 480000
+          }
+        ]
+      },
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
       "id": "apps.list",
       "domain": "My applications",
       "name": "Find contributing apps",
@@ -13691,7 +14499,7 @@
       "id": "devices.list",
       "domain": "Connected devices",
       "name": "Available devices",
-      "description": "Find user-reviewed device actions. For this computer use system information instead.",
+      "description": "Find supported device operations by feature and access. Availability does not imply a physical connection.",
       "input": {
         "type": "object",
         "properties": {},
@@ -13725,6 +14533,18 @@
             "output": {
               "type": "object",
               "additionalProperties": true
+            },
+            "access": {
+              "type": "string",
+              "enum": [
+                "read",
+                "command"
+              ]
+            },
+            "feature": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
             }
           },
           "required": [
@@ -13734,7 +14554,7 @@
           ],
           "additionalProperties": false
         },
-        "maxItems": 64,
+        "maxItems": 96,
         "minItems": 0
       },
       "example": {},
@@ -13796,6 +14616,90 @@
       "preview": "Simulated unless explicitly reviewed"
     },
     {
+      "id": "devices.read",
+      "domain": "Connected devices",
+      "name": "Read a device",
+      "description": "Read a supported device or explicitly trusted sensor. Repeat an approved reading with ifGranted while the app is open. No control commands.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "device": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "device",
+          "input"
+        ],
+        "additionalProperties": false
+      },
+      "output": {},
+      "example": {
+        "device": "sample",
+        "input": {}
+      },
+      "access": "review",
+      "effect": "read",
+      "path": "devices.read",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows device driver",
+        "Reviewed sensor"
+      ],
+      "authentication": "Managed connection",
+      "scope": "One configured action",
+      "policy": "device",
+      "stream": false,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "One device and operation. Readings are separate from control permissions. No background jobs.",
+      "fixture": {
+        "temperature": 21.4
+      },
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
       "id": "devices.command",
       "domain": "Connected devices",
       "name": "Control a device",
@@ -13833,11 +14737,12 @@
       "sensitivity": "sensitive",
       "billing": "none",
       "implementations": [
+        "Windows device driver",
         "Reviewed local mapping"
       ],
       "authentication": "Managed connection",
       "scope": "One configured action",
-      "policy": "serviceAccess",
+      "policy": "device",
       "stream": false,
       "taskInput": false,
       "simulation": false,

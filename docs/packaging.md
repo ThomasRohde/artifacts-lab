@@ -2,21 +2,21 @@
 
 ## Pick the right launch path
 
-For a first installation, download the [Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.2) and choose **Install**. The portable directory and local npm tarball are developer build outputs. Only the installer and its verification files are distributed on GitHub. Use a dedicated test account or the isolated test root below when evaluating it beside 1.x. A normal launch of **any** of them uses the real profile.
+For a first installation, download the [Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.1.0) and choose **Install**. The portable directory and local npm tarball are developer build outputs. Only the installer and its verification files are distributed on GitHub. Use a dedicated test account or the isolated test root below when evaluating it beside 1.x. A normal launch of **any** of them uses the real profile.
 
 | Entry | Requirements | What happens |
 | --- | --- | --- |
-| `Artifacts-Lab-2.0.2-Setup-x64.exe` | Windows x64, standard desktop and .NET Framework 4.8 | Per-user setup, Start entry, uninstaller and eligible GitHub update checks. No Node installation needed. |
+| `Artifacts-Lab-2.1.0-Setup-x64.exe` | Windows x64, standard desktop and .NET Framework 4.8 | Per-user setup, Start entry, uninstaller and eligible GitHub update checks. No Node installation needed. |
 | `Windows\Artifacts Lab.exe` | Keep the entire Windows directory together | Starts directly. Keep that folder in place if you create shortcuts from it. |
-| `artifacts-lab-2.0.2.tgz` | Windows x64, Node and npm with npx | The local bin verifies and provisions the versioned app or reuses it. Run Setup to add a Start entry later. |
+| `artifacts-lab-2.1.0.tgz` | Windows x64, Node and npm with npx | The local bin verifies and provisions the versioned app or reuses it. Run Setup to add a Start entry later. |
 
 **Before running anything**, get the installer, `SHA256SUMS.txt` and its `.sig` from a trusted source. Check the digest. The updater verifies the detached signature against its pinned public key. For the local tarball use `LOCAL-SHA256SUMS.txt`. A checksum by itself cannot authenticate the publisher. These binaries have no Windows Authenticode certificate. Follow your Windows and workplace policies. The update signature does not remove Windows reputation warnings.
 
 ```powershell
 # From the checkout. If you have only the copied release folder, set $bundle to its full path.
-$bundle = (Resolve-Path .\release\2.0.2).Path
-$setup = Join-Path $bundle 'Artifacts-Lab-2.0.2-Setup-x64.exe'
-$tgz = Join-Path $bundle 'artifacts-lab-2.0.2.tgz'
+$bundle = (Resolve-Path .\release\2.1.0).Path
+$setup = Join-Path $bundle 'Artifacts-Lab-2.1.0-Setup-x64.exe'
+$tgz = Join-Path $bundle 'artifacts-lab-2.1.0.tgz'
 Get-FileHash -LiteralPath $setup -Algorithm SHA256
 Get-Content (Join-Path $bundle 'SHA256SUMS.txt')
 if (Test-Path -LiteralPath $tgz) {
@@ -89,13 +89,13 @@ npm run package:github
 npm run apps
 ```
 
-For developer builds with the GitHub updater disabled use `npm run package` instead. Generated outputs live under `dist`, `out`, `release\2.0.2` and `release\Applications`. A signed candidate is protected from routine repackaging. Preserve the whole signed set together before rebuilding elsewhere. The Windows build embeds ASAR integrity metadata and a pinned compiler, guide assets, the document reader, model and licence notices. The setup verifier holds the expected runtime file list. Inspect [the build](../scripts/assemble.mjs), [packaging](../scripts/package.mjs), [verifier](../packaging/VerifyRuntime.cs) and [launcher](../packaging/launcher.cjs) together.
+For developer builds with the GitHub updater disabled use `npm run package` instead. Generated outputs live under `dist`, `out`, `release\2.1.0` and `release\Applications`. A signed candidate is protected from routine repackaging. Preserve the whole signed set together before rebuilding elsewhere. The Windows build embeds ASAR integrity metadata and a pinned compiler, guide assets, the document reader, model and licence notices. The media, player and device helpers use Windows system components. Each helper hash is bound to the app archive. The setup verifier holds the expected runtime file list. Inspect [the build](../scripts/assemble.mjs), [packaging](../scripts/package.mjs), [verifier](../packaging/VerifyRuntime.cs) and [launcher](../packaging/launcher.cjs) together.
 
 ## Update trust and the major boundary
 
 Only a GitHub-channel build registered at the installed Personal shortcut can offer updates. The setting controls daily checks. To move from 2.0.0, use **Settings → Check for updates → Download update → Quit & open setup** and choose **Update → Open Lab**. From 2.0.1 onward, **Update & restart** starts the download and reopens Lab after a verified in-app update. If work starts during download, the verified file stays ready. Finish the work and click again. Opening the installer separately keeps the regular setup wizard. The updater waits for outstanding work, validates the exact repository and asset metadata, verifies the signature on the one-line checksum, streams a bounded download, checks the digest and verifies the file again before starting setup. A failure leaves the running version in place.
 
-The stable Windows release is distributed through GitHub **Latest**. Keep the exact `Artifacts-Lab-2.0.2-Setup-x64.exe` filename. The 2.x updater looks at up to 50 [public releases](https://docs.github.com/en/rest/releases/releases#list-releases), chooses the newest stable tag in its own major and rejects mismatched metadata.
+The stable Windows release is distributed through GitHub **Latest**. Keep the exact `Artifacts-Lab-2.1.0-Setup-x64.exe` filename. The 2.x updater looks at up to 50 [public releases](https://docs.github.com/en/rest/releases/releases#list-releases), chooses the newest stable tag in its own major and rejects mismatched metadata.
 
 The 1.2.2 updater checks GitHub Latest for the old `-Setup.exe` filename. When it sees only the x64 installer, it reports a failed update check and leaves the installation untouched. Never add a copy under the old name, which would allow an incompatible upgrade offer. For a 1.x library, follow the [manual migration and recovery steps](migration.md).
 

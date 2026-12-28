@@ -4,10 +4,11 @@ The editor supplies React, hooks, UI components and the typed global `lab`. Star
 
 | Look up | Reference |
 | --- | --- |
-| Operations, access, effects, billing, examples and recovery | [119 capabilities](reference.md) |
+| Operations, access, effects, billing, examples and recovery | [126 capabilities](reference.md) |
 | Signatures including option bags, types, hooks, helpers and UI props | [SDK declarations](sdk-v2.d.ts) |
 | Exact schemas, versions, bounds and availability requirements | [Catalogue JSON](catalog.json) |
 | Interactive examples | **Explorer → Components** and the [47 component recipes](components.md) |
+| Headsets, audio files and player control | [Device and media recipes](media.md) |
 | Projects you can edit | [Examples](../examples/v2), [four applications](applications.md) and [their sources](../apps) |
 
 ## A complete first app

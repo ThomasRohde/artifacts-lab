@@ -46,6 +46,8 @@ export type Connection = {
   issue?: string
 }
 export type Hooks = {
+  devices?: import('../devices/driver').DeviceDriver[]
+  media?: import('../devices/media').MediaHost
   credentials?: Credentials
   transport?: Transport
   startAtLogin?: () => boolean
@@ -68,6 +70,9 @@ export type Request = {
   scope: Scope
   key: number
   connection?: Connection
+  // Trusted preflight state, never copied from guest input.
+  endpoint?: string
+  volume?: import('../devices/windows').Volume
   action?: string
   host: Broker
   retain?: (dependency: Dependency) => void
@@ -91,6 +96,7 @@ export type Adapter = {
   ids: string[]
   connections?: (def: Contract, appId: string) => Connection[]
   defaultConnection?: (r: Request) => string | undefined
+  prepare?: (r: Request) => Promise<void>
   plan?: (r: Request) => Plan
   execute: (r: Request) => unknown
   simulate?: (r: Request, scenario: string) => unknown

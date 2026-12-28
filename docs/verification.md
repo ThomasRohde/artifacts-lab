@@ -1,4 +1,14 @@
-# Windows 2.0 verification
+# Windows verification
+
+## 2.1.0 devices and media
+
+Run `npm run build`, `npm test`, `npm run docs:check`, `npm run apps` and `npm run test:platform` from Windows x64. The SDK now contains 126 operations. [Media tests](../tests/listening.test.ts) exercise grants, revocation, source changes, target replacement, private scopes, continuity across recordings and review of a paused position. [Protocol tests](../tests/player-device.test.ts) use synthetic messages, exercise source and firmware guards and check cleanup when the index is invalid.
+
+Separate local checks used an installed Personal test app, a paired OpenSwim Pro, a local unprotected audiobook, a Windows folder and a source-free Windows media timeline. They verified status and catalogue reading, repeated access, native MP3 encoding, readback of all tracks, quiet breaks, and a paused Windows position change. Control commands and the return trip from exported files used simulations. A real device transfer, listening in water, firmware variants and account synchronization are outside these results. No private device capture or recording is part of this repository.
+
+For the upgrade check, place the 2.0.2 release assets under `release\2.0.2`, then build and sign the candidate and run `npm run test:release` followed by `pwsh -NoProfile -File tests/patch-setup.ps1`. The current test extracts the previous updater and compares the embedded native hashes against the packaged helpers.
+
+## 2.0 baseline
 
 Tested locally on 28 December 2026 on Windows x64, OS build 26300, Node 25.9.0, npm 11.21.3, Electron 45.8.2 and TypeScript 5.9.3. Build `2.0.0-5ad83932dbd8`. The public baseline during these checks was `v1.2.2` at `c3e889662b4ee459ebdfb7f085d55cbb4af8440f`. See [Windows checks](https://github.com/ThomasRohde/artifacts-lab/actions/workflows/ci.yml) for public CI and [the Windows release](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) for the installer and signed checksum. The npm test package stays private.
 

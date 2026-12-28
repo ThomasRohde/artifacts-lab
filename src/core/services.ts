@@ -215,6 +215,23 @@ export class Services {
     checkSchema(spec.output)
     if (spec.input.type !== 'object' || spec.input.additionalProperties !== false || !spec.output.type)
       stop('INVALID', 'Define a closed input object and a typed response.')
+    if (spec.reading !== undefined && typeof spec.reading !== 'boolean') stop('INVALID')
+    if (spec.reading) {
+      const t = this.env.mcp.tools.find((t) => t.server === spec.server && t.tool === spec.operation)
+      const actual = t?.inputSchema as
+        { type?: string; properties?: object; required?: string[] } | undefined
+      if (
+        spec.type !== 'device' ||
+        t?.source !== 'local' ||
+        !t.readOnly ||
+        actual?.type !== 'object' ||
+        Object.keys(actual.properties || {}).length ||
+        actual.required?.length ||
+        Object.keys(spec.input.properties || {}).length ||
+        spec.input.required?.length
+      )
+        stop('INVALID', 'A trusted sensor must be a read-only local operation with no arguments.')
+    }
     const fingerprint = this.fingerprint(spec)
     if (!fingerprint)
       stop('UNAVAILABLE', 'Check the connector and its identity before mapping this action.')
@@ -261,12 +278,31 @@ export class Services {
   private actionId(app: string, m: Mapping) {
     return opaque('mapped', app, m.id, m.fingerprint)
   }
+  private nativeDevices(app: string) {
+    if (this.env.db.policy.profile !== 'Personal' || !this.env.db.policy.device) return []
+    return (this.env.hooks.devices || []).flatMap((driver) =>
+      driver.operations.map((op) => ({
+        driver,
+        op,
+        id: opaque('device', app, driver.feature, driver.revision, op),
+      })),
+    )
+  }
+  private nativeDevice(r: Request) {
+    if (!r.contract.id.startsWith('devices.')) return
+    const action = this.nativeDevices(r.caller.appId).find((x) => x.id === r.input.device)
+    if (!action) return
+    if (r.contract.id !== 'devices.' + action.op.access) stop('DENIED')
+    validate(action.op.input, r.input.input, 'Device operation')
+    return action
+  }
   private selected(r: Request) {
     const spec = this.mappings().find(
       (m) =>
         this.actionId(r.caller.appId, m) ===
-          (r.contract.id === 'devices.command' ? r.input.device : r.input.action) &&
-        m.type === (r.contract.id === 'devices.command' ? 'device' : 'service'),
+          (r.contract.id.startsWith('devices.') ? r.input.device : r.input.action) &&
+        m.type === (r.contract.id.startsWith('devices.') ? 'device' : 'service') &&
+        !!m.reading === (r.contract.id === 'devices.read'),
     )
     if (!spec || !this.fingerprint(spec) || this.fingerprint(spec) !== spec.fingerprint)
       stop('CHANGED', 'This action changed. Review it in Connections.')
@@ -387,26 +423,90 @@ export class Services {
               id: this.actionId(r.caller.appId, m),
               name: m.title,
               description: m.description,
+              ...(device ? { access: m.reading ? 'read' : 'command' } : {}),
               input: m.input,
               output: m.output,
             }))
-          return list
+          if (!device) return list
+          if (!this.env.db.policy.device) return []
+          return [
+            ...this.nativeDevices(r.caller.appId).map(({ driver, op, id }) => ({
+              id,
+              name: op.name,
+              description: op.description,
+              input: op.input,
+              output: op.output || {},
+              feature: driver.feature,
+              access: op.access,
+            })),
+            ...list,
+          ]
         },
       },
       {
-        name: 'Mapped actions',
-        ids: ['devices.command', 'services.invoke'],
-        connections: (d, app) =>
-          this.state()
+        name: 'Device and service actions',
+        ids: ['devices.read', 'devices.command', 'services.invoke'],
+        connections: (d, app) => [
+          ...this.nativeDevices(app)
+            .filter((x) => d.id === 'devices.' + x.op.access)
+            .map((x) => ({ id: x.id, name: x.op.name, connected: true })),
+          ...this.state()
             .mappings.filter(
-              (m) => m.type === (d.id === 'devices.command' ? 'device' : 'service') && m.available,
+              (m) =>
+                m.type === (d.id.startsWith('devices.') ? 'device' : 'service') &&
+                m.available &&
+                !!m.reading === (d.id === 'devices.read'),
             )
             .map((m) => ({ id: this.actionId(app, m), name: m.title, connected: true })),
+        ],
+        prepare: async (r) => {
+          const port = this.nativeDevice(r)
+          if (!port) return
+          if (r.caller.target !== 'installed')
+            stop('DENIED', 'Use the installed app for personal hardware.')
+          if (
+            r.caller.ifGranted &&
+            !this.env.db
+              .all('grant', r.caller.appId)
+              .some((g) => g.connection === port.id && g.capability === r.contract.id)
+          )
+            stop('DENIED')
+          r.endpoint = await port.driver.identify(r.caller.signal)
+        },
         plan: (r) => {
+          const port = this.nativeDevice(r)
+          if (port) {
+            if (!r.endpoint) stop('CHANGED')
+            const write = port.op.access === 'command'
+            return {
+              label: port.op.name,
+              resource: port.id,
+              binding: opaque(port.id, r.endpoint, write ? r.input.input : null),
+              detail: port.op.review?.(r.input.input) || port.op.description,
+              confirm: true,
+              write,
+            }
+          }
           const m = this.selected(r)
           const args = serviceData(r.input.input)
           if (args.length > 16000) stop('LIMIT', 'Reduce the action arguments.')
           const target = this.env.mcp.tools.find((t) => t.server === m.server && t.tool === m.operation)
+          if (m.reading) {
+            if (!target?.readOnly || target.source !== 'local' || Object.keys(r.input.input).length)
+              stop('CHANGED')
+            return {
+              label: m.title,
+              resource: this.actionId(r.caller.appId, m),
+              binding: opaque(m, args),
+              confirm: true,
+              noYolo: true,
+              detail: [
+                target.service,
+                m.description,
+                'Trust this local sensor for repeated readings only if you trust its software.',
+              ].join('\n\n'),
+            }
+          }
           return {
             label: m.title,
             resource: this.actionId(r.caller.appId, m),
@@ -425,6 +525,19 @@ export class Services {
           }
         },
         execute: async (r) => {
+          const port = this.nativeDevice(r)
+          if (port) {
+            if (!r.endpoint) stop('CHANGED')
+            const result = await port.driver.run(r.endpoint, port.op, r.input.input, r.caller)
+            if (port.op.output) {
+              try {
+                validate(port.op.output, result, 'Device response')
+              } catch {
+                stop('BAD_RESPONSE')
+              }
+            }
+            return result
+          }
           const m = this.selected(r)
           if (this.busy.has(m.id)) stop('LIMIT')
           this.busy.add(m.id)

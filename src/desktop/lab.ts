@@ -1,3 +1,6 @@
+import { OpenSwim } from '../devices/open-swim'
+import { WindowsDevices } from '../devices/windows'
+import { WindowsMedia, nativeBinary } from '../devices/media'
 import { Explorer } from '../core/explore'
 import { changeService, connectExisting } from './services'
 import { serviceIds } from '../contracts/services'
@@ -109,7 +112,12 @@ export class Lab {
     this.vault = new Vault(policy)
     this.agents = new Gateway(join(policy.storage, 'Sessions'), policy, this.vault)
     this.mcp = new Connectors(db, this.agents)
+    const nativeTool = (file: string) =>
+      nativeBinary(this.dist, app.isPackaged ? process.resourcesPath : this.dist, file)
+    const hardware = policy.profile === 'Personal' && process.platform === 'win32'
     this.broker = new Broker(db, this.mcp, this.agents, {
+      devices: hardware ? [new OpenSwim(new WindowsDevices(() => nativeTool('LabDevices.exe')))] : [],
+      media: hardware ? new WindowsMedia(nativeTool) : undefined,
       theme: this.theme,
       credentials: this.credentials,
       startAtLogin: () => this.login.enabled,

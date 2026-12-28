@@ -88,6 +88,7 @@ export async function assemble() {
   mkdirSync(dist)
   for (const f of [
     'main.cjs',
+    'native.json',
     'preload.cjs',
     'guest-preload.cjs',
     'ui',
@@ -128,6 +129,8 @@ export async function assemble() {
     join(root, 'node_modules', '@esbuild', 'win32-x64', 'esbuild.exe'),
     join(resources, 'esbuild.exe'),
   )
+  for (const name of ['LabDevices.exe', 'LabPlayer.exe', 'LabAudio.exe'])
+    cpSync(join(root, 'dist', name), join(resources, name))
   const asar = join(resources, 'app.asar')
   await createPackage(staging, asar)
   const integrity = sha(getRawHeader(asar).headerString)
