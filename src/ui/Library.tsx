@@ -15,7 +15,7 @@ import {
   Crosshair,
   FileText,
 } from 'lucide-react'
-import { emptyDraft, type Media, type Project, type RequestDraft } from '../shared/types'
+import { needsAttention, emptyDraft, type Media, type Project, type RequestDraft } from '../shared/types'
 import type { AgentSettings } from '../shared/agent'
 import {
   useLab,
@@ -127,10 +127,12 @@ export function Tile({ p, draft = false }: { p: Project; draft?: boolean }) {
   const m = draft ? p.manifest : display(p)
   const alert =
     s.approvals.some((x) => x.appId === p.id) ||
-    s.activity.some((x) => x.appId === p.id && x.kind === 'error')
+    s.activity.some((x) => x.appId === p.id && needsAttention(x, p))
   const label =
     p.upgrade && !p.upgrade.accepted
-      ? 'Review upgrade'
+      ? p.manifest.sdkVersion === 2
+        ? 'Preview ready'
+        : 'Update needed'
       : alert
         ? 'Needs attention'
         : p.active
@@ -155,9 +157,7 @@ export function Tile({ p, draft = false }: { p: Project; draft?: boolean }) {
     >
       <button
         className="tileBody"
-        onClick={() =>
-          draft || (p.upgrade && !p.upgrade.accepted) ? go('Studio', p.id) : call('launch', p.id)
-        }
+        onClick={() => (draft ? go('Studio', p.id) : call('launch', p.id))}
         title={
           m.name +
           ' · ' +

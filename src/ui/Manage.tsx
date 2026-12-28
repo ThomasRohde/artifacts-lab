@@ -21,7 +21,7 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { developmentRoute, selectedModel, names, providers, type Provider } from '../shared/agent'
-import type { Project, Activity as Entry, Job } from '../shared/types'
+import { needsAttention, type Project, type Activity as Entry, type Job } from '../shared/types'
 import {
   actionName,
   useLab,
@@ -561,7 +561,7 @@ function EventRow({ x }: { x: Entry }) {
   const { s, go, refresh } = useLab(),
     p = available(s).find((p) => p.id === x.appId)
   const active = x.kind === 'running',
-    failed = x.kind === 'error'
+    failed = needsAttention(x, p)
   const retry = async () => {
     if (!p) return
     if (x.job && s.jobs.some((j) => j.id === x.job)) {
@@ -611,9 +611,14 @@ function EventRow({ x }: { x: Entry }) {
 }
 export function Activity() {
   const { s, go } = useLab()
-  const failures = s.activity.filter((x) => x.kind === 'error'),
+  const failures = s.activity.filter((x) =>
+      needsAttention(
+        x,
+        s.projects.find((p) => p.id === x.appId),
+      ),
+    ),
     active = s.activity.filter((x) => x.kind === 'running'),
-    rest = s.activity.filter((x) => !['error', 'running'].includes(x.kind))
+    rest = s.activity.filter((x) => x.kind !== 'running' && !failures.includes(x))
   return (
     <main className="scroll">
       <div className="page manage">

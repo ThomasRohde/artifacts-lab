@@ -27,7 +27,7 @@ import { Vault } from './vault'
 import { StudioService, agentSchema } from '../core/studio'
 import { archive, unpack, hashSource } from '../core/build'
 import { migrationPlan } from '../core/semantic'
-import { automaticPreview } from '../shared/migration'
+import { automaticPreview, privateUpdate } from '../shared/migration'
 import { sessions } from '../core/sessions'
 import { developmentRoute, providers, type Provider } from '../shared/agent'
 import { starter } from '../shared/project'
@@ -602,6 +602,27 @@ export class Lab {
       if (automatic && !automaticPreview(current, plan, this.policy.profile))
         throw Error('Review the app before previewing it.')
       await this.studio.manual(id, plan.source)
+    },
+    updateAndOpen: async (request) => {
+      // Only the trusted shell can ask. Recreate the plan here, never accept
+      // source, capabilities or a replacement bundle supplied by the renderer.
+      const { id, original, version } = request
+      const plan = await migrationPlan(this.db.checkOriginal(id))
+      const p = this.db.require('project', id)
+      if (
+        p.draftHash !== original ||
+        p.installed?.version !== version ||
+        !privateUpdate(p, plan, this.policy.profile) ||
+        this.broker.flows.running(id)
+      )
+        throw Error('Open the app again to review the update.')
+      const bundle = await this.studio.build(id, plan.source, AbortSignal.timeout(25000))
+      if (this.closing || this.broker.flows.running(id)) throw Error('Finish current tasks first.')
+      this.db.installPrivateUpdate(request, plan, bundle)
+      this.broker.reconcile(id)
+      this.broker.reconcileSharing(id)
+      this.changed()
+      await this.windows.launch(id)
     },
     recoverOriginal: async (id) => {
       const p = this.db.require('project', id)

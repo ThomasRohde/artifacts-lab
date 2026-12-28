@@ -2,17 +2,19 @@
 
 Build a Windows app by describing it. Try it in Studio, install it with its own window and Start shortcut, then let other apps use the pieces you choose to share.
 
-[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.0.1/Artifacts-Lab-2.0.1-Setup-x64.exe) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.1) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
+[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.0.2/Artifacts-Lab-2.0.2-Setup-x64.exe) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.2) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
 
 ![The compact Library with four installed apps and a prompt for the next one](docs/images/library-2.png)
 
 ## Install on Windows
 
-Run the [2.0.1 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.0.1/Artifacts-Lab-2.0.1-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. The npm launcher is available for [local testing](docs/packaging.md) only.
+Run the [2.0.2 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.0.2/Artifacts-Lab-2.0.2-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. The npm launcher is available for [local testing](docs/packaging.md) only.
 
 **Moving from 1.x?** Back up your library and read the [migration guide](docs/migration.md) before running setup. Version 2 requires a manual installation and app conversion.
 
-Already on 2.0.0? Choose **Settings → Check for updates → Download update**, then **Quit & open setup → Update → Open Lab**. Starting with 2.0.1, **Update & restart** handles the next 2.x update in one step.
+On **2.0.1**, go to **Settings → Check for updates → Update & restart**. On **2.0.0**, choose **Download update → Quit & open setup → Update → Open Lab** instead.
+
+When you open an older app from Library or Start, Lab checks it on this PC. Choose **Update & open** if offered to keep using your app with the same data and settings. Choose **Preview first** to try it in Studio. Apps that need a new connection or a manual change offer **Review in Studio**.
 
 ## Start with an app you can use
 
@@ -66,7 +68,7 @@ Keep the same environment variable to reopen that library. The four importable a
 | Build, check and package an app | [Developer guide](docs/sdk.md), [capabilities](docs/reference.md), [types](docs/sdk-v2.d.ts), [gallery](docs/components.md) |
 | Use private data, publish a view or run on a schedule | [Data and composition](docs/data.md) and [automations](docs/automation.md) |
 | Understand and extend the host | [Architecture and adapters](docs/architecture.md) and [machine-readable contracts](docs/catalog.json) |
-| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-2.0.1.md) and [changelog](CHANGELOG.md) |
+| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-2.0.2.md) and [changelog](CHANGELOG.md) |
 
 ## Privacy and licence
 

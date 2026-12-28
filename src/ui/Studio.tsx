@@ -505,7 +505,7 @@ export function Studio({ p }: { p: Project }) {
             </button>
           </div>
         )}
-        {p.failed && (
+        {p.failed && !legacy && (
           <button className="statusLine warn" onClick={() => pop('diagnostics', id)}>
             Build failed · {p.draftHash ? 'Showing last working draft' : 'See diagnostics'}
           </button>

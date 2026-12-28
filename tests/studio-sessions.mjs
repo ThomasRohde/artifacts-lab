@@ -76,6 +76,14 @@ db.put('message', {
   ...message,
   id: randomUUID(),
   at: 2,
+  request: { id: randomUUID(), text: 'Earlier upgrade request', media: [] },
+  stage: 'failure',
+  response: 'Previous build failed',
+})
+db.put('message', {
+  ...message,
+  id: randomUUID(),
+  at: Date.now(),
   request: { id: randomUUID(), text: prompt, media: [], route: p.settings },
   stage: 'failure',
   response: 'The active account changed. Select the connection again.',
@@ -89,6 +97,12 @@ try {
   await inspector(test).show('Daybreak')
   const composer = page.getByLabel('Studio prompt')
   await page.getByText('Confirm your Codex workspace to continue.').waitFor()
+  const earlier = page.getByText(/Earlier attempt/)
+  await earlier.waitFor()
+  assert.equal(await page.getByText('Previous build failed').isVisible(), false)
+  await earlier.click()
+  await page.getByText('Previous build failed').waitFor()
+  await earlier.click()
   await composer.fill('Kept in the first session')
   await until(async () => (await project()).input.text === 'Kept in the first session')
   await shot('studio-connection', '.local')

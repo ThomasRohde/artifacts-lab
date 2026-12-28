@@ -16,6 +16,7 @@ import {
 import { join } from 'node:path'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { digest, hashSource } from './build'
+import { privateUpdate, type MigrationPlan } from '../shared/migration'
 import { type Bundle, starter } from '../shared/project'
 import type { AgentSettings, Attachment } from '../shared/agent'
 import {
@@ -283,17 +284,18 @@ export class Registry {
   }
   publishDraft(id: string, b: Bundle, label: string) {
     this.materialize(id, b)
-    return this.atomic(() => {
-      this.writeBlob(b.hash, 'bundle', JSON.stringify(b))
-      const p = this.require('project', id)
-      p.draftHash = b.hash
-      p.manifest = b.source.manifest
-      p.modified = Date.now()
-      delete p.failed
-      this.put('project', p)
-      this.checkpoint(p, label)
-      return p
-    })
+    return this.atomic(() => this.saveDraft(id, b, label))
+  }
+  private saveDraft(id: string, b: Bundle, label: string) {
+    this.writeBlob(b.hash, 'bundle', JSON.stringify(b))
+    const p = this.require('project', id)
+    p.draftHash = b.hash
+    p.manifest = b.source.manifest
+    p.modified = Date.now()
+    delete p.failed
+    this.put('project', p)
+    this.checkpoint(p, label)
+    return p
   }
   private sourceFiles(b: Bundle) {
     return {
@@ -572,67 +574,99 @@ export class Registry {
     finalize?: (p: Project) => void,
     reviewed?: string,
   ) {
+    return this.atomic(() => this.commitRelease(id, hash, restoreId, replace, finalize, reviewed))
+  }
+  installPrivateUpdate(
+    request: { id: string; original: string; version: number },
+    plan: MigrationPlan,
+    bundle: Bundle,
+  ) {
+    const { id, original, version } = request
+    // The smoke test ran asynchronously. A new draft, rollback, queue, or another
+    // install must invalidate the result before we touch either project pointer.
     return this.atomic(() => {
-      const p = this.require('project', id)
-      if (p.active || p.archived || (!restoreId && (hash !== p.draftHash || p.failed)))
-        throw Error('Finish a successful build before installing.')
-      const next = this.bundle(hash),
-        prev = p.installed
-      const dest = restoreId ? this.require('version', restoreId) : null
-      if (dest && (!prev || dest.appId !== id || dest.kind !== 'release' || dest.hash !== hash))
-        throw Error('Invalid rollback version.')
-      if (next.source.manifest.sdkVersion !== 2)
-        throw Error('Review the upgrade in Studio. SDK v1 cannot run in this host.')
-      if (p.upgrade && !p.upgrade.accepted) {
-        if (restoreId || reviewed !== hash)
-          throw Error('Preview and explicitly accept this converted draft before installing it.')
-        this.checkOriginal(id)
-        if (prev && prev.manifest.dataVersion !== next.source.manifest.dataVersion)
-          throw Error('Keep the original data version during the upgrade to preserve stored values.')
-        p.upgrade.accepted = Date.now()
-        p.upgrade.reviewed = hash
-        p.access = 'ask'
-        for (const grant of this.all('grant', id)) this.delete('grant', grant.id)
-      }
-      const incompatible = prev && prev.manifest.dataVersion !== next.source.manifest.dataVersion
-      if (incompatible && !replace)
-        throw Error('Storage versions differ. Confirm a data backup and replacement first.')
-      if (prev) {
-        const snapshot = dumpData(this.db, id)
-        const data = this.writeBlob(digest('data:' + snapshot), 'data', snapshot)
-        this.put('version', {
-          id: randomUUID(),
-          appId: id,
-          at: Date.now(),
-          kind: 'release',
-          version: prev.version,
-          hash: prev.hash,
-          label: prev.manifest.name,
-          schema: prev.manifest.dataVersion,
-          data,
-        })
-      }
-      if (incompatible) {
-        if (dest) this.restoreSnapshot(id, dest.data!)
-        else this.clearData(id, 'installed')
-      }
-      p.installed = {
-        hash,
-        manifest: next.source.manifest,
-        version: (prev?.version || 0) + 1,
-        at: Date.now(),
-      }
-      p.modified = Date.now()
-      this.put('project', p)
-      this.log(
-        'done',
-        (dest ? 'Rolled back ' : prev ? 'Updated ' : 'Installed ') + p.installed.manifest.name,
-        'Version ' + p.installed.version,
-        id,
+      const current = this.require('project', id)
+      if (
+        current.draftHash !== original ||
+        current.installed?.version !== version ||
+        !privateUpdate(current, plan, this.policy.profile) ||
+        hashSource(plan.source) !== bundle.hash ||
+        hashSource(bundle.source) !== bundle.hash
       )
-      finalize?.(p)
-      return p
+        throw Error('This app changed. Open it again to review the update.')
+      this.materialize(id, bundle)
+      this.saveDraft(id, bundle, 'Local update')
+      // App ID, name and existing shortcuts stay the same.
+      return this.commitRelease(id, bundle.hash, undefined, false, undefined, bundle.hash)
     })
+  }
+  private commitRelease(
+    id: string,
+    hash: string,
+    restoreId?: string,
+    replace = false,
+    finalize?: (p: Project) => void,
+    reviewed?: string,
+  ) {
+    const p = this.require('project', id)
+    if (p.active || p.archived || (!restoreId && (hash !== p.draftHash || p.failed)))
+      throw Error('Finish a successful build before installing.')
+    const next = this.bundle(hash),
+      prev = p.installed
+    const dest = restoreId ? this.require('version', restoreId) : null
+    if (dest && (!prev || dest.appId !== id || dest.kind !== 'release' || dest.hash !== hash))
+      throw Error('Invalid rollback version.')
+    if (next.source.manifest.sdkVersion !== 2)
+      throw Error('Review the upgrade in Studio. SDK v1 cannot run in this host.')
+    if (p.upgrade && !p.upgrade.accepted) {
+      if (restoreId || reviewed !== hash)
+        throw Error('Preview and explicitly accept this converted draft before installing it.')
+      this.checkOriginal(id)
+      if (prev && prev.manifest.dataVersion !== next.source.manifest.dataVersion)
+        throw Error('Keep the original data version during the upgrade to preserve stored values.')
+      p.upgrade.accepted = Date.now()
+      p.upgrade.reviewed = hash
+      p.access = 'ask'
+      for (const grant of this.all('grant', id)) this.delete('grant', grant.id)
+    }
+    const incompatible = prev && prev.manifest.dataVersion !== next.source.manifest.dataVersion
+    if (incompatible && !replace)
+      throw Error('Storage versions differ. Confirm a data backup and replacement first.')
+    if (prev) {
+      const snapshot = dumpData(this.db, id)
+      const data = this.writeBlob(digest('data:' + snapshot), 'data', snapshot)
+      this.put('version', {
+        id: randomUUID(),
+        appId: id,
+        at: Date.now(),
+        kind: 'release',
+        version: prev.version,
+        hash: prev.hash,
+        label: prev.manifest.name,
+        schema: prev.manifest.dataVersion,
+        data,
+      })
+    }
+    if (incompatible) {
+      if (dest) this.restoreSnapshot(id, dest.data!)
+      else this.clearData(id, 'installed')
+    }
+    p.installed = {
+      hash,
+      manifest: next.source.manifest,
+      version: (prev?.version || 0) + 1,
+      at: Date.now(),
+    }
+    p.modified = Date.now()
+    this.put('project', p)
+    this.log(
+      'done',
+      (dest ? 'Rolled back ' : prev ? 'Updated ' : 'Installed ') + p.installed.manifest.name,
+      'Version ' + p.installed.version,
+      id,
+    )
+    finalize?.(p)
+    return p
   }
   archive(id: string, erase: boolean) {
     const p = this.require('project', id)

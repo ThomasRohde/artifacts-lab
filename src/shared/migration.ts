@@ -58,3 +58,25 @@ export function automaticPreview(
     !m.automations?.length
   )
 }
+
+// Only a previously installed, private app can take the explicit Update & open path.
+// Apps that had external access, jobs or shared data still go through Studio.
+export function privateUpdate(
+  p: import('./types').Project,
+  plan: MigrationPlan,
+  profile: import('./profile').Profile,
+) {
+  const u = p.upgrade
+  return (
+    automaticPreview(p, plan, profile) &&
+    !!u &&
+    !u.grants &&
+    !u.jobs &&
+    !u.shares &&
+    !plan.counts.review &&
+    !plan.source.manifest.dependencies?.length &&
+    p.installed?.manifest.sdkVersion !== 2 &&
+    p.installed?.version === u.installed?.version &&
+    plan.source.manifest.name === p.installed?.manifest.name
+  )
+}

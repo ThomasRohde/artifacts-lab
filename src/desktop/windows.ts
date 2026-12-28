@@ -585,7 +585,7 @@ export class Windows {
     if (!p.installed || p.archived) throw Error('This app is not installed.')
     if (p.installed.manifest.sdkVersion !== 2) {
       if (fromApp) throw Error('Upgrade this provider first.')
-      this.hooks.open({ kind: 'navigate', page: 'Studio', appId: id })
+      this.hooks.open({ kind: 'navigate', page: 'Library', appId: id, panel: 'openUpgrade' })
       return
     }
     const b = this.db.bundle(p.installed.hash),

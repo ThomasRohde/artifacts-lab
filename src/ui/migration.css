@@ -18,7 +18,6 @@
   user-select: text;
 }
 .mig-top,
-.mig-top small,
 .preserved,
 .mig-list h3,
 .mig-actions {
@@ -26,11 +25,38 @@
   gap: 12px;
   align-items: center;
 }
-.mig-top small {
-  gap: 6px;
-  color: var(--blueText);
-  font-weight: 620;
+.openUpgrade .updateIntro,
+.updateBackup {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.updateIntro p {
+  margin: 4px 0 0;
+  line-height: 1.55;
+}
+.updateIntro img,
+.updateIntro svg,
+.updateBackup svg {
+  flex-shrink: 0;
+}
+.updateBackup {
+  gap: 7px;
+  color: var(--green);
   font-size: 12px;
+}
+.openUpgrade .actions .link {
+  margin-right: auto;
+}
+.openUpgrade summary {
+  cursor: pointer;
+  color: var(--blueText);
+}
+.reportDetails h4 {
+  margin: 10px 0 2px;
+}
+.mig-top p {
+  color: var(--muted);
 }
 .mig-top h2 {
   margin: 2px 0 0;

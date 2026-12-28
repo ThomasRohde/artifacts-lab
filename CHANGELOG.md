@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.2](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.2) · 28 December 2026
+
+* Open older installed apps from Library or Start with a short update prompt. **Update & open** checks eligible private Personal apps locally, keeps their data and launches the updated app. **Preview first** remains available.
+* Review connection changes and complex updates in Studio. Expand **Technical details** to inspect code issues. Drafting a request sends nothing.
+* Keep errors from earlier versions in Activity and chat history without flagging the current app. Current failures, job issues and approvals stay visible.
+
 ## [2.0.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.1) · 28 December 2026
 
 * Start a fresh Studio chat on an existing app. Return to earlier messages, attachments, drafts and paused work through **Session history**.

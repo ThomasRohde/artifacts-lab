@@ -1,6 +1,6 @@
 # Upgrade an existing library
 
-**Keep the last working 1.x installer and a restorable copy of your profile.** SDK v2 changes the application contract. An old application will open for review and cannot run in 2.0 until converted. You can try the new host with an empty [isolated library](packaging.md#try-a-clean-library-without-touching-an-installed-copy) and import an exported package there first. An exported app contains source, without its private data.
+**Keep the last working 1.x installer and a restorable copy of your profile.** SDK v2 changes the application contract. Lab checks older apps on this PC before opening them. Only converted apps can run in 2.0. You can try the new host with an empty [isolated library](packaging.md#try-a-clean-library-without-touching-an-installed-copy) and import an exported package there first. An exported app contains source, without its private data.
 
 ## Move a profile
 
@@ -12,10 +12,12 @@
 
 ## Convert one app at a time
 
-Open the app in Studio. **Original backed up** shows the protected source and saved values. If an installed version and a later draft differ, both are retained and Lab proposes changes against the draft. The local checker reads source without executing it or sending data to an agent.
+In Library or Windows Start, open the installed app. Lab checks the source on this PC. Closing the prompt or choosing **Later** keeps the original in place.
 
-* Starting with 2.0.1, Studio can prepare a preview automatically in Personal when the installed source and draft match, the conversion passes local checks, and the app needs no declared capabilities, publishing, background jobs or data version change. Work, queued work, a prior rollback and incomplete builds skip this shortcut. Installing the preview still requires review.
-* **Ready to convert** means the automatic changes passed the local checks. Select **Create 2.0 preview**. **Needs your review** points to specific lines. Use **Edit conversion** to work on the proposed source.
+* **Update & open** appears for a previously installed Personal app that uses only private data. The saved version and draft must match. The conversion must pass local checks and keep the same name and data format. No earlier grants, jobs, shares, new permissions, publishing, dependencies or background work are allowed on this path. Lab rebuilds the proposed source, tests it in isolation and checks again for intervening edits and queued work before installing. The original source and data remain recoverable.
+* **Preview first** opens Studio if you want to test the app before deciding. Eligible private apps prepare a separate preview automatically.
+* **Review in Studio** is for other updates, including Work apps, previously restored originals, changes to connections and apps with a separate draft. The local checker reads source without sending anything to an agent. If the installed version and draft differ, both are retained and Lab proposes changes against the draft.
+* **Ready to convert** means the automatic changes passed local checks. Select **Create 2.0 preview**. For **Needs your review**, expand **Technical details** for individual calls and checks. Use **Edit conversion** to work on the proposed source.
 * **Draft a request** prepares an unsent prompt for difficult conversions. Read it and the source. Pick an approved development account, model and billing route before sending. Private data is unnecessary for most repairs. Use synthetic examples.
 * Keep all private key names, preference semantics and the original data version. A fresh preview starts empty. Test ordinary actions, cancellation, unavailable connections and a restart with example values. If a check fails, repair the draft or reopen the original.
 * Review the code, requested access and data implications before installing. Confirm **I tried this preview and want to install this version**. A change to the draft invalidates the review. The converted installed app can now read the original saved values. Reconnect sources, approve actions and create any needed schedules explicitly.

@@ -158,7 +158,8 @@ function Turn({
       {m.response && (
         <Rich
           text={
-            retrySession && m.response === 'The active account changed. Select the connection again.'
+            m.stage === 'failure' &&
+            m.response === 'The active account changed. Select the connection again.'
               ? 'This conversation needs account confirmation. Your prompt is saved.'
               : m.response
           }
@@ -290,14 +291,31 @@ export function Timeline({
             </span>
           </div>
         )}
-        {data?.messages.map((m) => (
-          <Turn
-            key={m.id}
-            m={m}
-            reuse={reuse}
-            retrySession={m === data.messages.at(-1) && m.stage === 'failure' ? retrySession : undefined}
-          />
-        ))}
+        {data?.messages.map((m) => {
+          const earlier = m.stage === 'failure' && !!p.installed && (m.finished ?? m.at) < p.installed.at
+          const row = (
+            <Turn
+              key={m.id}
+              m={m}
+              reuse={reuse}
+              retrySession={
+                !earlier && m === data.messages.at(-1) && m.stage === 'failure'
+                  ? retrySession
+                  : undefined
+              }
+            />
+          )
+          return earlier ? (
+            <details className="handoverMarker" key={m.id}>
+              <summary>
+                <TriangleAlert size={14} /> Earlier attempt · {date(m.at)}
+              </summary>
+              {row}
+            </details>
+          ) : (
+            row
+          )
+        })}
       </div>
       {!follow && (
         <button className="latest secondary" onClick={() => auto(true)}>

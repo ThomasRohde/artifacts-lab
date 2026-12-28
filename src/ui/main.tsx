@@ -19,7 +19,7 @@ import {
   FlaskConical,
   X,
 } from 'lucide-react'
-import { type Snapshot, emptyDraft, type ShellEvent } from '../shared/types'
+import { needsAttention, type Snapshot, emptyDraft, type ShellEvent } from '../shared/types'
 import { developmentRoute, type AgentSettings } from '../shared/agent'
 import { Context, Art, Glyph, call, available, changed, Spin, type Page, type Panel } from './common'
 import { Library } from './Library'
@@ -160,7 +160,13 @@ function App() {
         <Spin />
       </div>
     )
-  const attention = s.activity.some((x) => x.kind === 'error') || s.approvals.length > 0
+  const attention =
+    s.activity.some((x) =>
+      needsAttention(
+        x,
+        s.projects.find((p) => p.id === x.appId),
+      ),
+    ) || s.approvals.length > 0
   const profile = s.policy.profile
   function navButton(label: Page) {
     const Icon = nav[label]
@@ -232,15 +238,10 @@ function App() {
               </>
             )}
             <div className="grow" />
-            {p && (
+            {p && p.manifest.sdkVersion === 2 && (
               <button
                 className="primary"
-                disabled={
-                  !p.draftHash ||
-                  !!p.active ||
-                  p.manifest.sdkVersion !== 2 ||
-                  (!!p.installed && !changed(p))
-                }
+                disabled={!p.draftHash || !!p.active || (!!p.installed && !changed(p))}
                 onClick={() =>
                   p.installed && (!p.upgrade || p.upgrade.accepted)
                     ? void call('install', { id: p.id, desktop: !!p.desktop }).then(() =>
@@ -250,9 +251,7 @@ function App() {
                 }
               >
                 {p.upgrade && !p.upgrade.accepted
-                  ? p.manifest.sdkVersion === 2
-                    ? 'Review & install'
-                    : 'Review upgrade'
+                  ? 'Review & install'
                   : p.installed
                     ? changed(p)
                       ? 'Update app'

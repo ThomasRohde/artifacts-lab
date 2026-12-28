@@ -2,6 +2,12 @@
 
 Tested locally on 28 December 2026 on Windows x64, OS build 26300, Node 25.9.0, npm 11.21.3, Electron 45.8.2 and TypeScript 5.9.3. Build `2.0.0-5ad83932dbd8`. The public baseline during these checks was `v1.2.2` at `c3e889662b4ee459ebdfb7f085d55cbb4af8440f`. See [Windows checks](https://github.com/ThomasRohde/artifacts-lab/actions/workflows/ci.yml) for public CI and [the Windows release](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) for the installer and signed checksum. The npm test package stays private.
 
+## 2.0.2 launch and update checks
+
+Run `npm run build`, `npm run test:migration` and `npm run test:sessions` on Windows. The migration test starts the actual 1.2.2 host under a temporary root. It exercises **Later**, **Update & open**, subsequent launch, **Preview first**, a connection change that needs review and restoration. It checks private data and settings, identity, approvals, historical errors and stale install requests. The session fixture distinguishes an earlier failure from a current one. Unit tests cover Work restrictions, a draft or queue change while testing and rollback on a simulated write failure.
+
+For the release test, keep the 2.0.1 installer, checksum and signature in `release\2.0.1`. Build and sign 2.0.2, then run `npm run test:release` and `pwsh -NoProfile -File tests/patch-setup.ps1`. These use the previous updater and a temporary Windows install, respectively.
+
 ## 2.0.1 patch checks
 
 After a Windows build, run `npm run test:sessions` with the isolated agent fixture and `npm run test:migration` with the pinned 1.2.2 sources. The session test uses a mock reply and checks the account prompt, draft recovery, history, a fresh chat and persistence across restarts. No prompt goes to a paid provider.

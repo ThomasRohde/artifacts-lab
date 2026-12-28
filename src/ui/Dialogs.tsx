@@ -1,4 +1,4 @@
-import { Original } from './Migration'
+import { Original, OpenUpgrade } from './Migration'
 import { scenarios } from '../contracts/basics'
 import { InstallDisclosure } from './Published'
 import { useEffect, useState } from 'react'
@@ -184,7 +184,7 @@ function AppMenu({ p }: { p: Project }) {
               Original and recovery
             </button>
           )}
-          {p.installed?.manifest.sdkVersion === 2 && (
+          {p.installed && (
             <button
               onClick={() => {
                 pop()
@@ -683,6 +683,7 @@ export function Dialogs() {
   if (media) return <Photo m={media} before={before} />
   if (!p || !id) return null
   if (name === 'menu') return <AppMenu p={p} />
+  if (name === 'openUpgrade' && p.upgrade && p.installed) return <OpenUpgrade p={p} />
   if (name === 'install') return <Install p={p} />
   if (name === 'convert' && p.upgrade) return <SourceEditor p={p} proposal />
   if (name === 'original' && p.upgrade) return <Original p={p} />

@@ -11,9 +11,9 @@ import { Gateway } from '../src/agents'
 import { policyFor } from '../src/core/policy'
 import { accountReview, type AgentSettings, type Turn } from '../src/shared/agent'
 import { hashSource } from '../src/core/build'
-import { automaticPreview, type MigrationPlan } from '../src/shared/migration'
+import { automaticPreview, privateUpdate, type MigrationPlan } from '../src/shared/migration'
 import { starter } from '../src/shared/project'
-import { emptyDraft, type Message } from '../src/shared/types'
+import { emptyDraft, needsAttention, type Activity, type Message } from '../src/shared/types'
 
 const prior = 'ChatGPT · 1234abcd'
 const full = prior + ' · 123456abcdef'
@@ -277,4 +277,107 @@ test('Only an unchanged private Personal app can prepare a preview automatically
     ),
     false,
   )
+})
+
+test('Old app errors move to history without hiding current, unrelated or job problems', (t) => {
+  const { get, id } = harness(t)
+  const p = get()
+  const error: Activity = {
+    id: 'prior',
+    appId: id,
+    at: p.installed!.at - 1,
+    kind: 'error',
+    title: 'Failed',
+    detail: '',
+  }
+  assert.equal(needsAttention(error, p), false)
+  assert.equal(needsAttention({ ...error, kind: 'done' }, p), false)
+  assert.equal(needsAttention({ ...error, at: p.installed!.at }, p), true)
+  assert.equal(needsAttention({ ...error, appId: 'other' }, p), true)
+  assert.equal(needsAttention({ ...error, job: 'job' }, p), true)
+  assert.equal(needsAttention(error), true)
+})
+
+test('Update & open rejects stale work and restores both pointers if installation fails', (t) => {
+  const { db } = harness(t)
+  const { id } = db.add('Private', saved, 'studio')
+  const old = {
+    ...starter,
+    manifest: { ...starter.manifest, sdkVersion: undefined, capabilities: undefined },
+  }
+  const original = hashSource(old)
+  const oldDraft = db.publishDraft(id, { hash: original, source: old, js: '' }, 'First draft')
+  oldDraft.installed = { hash: original, manifest: old.manifest, at: 1, version: 4 }
+  db.put('project', oldDraft)
+  db.protectLegacy(id)
+  const get = () => db.require('project', id)
+  const p = get()
+  const plan: MigrationPlan = {
+    source: starter,
+    counts: { changes: 0, review: 0 },
+    changes: [],
+    review: [],
+    checks: [],
+  }
+  const request = { id, original, version: 4 }
+  const b = { hash: hashSource(starter), source: starter, js: '/* fixture */' }
+  const apply = () => db.installPrivateUpdate(request, plan, b)
+  assert.ok(privateUpdate(p, plan, 'Personal'))
+  assert.equal(privateUpdate(p, plan, 'Work'), false)
+  for (const change of [{ grants: 1 }, { jobs: 1 }, { shares: 1 }, { restored: true }]) {
+    assert.equal(privateUpdate({ ...p, upgrade: { ...p.upgrade!, ...change } }, plan, 'Personal'), false)
+  }
+  assert.equal(
+    privateUpdate(
+      p,
+      {
+        ...plan,
+        source: {
+          ...starter,
+          manifest: { ...starter.manifest, capabilities: { required: [], optional: ['runtime.ai'] } },
+        },
+      },
+      'Personal',
+    ),
+    false,
+  )
+  assert.equal(
+    privateUpdate(
+      p,
+      {
+        ...plan,
+        source: {
+          ...starter,
+          manifest: { ...starter.manifest, dependencies: [{ id: 'sample', version: 1 }] },
+        },
+      },
+      'Personal',
+    ),
+    false,
+  )
+  const versions = db.all('version', id)
+  db.put('project', { ...p, queue: [{ text: 'new', media: [], id: randomUUID() }] })
+  assert.throws(apply, /changed/)
+  assert.equal(get().queue[0].text, 'new')
+  db.put('project', { ...p, draftHash: 'edited' })
+  assert.throws(apply, /changed/)
+  assert.equal(get().draftHash, 'edited')
+  db.put('project', p)
+  assert.throws(
+    () => db.installPrivateUpdate(request, plan, { ...b, source: { ...starter, css: 'different' } }),
+    /changed/,
+  )
+  db.db.exec(
+    "CREATE TEMP TRIGGER fail_install BEFORE INSERT ON records WHEN NEW.kind='version' AND json_extract(NEW.value,'$.kind')='release' BEGIN SELECT RAISE(ABORT,'simulated failure'); END",
+  )
+  assert.throws(apply, /simulated failure/)
+  assert.deepEqual(get(), p)
+  assert.deepEqual(db.all('version', id), versions)
+  db.db.exec('DROP TRIGGER fail_install')
+  const installed = apply()
+  assert.equal(installed.installed!.version, 5)
+  assert.equal(installed.draftHash, b.hash)
+  assert.equal(installed.upgrade!.reviewed, b.hash)
+  assert.equal(hashSource(db.checkOriginal(id)), original)
+  assert.throws(apply, /changed/)
 })
