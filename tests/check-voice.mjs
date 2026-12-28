@@ -9,7 +9,7 @@ const bin = join(env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershel
 const paths = keys=>Object.fromEntries(keys.split(' ').map(k=>[k,process.env[k]]))
 const user = paths('USERPROFILE APPDATA LOCALAPPDATA HOMEDRIVE HOMEPATH')
 const system = paths('windir PATH ProgramData ProgramFiles CommonProgramFiles SystemDrive ComSpec')
-const markers = ['Add-Type','$s=New-Object','$text=', '$s.SetOutputToWaveStream', '$s.Speak','$s.SetOutputToNull','[Console]::Out.Write','$s.Dispose()', '$buffer.Dispose()']
+const markers = ['[void]','$s=[System.Speech','$text=', '$s.SetOutputToWaveStream', '$s.Speak','$s.SetOutputToNull','[Console]::Out.Write','$s.Dispose()', '$buffer.Dispose()']
 const instrument = s => s.split('\n').map(line=>{
  const i = markers.findIndex(prefix=>line.trimStart().startsWith(prefix))
  return i<0?line:`[Console]::Error.WriteLine('S${i}')\n`+line
@@ -35,10 +35,7 @@ function probe(label, {extra={},cmd=original,cwd,mode=[],raw=false,limit=22000}=
  })
 }
 console.log('Stages',markers.join(', '))
-const baseline=await Promise.all([probe('actual',{raw:true}),probe('trace',{limit:41000}),probe('paths',{extra:{...system,...user}})])
-if(!baseline.every(Boolean)){
- await Promise.all([probe('system',{extra:system}),probe('user',{extra:user}),probe('mta',{mode:['-MTA']}),probe('static',{cmd:original.replace('[Console]::In.ReadToEnd()',"'"+input+"'")})])
- await Promise.all([probe('cwdSystem',{cwd:env.SystemRoot}),probe('tempOnC',{extra:{TEMP:join(env.SystemRoot,'Temp'),TMP:join(env.SystemRoot,'Temp')}}),probe('windir',{extra:paths('windir')}),probe('appdata',{extra:paths('APPDATA LOCALAPPDATA')})])
-}
-const again=await probe('actualAfterWarmup',{raw:true})
-if(!again)process.exitCode=1
+const cold = await probe('coldStart',{raw:true,limit:20000})
+const traced = await probe('trace',{limit:20000})
+const repeat = await probe('repeat',{raw:true,limit:20000})
+if(!cold||!traced||!repeat)process.exitCode=1
