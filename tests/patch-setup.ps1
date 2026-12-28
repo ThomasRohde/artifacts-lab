@@ -1,0 +1,96 @@
+# Test the previous shipped setup, cached in-app update, relaunch, and shortcut continuity.
+# Only temporary roots are accepted. No real pins, profiles or Windows registry entries.
+$ErrorActionPreference='Stop'
+. "$PSScriptRoot\ui-automation.ps1"
+$repo=Split-Path $PSScriptRoot -Parent
+$build=Get-Content -LiteralPath "$repo\out\build.json" -Raw | ConvertFrom-Json
+$previous='2.0.0'
+if($build.version -eq $previous -or !$build.githubRelease){throw 'Build a GitHub patch first.'}
+$fixture=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-patch-$([guid]::NewGuid().ToString('N'))")
+$priorEnv=$env:ARTIFACTS_LAB_TEST_ROOT
+$env:ARTIFACTS_LAB_TEST_ROOT=$fixture
+$start=Join-Path $fixture 'Start Menu'
+$primary=Join-Path $start 'Artifacts Lab\Artifacts Lab.lnk'
+$hostLink=Join-Path $start 'Artifacts Lab.lnk'
+$pin=Join-Path $fixture 'TaskBar\Artifacts Lab.lnk'
+$other=Join-Path $fixture 'Desktop\Artifacts Lab.lnk'
+$profile=Join-Path $fixture 'Profiles\Personal'
+$work=Join-Path $fixture 'Profiles\Work'
+$cache=Join-Path $profile 'Updates'
+$exe=Join-Path $fixture "Programs\Artifacts Lab\Versions\$($build.build)\Artifacts Lab.exe"
+$wsh=New-Object -ComObject 'WScript.Shell'
+function Write-FixtureLink([string]$Path,[string]$Target,[string]$Arguments){
+  $link=$wsh.CreateShortcut($Path)
+  $link.TargetPath=$Target
+  $link.WorkingDirectory=Split-Path $Target -Parent
+  $link.Arguments=$Arguments
+  $link.Save()
+}
+function Test-FixtureSetup([string]$Path,[string]$Arguments,[int]$Exit){
+  $child=Start-Process -FilePath $Path -ArgumentList $Arguments -WorkingDirectory $fixture -WindowStyle Hidden -PassThru
+  if(!$child.WaitForExit(150000) -or $child.ExitCode -ne $Exit){throw "Setup failed $($child.ExitCode)"}
+}
+try {
+  New-Item -ItemType Directory -Path $fixture | Out-Null
+  $fixture | Add-Content -LiteralPath "$repo\.local\patch-setup.paths"
+  Test-FixtureSetup "$repo\release\$previous\Artifacts-Lab-$previous-Setup-x64.exe" '/S' 0
+  $old=$wsh.CreateShortcut($primary).TargetPath
+  if(!$old.StartsWith("$fixture\Programs\Artifacts Lab\Versions\$previous-")){throw 'Wrong prior install'}
+  New-Item -ItemType Directory -Force -Path $cache,$work,(Split-Path $pin),(Split-Path $other) | Out-Null
+  Set-Content -LiteralPath "$profile\host-version.txt" -Value $previous -NoNewline
+  Set-Content -LiteralPath "$work\host-version.txt" -Value $previous -NoNewline
+  Write-FixtureLink $pin $old ''
+  Write-FixtureLink $hostLink $old '--lab-profile=Personal'
+  Write-FixtureLink $other $old '--lab-profile=Work'
+  $unrelated=(Get-FileHash -LiteralPath $other).Hash
+  & node --import tsx "$repo\tests\patch-library.mjs" seed
+  if($LASTEXITCODE){throw 'Could not prepare fixture'}
+  $name="Artifacts-Lab-$($build.version)-Setup-x64.exe"
+  $candidate=Join-Path $cache $name
+  Copy-Item -LiteralPath "$repo\release\$($build.version)\$name" -Destination $candidate
+  $hash=(Get-FileHash -LiteralPath $candidate).Hash
+  Test-FixtureSetup $candidate '/S' 3
+  if($wsh.CreateShortcut($primary).TargetPath -ne $old){throw 'Silent upgrade changed registration'}
+  $wizard=Start-Process -FilePath $candidate -ArgumentList "/LabUpdateFrom=$previous" -WorkingDirectory $cache -PassThru -WindowStyle Hidden
+  $deadline=(Get-Date).AddSeconds(100)
+  while(!$wizard.HasExited -and (Get-Date) -lt $deadline) {
+    $wizard.Refresh()
+    $handle=$wizard.MainWindowHandle
+    if($handle -ne [IntPtr]::Zero){
+      try {$window=[System.Windows.Automation.AutomationElement]::FromHandle($handle)}catch [System.Windows.Automation.ElementNotAvailableException] {continue}
+      $condition=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Update')
+      if($window -and $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$condition)){throw 'Update & restart asked for confirmation twice'}
+    }
+    Start-Sleep -Milliseconds 400
+  }
+  if(!$wizard.HasExited -or $wizard.ExitCode -ne 0){throw "Setup did not finish, exit $($wizard.ExitCode)"}
+  $deadline=(Get-Date).AddSeconds(35)
+  do {
+    $app=Get-Process 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowTitle -eq 'Artifacts Lab · Personal' } | Select-Object -First 1
+    if(!$app){Start-Sleep -Milliseconds 250}
+  }while(!$app -and (Get-Date) -lt $deadline)
+  if(!$app){throw 'Update did not reopen Personal'}
+  $null=Get-LabElement $app 'Library' 40
+  $null=Get-LabElement $app 'Manage Daybreak'
+  foreach($entry in @($primary,$pin,$hostLink)){
+   $link=$wsh.CreateShortcut($entry)
+   if($link.TargetPath -ne $exe -or $link.Arguments -ne '--lab-profile=Personal'){throw "Stale target: $entry"}
+  }
+  if((Get-FileHash -LiteralPath $other).Hash -ne $unrelated -or (Get-Content "$work\host-version.txt" -Raw) -ne $previous){throw 'Work shortcut or profile changed'}
+  if((Get-Content -LiteralPath "$profile\host-version.txt" -Raw) -ne $build.version){throw 'Personal did not upgrade'}
+  if(!(Test-Path -LiteralPath $old)){throw 'Old version removed'}
+  Invoke-LabControl $app 'Manage Daybreak'
+  Invoke-LabControl $app 'Edit in Studio'
+  $null=Get-LabElement $app 'New session' 30
+  $null=Get-LabElement $app 'Session history'
+  Stop-LabTest $app
+  & node --import tsx "$repo\tests\patch-library.mjs" verify
+  if($LASTEXITCODE){throw 'Library did not survive update'}
+  $report=[ordered]@{from=$previous;to=$build.version;build=$build.build;sha256=$hash;events=@('Silent upgrade refused','In-app update without a second wizard or confirmation','Reopened Personal automatically','Retained previous runtime','Rebound Start and taskbar fixtures','Work untouched','App, data, draft and new Studio controls verified')}
+  $report | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\patch-setup-$($build.version).json"
+  $report.events
+}finally{
+  if($wizard -and !$wizard.HasExited){$null=$wizard.CloseMainWindow()}
+  if($app -and !$app.HasExited -and $app.Path -eq $exe){Stop-LabTest $app}
+  $env:ARTIFACTS_LAB_TEST_ROOT=$priorEnv
+}

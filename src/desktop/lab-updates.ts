@@ -81,12 +81,20 @@ export class LabUpdates {
       this.lab.windows.openIds.length > 0
     )
   }
-  async run(action: 'check' | 'download' | 'install' | 'notes') {
+  async run(action: 'check' | 'download' | 'install' | 'update' | 'notes'): Promise<void> {
     if (!registered(this.testRoot)) throw Error('Open the current Artifacts Lab from Start.')
     if (action === 'notes')
       return shell.openExternal(releases + '/tag/v' + (this.release?.version || app.getVersion()))
     if (['checking', 'downloading', 'starting'].includes(this.state.status)) return
     const release = this.release
+    if (action === 'update' && release) {
+      // Only a user click starts an install. If work starts during download,
+      // keep the verified file ready and wait for another explicit click.
+      if (this.state.status === 'available') await this.run('download')
+      if (!this.lab.closing && this.release === release && this.state.status === 'ready')
+        await this.run('install')
+      return
+    }
     if (action === 'check') {
       if (this.state.status === 'ready') return
       this.show({ status: 'checking' })
@@ -101,10 +109,15 @@ export class LabUpdates {
         this.show(
           this.release ? { status: 'available', version: this.release.version } : { status: 'current' },
         )
-      } catch {
+      } catch (e) {
         this.show({
           status: 'error',
-          error: 'Could not check GitHub for a verified release. Try again later.',
+          error:
+            e instanceof Error &&
+            (e.name === 'ZodError' ||
+              /release asset|verification files|release tag|release metadata/.test(e.message))
+              ? 'The release files could not be verified. Open Release notes for details. Nothing was installed.'
+              : 'Could not reach GitHub. Check your connection or open Release notes.',
         })
       }
       return
@@ -139,9 +152,14 @@ export class LabUpdates {
       await verifyInstaller(this.file, release)
       if (this.busy()) return wait()
       if (!registered(this.testRoot)) throw Error('Installation changed')
+      if (this.lab.closing) return
       const exe = this.file
       await new Promise<void>((ok, fail) => {
-        const child = spawn(exe, [], { cwd: this.folder, detached: true, stdio: 'ignore' })
+        const child = spawn(exe, ['/LabUpdateFrom=' + app.getVersion()], {
+          cwd: this.folder,
+          detached: true,
+          stdio: 'ignore',
+        })
         child.once('error', fail)
         child.once('spawn', () => {
           child.unref()

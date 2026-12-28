@@ -261,8 +261,22 @@ function App() {
               </button>
             )}
             {!p && page !== 'Settings' && s.update?.version && (
-              <button className="secondary" onClick={() => go('Settings')}>
-                {s.update.status === 'ready' ? 'Lab update ready' : 'Update Lab'}
+              <button
+                className="secondary"
+                title={'Artifacts Lab ' + s.update.version}
+                onClick={() => {
+                  if (s.update?.error || s.update?.status === 'downloading') go('Settings')
+                  else void call('labUpdate', 'update')
+                }}
+                disabled={s.update.status === 'starting'}
+              >
+                {s.update.error
+                  ? 'Review update'
+                  : s.update.status === 'downloading'
+                    ? 'Updating · ' + (s.update.percent ?? 0) + '%'
+                    : s.update.status === 'starting'
+                      ? 'Restarting…'
+                      : 'Update & restart'}
               </button>
             )}
             {!p && !s.update?.version && s.discovering && (

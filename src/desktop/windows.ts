@@ -9,7 +9,16 @@ import {
   type WebContents,
 } from 'electron'
 import { join, dirname, basename } from 'node:path'
-import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync, copyFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  unlinkSync,
+  copyFileSync,
+  lstatSync,
+} from 'node:fs'
+import { ownedLabLink } from '../core/launch-links'
 import { type GuestContext, Guests } from './guest'
 import { Registry } from '../core/registry'
 import { windowPlacement } from './placement'
@@ -213,11 +222,91 @@ export class Windows {
     )
     if (!app.isPackaged || dirname(dirname(process.execPath)).toLowerCase() !== base.toLowerCase())
       return
+    // Setup owns one Start link. A second Start entry, desktop shortcut or
+    // existing pin may still reference an earlier version of this same install.
+    // Only the registered host may refresh them. Never create or remove a pin.
+    const start = this.testRoot
+      ? join(this.testRoot, 'Start Menu')
+      : join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+    const desktop = this.testRoot ? join(this.testRoot, 'Desktop') : app.getPath('desktop')
+    const pinned = this.testRoot
+      ? join(this.testRoot, 'TaskBar')
+      : join(
+          app.getPath('appData'),
+          'Microsoft',
+          'Internet Explorer',
+          'Quick Launch',
+          'User Pinned',
+          'TaskBar',
+        )
+    const profile = this.db.policy.profile
+    const personal = profile === 'Personal'
+    const registered = join(start, 'Artifacts Lab', 'Artifacts Lab.lnk')
+    if (existsSync(registered)) {
+      try {
+        const primary = shell.readShortcutLink(registered)
+        if (
+          primary.target.toLowerCase() === process.execPath.toLowerCase() &&
+          primary.args === '--lab-profile=Personal'
+        ) {
+          for (const dir of [start, desktop, pinned]) {
+            for (const name of personal
+              ? ['Artifacts Lab.lnk', 'Artifacts Lab · Personal.lnk']
+              : ['Artifacts Lab · Work.lnk']) {
+              const path = join(dir, name)
+              try {
+                if (!existsSync(path) || !lstatSync(path).isFile() || lstatSync(dir).isSymbolicLink())
+                  continue
+                const link = shell.readShortcutLink(path)
+                if (
+                  link.target.toLowerCase() === process.execPath.toLowerCase() ||
+                  !ownedLabLink(link, base, profile)
+                )
+                  continue
+                const old = dirname(link.target)
+                if (
+                  lstatSync(old).isSymbolicLink() ||
+                  readFileSync(join(old, '.lab-build'), 'utf8').trim() !== 'Artifacts Lab'
+                )
+                  continue
+                if (
+                  !shell.writeShortcutLink(path, 'update', {
+                    target: process.execPath,
+                    cwd: dirname(process.execPath),
+                    args: '--lab-profile=' + profile,
+                    ...(link.icon?.toLowerCase() === link.target.toLowerCase()
+                      ? { icon: process.execPath, iconIndex: 0 }
+                      : {}),
+                  })
+                )
+                  throw Error('Could not update a Windows shortcut. Open Lab from Start.')
+              } catch (e) {
+                this.db.log('error', 'Lab shortcut', redact(e))
+              }
+            }
+          }
+        }
+      } catch {
+        /* Leave an unreadable or unrelated registration alone. */
+      }
+    }
     for (const p of this.db.all('project')) {
       if (!p.installed || p.archived) continue
       try {
         for (const path of this.links(p.id).paths) {
-          if (!existsSync(path) || !path.endsWith('.lnk')) continue
+          const folder = dirname(path).toLowerCase()
+          if (
+            folder !== desktop.toLowerCase() &&
+            folder !== join(start, 'Artifacts Lab', profile).toLowerCase()
+          )
+            continue
+          if (
+            !existsSync(path) ||
+            !path.endsWith('.lnk') ||
+            !lstatSync(path).isFile() ||
+            lstatSync(dirname(path)).isSymbolicLink()
+          )
+            continue
           const l = shell.readShortcutLink(path)
           if (
             l.target === process.execPath ||
@@ -226,8 +315,10 @@ export class Windows {
           )
             continue
           if (
-            dirname(dirname(l.target)).toLowerCase() !== base.toLowerCase() ||
-            basename(l.target) !== 'Artifacts Lab.exe'
+            basename(l.target) !== 'Artifacts Lab.exe' ||
+            (dirname(dirname(l.target)).toLowerCase() !== base.toLowerCase() &&
+              (!/^[a-z]:\\/i.test(l.target) ||
+                readFileSync(join(dirname(l.target), '.lab-build'), 'utf8').trim() !== 'Artifacts Lab'))
           )
             continue
           if (

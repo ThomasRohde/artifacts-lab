@@ -89,7 +89,15 @@ function Steps({ m }: { m: Message }) {
     </div>
   )
 }
-function Turn({ m, reuse }: { m: Message; reuse: (input: RequestDraft) => void }) {
+function Turn({
+  m,
+  reuse,
+  retrySession,
+}: {
+  m: Message
+  reuse: (input: RequestDraft) => void
+  retrySession?: () => void
+}) {
   const { pop, s } = useLab()
   if (m.stage === 'handover')
     return (
@@ -147,7 +155,15 @@ function Turn({ m, reuse }: { m: Message; reuse: (input: RequestDraft) => void }
         </div>
       )}
       <Steps m={m} />
-      {m.response && <Rich text={m.response} />}
+      {m.response && (
+        <Rich
+          text={
+            retrySession && m.response === 'The active account changed. Select the connection again.'
+              ? 'This conversation needs account confirmation. Your prompt is saved.'
+              : m.response
+          }
+        />
+      )}
       {s.policy.attachments && m.after && (
         <div className="pictures">
           {m.before && <Thumb appId={m.appId} m={m.before} caption="Before" />}
@@ -172,18 +188,28 @@ function Turn({ m, reuse }: { m: Message; reuse: (input: RequestDraft) => void }
       {['failure', 'stopped'].includes(m.stage) && (
         <button
           className="link"
-          onClick={() =>
-            reuse({ text: m.request.text, media: m.request.media, selection: m.request.selection })
+          onClick={
+            retrySession ??
+            (() =>
+              reuse({ text: m.request.text, media: m.request.media, selection: m.request.selection }))
           }
         >
           <RotateCcw />
-          Review & retry
+          {retrySession ? 'Open prompt in new session' : 'Review & retry'}
         </button>
       )}
     </article>
   )
 }
-export function Timeline({ p, reuse }: { p: Project; reuse: (input: RequestDraft) => void }) {
+export function Timeline({
+  p,
+  reuse,
+  retrySession,
+}: {
+  p: Project
+  reuse: (input: RequestDraft) => void
+  retrySession?: () => void
+}) {
   const { s } = useLab()
   const [data, set] = useState<StudioData>(),
     [limit, more] = useState(24),
@@ -206,7 +232,7 @@ export function Timeline({ p, reuse }: { p: Project; reuse: (input: RequestDraft
     }
     load()
     const off = window.desktop.on((e) => {
-      if (e.kind === 'message' && e.message.appId === p.id) {
+      if (e.kind === 'message' && e.message.appId === p.id && e.message.sessionId === p.sessionId) {
         const m = (lastStream.current = e.message)
         set((old) => {
           if (!old) return old
@@ -257,11 +283,20 @@ export function Timeline({ p, reuse }: { p: Project; reuse: (input: RequestDraft
           <div className="empty">
             <FileCode2 />
             <h3>{p.manifest.name}</h3>
-            <span>Ask for a change or select something in the preview.</span>
+            <span>
+              {p.sessionId
+                ? 'Fresh chat with the current app files. Ask for a change or select something in the preview.'
+                : 'Ask for a change or select something in the preview.'}
+            </span>
           </div>
         )}
         {data?.messages.map((m) => (
-          <Turn key={m.id} m={m} reuse={reuse} />
+          <Turn
+            key={m.id}
+            m={m}
+            reuse={reuse}
+            retrySession={m === data.messages.at(-1) && m.stage === 'failure' ? retrySession : undefined}
+          />
         ))}
       </div>
       {!follow && (
@@ -279,7 +314,13 @@ export function Queue({ p }: { p: Project }) {
     [open, show] = useState(true)
   if (!p.queue.length && !p.handover) return null
   function action(action: 'remove' | 'edit' | 'up' | 'down' | 'pause' | 'resume', item?: RequestItem) {
-    void call('queue', { action, id: p.id, item: item?.id, text: action === 'edit' ? text : undefined })
+    void call('queue', {
+      action,
+      id: p.id,
+      session: p.sessionId,
+      item: item?.id,
+      text: action === 'edit' ? text : undefined,
+    })
   }
   return (
     <div className="queue">
@@ -294,7 +335,7 @@ export function Queue({ p }: { p: Project }) {
           <Glyph
             icon={X}
             label="Cancel switch"
-            onClick={() => call('handover', { id: p.id, cancel: true })}
+            onClick={() => call('handover', { id: p.id, session: p.sessionId, cancel: true })}
           />
         </div>
       )}

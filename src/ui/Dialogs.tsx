@@ -70,7 +70,8 @@ export function Handover({ p }: { p: Project }) {
   const value =
     summary ??
     [
-      'Goal\n' + (p.goal || p.manifest.description).slice(0, 2000),
+      'Goal\n' +
+        ((!p.sessionId || p.sessionId === p.id ? p.goal : '') || p.manifest.description).slice(0, 2000),
       'Decisions\n' +
         (turns.map((m) => m.response.slice(0, 800)).join('\n') || 'No completed turns yet.'),
       'Current state\n' +
@@ -87,7 +88,7 @@ export function Handover({ p }: { p: Project }) {
           'Continue from the next request.'),
     ].join('\n\n')
   const files = p.queue.flatMap((i) => i.media.map((m) => m.name))
-  const close = () => void call('handover', { id: p.id, cancel: true })
+  const close = () => void call('handover', { id: p.id, session: p.sessionId, cancel: true })
   return (
     <Modal title="Review handover" close={close}>
       <section className="form">
@@ -129,7 +130,7 @@ export function Handover({ p }: { p: Project }) {
           <button
             className="primary"
             disabled={!data || !value.trim()}
-            onClick={() => call('handover', { id: p.id, summary: value })}
+            onClick={() => call('handover', { id: p.id, session: p.sessionId, summary: value })}
           >
             Confirm handover
           </button>

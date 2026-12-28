@@ -2,6 +2,12 @@
 
 Tested locally on 28 December 2026 on Windows x64, OS build 26300, Node 25.9.0, npm 11.21.3, Electron 45.8.2 and TypeScript 5.9.3. Build `2.0.0-5ad83932dbd8`. The public baseline during these checks was `v1.2.2` at `c3e889662b4ee459ebdfb7f085d55cbb4af8440f`. See [Windows checks](https://github.com/ThomasRohde/artifacts-lab/actions/workflows/ci.yml) for public CI and [the Windows release](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) for the installer and signed checksum. The npm test package stays private.
 
+## 2.0.1 patch checks
+
+After a Windows build, run `npm run test:sessions` with the isolated agent fixture and `npm run test:migration` with the pinned 1.2.2 sources. The session test uses a mock reply and checks the account prompt, draft recovery, history, a fresh chat and persistence across restarts. No prompt goes to a paid provider.
+
+For release verification, retain the signed 2.0.0 installer and verification files in `release\2.0.0`, build and sign the candidate, then run `npm run test:release` and `pwsh -NoProfile -File tests/patch-setup.ps1`. The first checks the previous updater against controlled release metadata and authentic installer bytes. The second uses a temporary installation to test the one-click setup handoff, automatic relaunch, shortcut repair, profile separation and continuity of app data. This exercises the 2.0.1 handoff separately from 2.0.0's interactive wizard.
+
 ## Summary
 
 * **102 automated tests passed** with zero skipped. Type checking, ESLint, a production build, reference consistency and all app exports passed. The same [Windows workflow](../.github/workflows/ci.yml) commands passed from a clean Git archive, a blank npm settings file and an empty dependency cache. A first run below a hidden folder appropriately denied a document fixture. Repeating in a regular build folder passed without changing the file policy.

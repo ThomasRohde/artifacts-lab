@@ -12,6 +12,7 @@ import {
   providers,
   type AgentSettings,
   type KeyRecord,
+  accountReview,
   describe,
   selectedModel,
 } from '../shared/agent'
@@ -202,8 +203,12 @@ export class Gateway {
     if (!info?.available) throw Error(info?.issue || 'Agent unavailable. Refresh Connections.')
     if (s.model && !info.models.some((m) => m.id === s.model))
       throw Error('Model unavailable. Review this connection before continuing.')
-    if (s.identity && s.identity !== info.identity)
-      throw Error('The active account changed. Select the connection again.')
+    const review = accountReview(s, info)
+    if (review === 'workspace')
+      throw Error('Confirm the Codex workspace in Studio or start a new session. Nothing was sent.')
+    if (review === 'unconfirmed')
+      throw Error('The signed-in account could not be verified. Refresh Connections.')
+    if (review) throw Error('The active account changed. Review the account in Studio before sending.')
     if (runtime && !info.runtime) throw Error('This provider is not enabled for runtime requests.')
   }
   async turn(t: Omit<Turn, 'cwd'>) {

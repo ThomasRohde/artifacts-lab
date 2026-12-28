@@ -2,7 +2,6 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import {
-  existsSync,
   readFileSync,
   mkdtempSync,
   statSync,
@@ -18,9 +17,10 @@ import { Readable } from 'node:stream'
 import assert from 'node:assert/strict'
 import * as host from '../src/core/updates.ts'
 import { extractFile, listPackage } from '@electron/asar'
-const stable = 'c3e889662b4ee459ebdfb7f085d55cbb4af8440f'
+const stable = '89e4bdf3f96fa482480cd43033333b5ce8ef2b50'
+const previous = '2.0.0'
 const candidate = JSON.parse(readFileSync('out/build.json', 'utf8'))
-assert.equal(candidate.version, '2.0.0')
+assert.equal(candidate.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.equal(candidate.githubRelease, true)
 mkdirSync('.local', { recursive: true })
 const root = mkdtempSync(resolve('.local', 'track2-'))
@@ -28,15 +28,9 @@ const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const paths = new Map()
 function load(version) {
   const folder = resolve('release', version)
-  const names = [
-    'Artifacts-Lab-' + version + (version === '1.2.2' ? '-Setup.exe' : '-Setup-x64.exe'),
-    'SHA256SUMS.txt',
-    'SHA256SUMS.txt.sig',
-  ]
+  const names = ['Artifacts-Lab-' + version + '-Setup-x64.exe', 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig']
   const assets = names.map((name) => {
-    let path = join(folder, name)
-    if (!existsSync(path) && version === '1.2.2' && name.endsWith('.exe'))
-      path = resolve('release', name)
+    const path = join(folder, name)
     const url = host.releases + '/download/v' + version + '/' + name
     paths.set(url, path)
     return {
@@ -59,26 +53,19 @@ try {
     )
   }
   const old = await import(pathToFileURL(join(root, 'updates.ts')).href)
-  const last = load('1.2.2'),
-    upcoming = load(candidate.version)
-  const before = old.selectRelease(last, '1.2.1')
+  const last = load(previous)
+  const upcoming = load(candidate.version)
   const bytes = (a) => readFileSync(paths.get(a.browser_download_url))
+  const [installed, sumsBefore, signatureBefore] = last.assets
+  const before = { version: previous, setup: installed, sums: sumsBefore, signature: signatureBefore }
   assert.ok(old.authentic(before, bytes(before.sums), bytes(before.signature)))
   await old.verifyInstaller(paths.get(before.setup.browser_download_url), before)
-  assert.throws(() => old.selectRelease(upcoming, '1.2.2'))
-  const counterexample = structuredClone(upcoming)
-  const legacyName = counterexample.assets[0]
-  legacyName.name = legacyName.name.replace('-x64', '')
-  legacyName.browser_download_url = legacyName.browser_download_url.replace('-x64', '')
-  assert.equal(old.selectRelease(counterexample, '1.2.2').version, '2.0.0')
+  const current = old.selectTrack([last, upcoming], previous)
+  assert.equal(current?.version, candidate.version)
   assert.equal(host.selectRelease(upcoming, '1.2.2'), undefined)
   assert.equal(host.selectTrack([last, upcoming], candidate.version), undefined)
-  console.log(
-    'The signed stable release verified. The actual 1.2.2 selector rejected the new asset name but would accept the old naming pattern across majors.',
-  )
-  // The candidate is the very first 2.x. Exercise its bytes directly without inventing a lower 2.x.
-  const [setup, sums, signature] = upcoming.assets
-  const current = { version: candidate.version, setup, sums, signature }
+  const { setup, sums, signature } = current
+  assert.ok(old.authentic(current, bytes(sums), bytes(signature)))
   assert.ok(host.authentic(current, bytes(sums), bytes(signature)))
   await host.verifyInstaller(paths.get(setup.browser_download_url), current)
   const tgz = 'artifacts-lab-' + candidate.version + '.tgz'
@@ -158,11 +145,13 @@ try {
     }
     return new Response(Readable.toWeb(createReadStream(file)))
   }
-  assert.equal(await host.checkLatest('2.0.0'), undefined)
-  assert.equal(await old.checkLatest('1.2.2'), undefined)
+  assert.equal(await host.checkLatest(candidate.version), undefined)
+  assert.deepEqual(await host.checkLatest(previous), current)
+  assert.deepEqual(await old.checkLatest(previous), current)
   const cache = join(root, 'Updates')
   const progress = []
-  const downloaded = await host.downloadUpdate(current, cache, (n) => progress.push(n))
+  const downloaded = await old.downloadUpdate(current, cache, (n) => progress.push(n))
+  await old.verifyInstaller(downloaded, current)
   assert.equal(progress.at(-1), 100)
   await host.verifyInstaller(downloaded, current)
   writeFileSync(downloaded, 'changed')
@@ -186,6 +175,7 @@ try {
     stable: before.version,
     selector: stable,
     results: [
+      'prior shipped updater selected, downloaded and verified the signed patch',
       'signed manifests',
       'shipped narration, reader, model, checker and catalogue matched',
       'major separation',
@@ -198,7 +188,7 @@ try {
     ],
   }
   mkdirSync('evidence', { recursive: true })
-  writeFileSync('evidence/release-2.json', JSON.stringify(evidence, null, 2))
+  writeFileSync('evidence/release-' + candidate.version + '.json', JSON.stringify(evidence, null, 2))
   console.log(evidence)
 } finally {
   globalThis.fetch = original

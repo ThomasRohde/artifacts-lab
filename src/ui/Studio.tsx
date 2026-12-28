@@ -1,6 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import {
   ArrowUp,
+  Plus,
+  MessagesSquare,
   PanelLeft,
   Camera,
   CodeXml,
@@ -26,13 +28,15 @@ import {
   type ShellEvent,
   type Media,
   type ActionMap,
+  type SessionChange,
 } from '../shared/types'
-import { selectedModel, billingLine, type AgentSettings } from '../shared/agent'
+import { selectedModel, billingLine, accountReview, names, type AgentSettings } from '../shared/agent'
 import { useLab, billing, call, AgentPicker, AgentOptions, Route, Glyph, Spin, Empty } from './common'
 import { Timeline, Queue } from './Timeline'
 import { Attachments, FileButton, upload } from './Library'
 import { Migration } from './Migration'
 import { Handover } from './Dialogs'
+import { SessionDialog } from './Sessions'
 export function Studio({ p }: { p: Project }) {
   const { s, panel, pop, toast, go } = useLab(),
     id = p.id
@@ -50,8 +54,11 @@ export function Studio({ p }: { p: Project }) {
     line = useRef<HTMLTextAreaElement>(null),
     frame = useRef<HTMLDivElement>(null)
   const [backdrop, frameImage] = useState('')
-  const handover = !!p.handover && !p.active && !panel && !config
-  const blocked = !!panel || config || handover
+  const session = p.sessionId ?? id
+  const [sessionPanel, sessions] = useState<'history' | 'new' | 'retry' | 'draft'>()
+  const [switching, switchBusy] = useState(false)
+  const handover = !!p.handover && !p.active && !panel && !config && !sessionPanel
+  const blocked = !!panel || config || handover || !!sessionPanel
   const legacy = !!p.upgrade && p.manifest.sdkVersion !== 2
   const ref = useRef<ActionMap['preview'][0]>({})
   const rt = p.runtime || s.settings.runtime
@@ -59,6 +66,8 @@ export function Studio({ p }: { p: Project }) {
   const settings = p.settings
   const agent = s.agents.find((a) => a.id === settings.provider)
   const model = selectedModel(agent, settings.model)
+  const reviewAccount = accountReview(settings, agent)
+  const inFlight = !!(switching || sending || p.active || p.handover)
   const offline = settings.keyId
     ? settings.keyId !== s.key?.id
     : (!agent?.available || !model) && !s.discovering
@@ -66,18 +75,45 @@ export function Studio({ p }: { p: Project }) {
     (input: RequestDraft) => {
       write(input)
       current.current = input
-      void call('draft', { id, input })
+      void call('draft', { id, input, session })
     },
-    [id],
+    [id, session],
   )
   function focus() {
     collapse(false)
     requestAnimationFrame(() => line.current?.focus())
   }
+  const openSession = useRef(session)
+  useLayoutEffect(() => {
+    if (openSession.current === session) return
+    openSession.current = session
+    current.current = p.input
+    write(p.input)
+    select(false)
+    sessions(undefined)
+    options(false)
+    focus()
+  }, [session, p.input])
+  async function changeSession(action: SessionChange) {
+    if (inFlight) return
+    switchBusy(true)
+    try {
+      await call('changeSession', action)
+      sessions(undefined)
+    } finally {
+      switchBusy(false)
+    }
+  }
+  function newSession() {
+    if (inFlight) return
+    if (reviewAccount) sessions('new')
+    else void changeSession({ id, from: session, action: 'new' })
+  }
   function setAgent(settings: AgentSettings) {
-    void call('preferences', { id, settings })
+    void call('preferences', { id, settings, session })
   }
   function attach(media: Media[]) {
+    if (openSession.current !== session) return toast('Session changed. Attach the files again.')
     const v = current.current
     if (v.media.length + media.length > 8) {
       toast('Attach up to eight files.')
@@ -97,13 +133,14 @@ export function Studio({ p }: { p: Project }) {
     if (!s.policy.attachments && input.media.length)
       return toast('Remove paused attachments or enable them in Settings first.')
     if (sending || (!input.text.trim() && !input.media.length && !input.selection)) return
+    if (reviewAccount) return sessions('draft')
     if (s.discovering && !agent) {
       toast('Checking this agent. Your draft is saved.')
       return
     }
     send(true)
     try {
-      await call('send', { id, input })
+      await call('send', { id, input, session })
       if (input === current.current) {
         current.current = emptyDraft()
         write(current.current)
@@ -171,9 +208,14 @@ export function Studio({ p }: { p: Project }) {
       window.removeEventListener('scenario-preview', scenario)
       window.removeEventListener('reset-preview', reset)
       window.removeEventListener('attach-media', attachMedia)
-      void call('preview', {})
     }
   }, [id, save])
+  useEffect(
+    () => () => {
+      void call('preview', {})
+    },
+    [id],
+  )
   useLayoutEffect(() => {
     const el = frame.current
     if (!el) return
@@ -222,10 +264,36 @@ export function Studio({ p }: { p: Project }) {
               <h2>Studio</h2>
               {p.active && <Spin />}
               <div className="grow" />
+              <button
+                type="button"
+                className="newSession"
+                disabled={inFlight}
+                title={
+                  inFlight
+                    ? 'Finish the current request or handover first'
+                    : 'Start a fresh chat with the same app files'
+                }
+                onClick={newSession}
+              >
+                <Plus size={15} />
+                New session
+              </button>
+              <Glyph
+                label="Session history"
+                icon={MessagesSquare}
+                disabled={inFlight}
+                onClick={() => sessions('history')}
+              />
               <Glyph label="Version history" icon={History} onClick={() => pop('history', id)} />
             </div>
             <Timeline
+              key={session}
               p={p}
+              retrySession={
+                reviewAccount && !inFlight && reviewAccount !== 'unconfirmed'
+                  ? () => sessions('retry')
+                  : undefined
+              }
               reuse={(v) => {
                 const old = current.current
                 save({
@@ -237,7 +305,25 @@ export function Studio({ p }: { p: Project }) {
                 focus()
               }}
             />
-            <Queue p={p} />
+            <Queue key={'queue:' + session} p={p} />
+            {reviewAccount && !s.discovering && (
+              <div className="accountNotice" role="status">
+                <span>
+                  {reviewAccount === 'workspace'
+                    ? 'Confirm your Codex workspace to continue.'
+                    : reviewAccount === 'unconfirmed'
+                      ? 'Check your sign-in before sending.'
+                      : names[settings.provider] + ' is signed in to another account.'}
+                </span>
+                <button
+                  className="link"
+                  disabled={inFlight}
+                  onClick={() => (reviewAccount === 'unconfirmed' ? go('Connections') : sessions('new'))}
+                >
+                  {reviewAccount === 'unconfirmed' ? 'Connections' : 'Review account'}
+                </button>
+              </div>
+            )}
             {offline && (
               <button className="statusLine warn" onClick={() => go('Connections')}>
                 {settings.keyId
@@ -515,6 +601,15 @@ export function Studio({ p }: { p: Project }) {
       </div>
       {config && <AgentOptions r={settings} save={setAgent} close={() => options(false)} />}
       {handover && <Handover p={p} />}
+      {sessionPanel && !panel && (
+        <SessionDialog
+          p={p}
+          mode={sessionPanel}
+          close={() => sessions(undefined)}
+          change={changeSession}
+          handover={setAgent}
+        />
+      )}
     </main>
   )
 }

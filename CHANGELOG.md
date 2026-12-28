@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.1) · 28 December 2026
+
+* Start a fresh Studio chat on an existing app. Return to earlier messages, attachments, drafts and paused work through **Session history**.
+* Confirm the current Codex workspace when the original chat lacks a workspace identifier. A failed prompt can open as an unsent draft in the new session.
+* Refresh recognized Windows launch shortcuts and combine the next 2.x download, verification, installation and relaunch in **Update & restart**. See [update instructions](docs/packaging.md#update-trust-and-the-major-boundary) for 2.0.0.
+* Automatically prepare an isolated preview for eligible private 1.x Personal apps. Review the result before updating the installed app.
+
 ## [2.0.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) · 28 December 2026
 
 ### Breaking changes

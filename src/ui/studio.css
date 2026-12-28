@@ -51,6 +51,90 @@
 .chatHead h2 {
   font-size: 17px;
 }
+.chatHead .newSession {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 29px;
+  padding: 4px 9px;
+  color: var(--blueText);
+  background: var(--tint);
+  border-radius: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.chatHead .newSession:hover:enabled {
+  box-shadow: inset 0 0 0 1px var(--blueText);
+}
+.accountNotice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--peach);
+  color: var(--orange);
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+.accountNotice .link {
+  white-space: nowrap;
+  flex: none;
+}
+.sessionList {
+  display: grid;
+  gap: 4px;
+}
+.sessionList > button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  min-width: 0;
+  text-align: left;
+  border-radius: 10px;
+}
+.sessionList > button[aria-current] {
+  background: var(--tint);
+  opacity: 1;
+  cursor: default;
+  color: var(--ink);
+}
+.sessionList > button:hover:enabled {
+  background: var(--hover);
+}
+.sessionList .grow {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.sessionList b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+.sessionList small {
+  font-weight: 400;
+}
+.sessionCurrent {
+  color: var(--blueText);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+}
+.sessionAccount {
+  display: grid;
+  gap: 6px;
+}
+.sessionAccount .route {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .splitHandle {
   position: relative;
   cursor: col-resize;

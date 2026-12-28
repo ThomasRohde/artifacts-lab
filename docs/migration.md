@@ -14,6 +14,7 @@
 
 Open the app in Studio. **Original backed up** shows the protected source and saved values. If an installed version and a later draft differ, both are retained and Lab proposes changes against the draft. The local checker reads source without executing it or sending data to an agent.
 
+* Starting with 2.0.1, Studio can prepare a preview automatically in Personal when the installed source and draft match, the conversion passes local checks, and the app needs no declared capabilities, publishing, background jobs or data version change. Work, queued work, a prior rollback and incomplete builds skip this shortcut. Installing the preview still requires review.
 * **Ready to convert** means the automatic changes passed the local checks. Select **Create 2.0 preview**. **Needs your review** points to specific lines. Use **Edit conversion** to work on the proposed source.
 * **Draft a request** prepares an unsent prompt for difficult conversions. Read it and the source. Pick an approved development account, model and billing route before sending. Private data is unnecessary for most repairs. Use synthetic examples.
 * Keep all private key names, preference semantics and the original data version. A fresh preview starts empty. Test ordinary actions, cancellation, unavailable connections and a restart with example values. If a check fails, repair the draft or reopen the original.

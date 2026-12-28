@@ -11,7 +11,32 @@ export type Selection = { path: string; tag: string; text: string }
 export type RequestDraft = { text: string; media: Media[]; selection?: Selection }
 export type RequestItem = RequestDraft & { id: string; route?: AgentSettings }
 export type ConversationEvent = { title: string; detail?: string; error?: boolean; time: number }
+// Conversations share one app and source tree. Only the active session is materialized
+// on Project. Legacy messages belong to the initial session (the project ID).
+export type StudioSession = {
+  id: string
+  appId: string
+  at: number
+  input: RequestDraft
+  queue: RequestItem[]
+  settings: AgentSettings
+}
+export type SessionInfo = {
+  id: string
+  at: number
+  title: string
+  provider: Provider
+  queued: number
+  draft: boolean
+  count: number
+  latestFailure?: string
+}
+export type SessionRef = { id: string; session?: string }
+export type SessionChange = { id: string; from: string } & (
+  { action: 'new'; account?: string; restore?: string } | { action: 'resume'; session: string }
+)
 export type Message = {
+  sessionId?: string
   id: string
   appId: string
   at: number
@@ -31,6 +56,8 @@ export type Message = {
   review?: boolean
 }
 export type Project = {
+  sessionId?: string
+  sessionAt?: number
   upgrade?: import('./migration').Upgrade
   id: string
   created: number
@@ -236,7 +263,7 @@ export type ShellEvent =
   | { kind: 'selection'; appId: string; value: Selection | null }
 export type ActionMap = {
   migration: [string, import('./migration').MigrationPlan]
-  prepareMigration: [{ id: string; original: string }, void]
+  prepareMigration: [{ id: string; original: string; automatic?: boolean }, void]
   recoverOriginal: [string, boolean]
   trial: [Trial, TrialResult]
   cancelTrial: [string, void]
@@ -257,21 +284,23 @@ export type ActionMap = {
   retention: [Retention, void]
   dataFolder: [null, void]
   access: [{ id: string; mode: 'default' | 'everyday' | 'ask' }, void]
-  preferences: [{ id: string; settings: AgentSettings }, void]
+  sessions: [string, SessionInfo[]]
+  reviewTurn: [SessionRef & { turn: string }, void]
+  changeSession: [SessionChange, void]
+  preferences: [SessionRef & { settings: AgentSettings }, void]
   create: [{ input: RequestDraft; settings: AgentSettings }, string]
-  send: [{ id: string; input: RequestDraft }, void]
+  send: [SessionRef & { input: RequestDraft }, void]
   cancel: [string, void]
   queue: [
-    {
-      id: string
+    SessionRef & {
       action: 'remove' | 'edit' | 'up' | 'down' | 'pause' | 'resume'
       item?: string
       text?: string
     },
     void,
   ]
-  draft: [{ id: string; input: RequestDraft }, void]
-  handover: [{ id: string; summary?: string; cancel?: boolean }, void]
+  draft: [SessionRef & { input: RequestDraft }, void]
+  handover: [SessionRef & { summary?: string; cancel?: boolean }, void]
   capture: [string, Media]
   attach: [Attachment, Media]
   media: [string, string]
@@ -324,7 +353,7 @@ export type ActionMap = {
   copy: [string, void]
   providerHelp: [Provider, void]
   rememberWindow: [{ id: string; enabled: boolean }, void]
-  labUpdate: ['check' | 'download' | 'install' | 'notes', void]
+  labUpdate: ['check' | 'download' | 'install' | 'update' | 'notes', void]
   quit: [null, void]
 }
 export type Shell = {

@@ -10,7 +10,7 @@ import {
   Monitor,
   TriangleAlert,
 } from 'lucide-react'
-import type { MigrationPlan } from '../shared/migration'
+import { automaticPreview, type MigrationPlan } from '../shared/migration'
 import type { Project } from '../shared/types'
 import { call, useLab, Spin, Art, date, Modal } from './common'
 import './migration.css'
@@ -36,7 +36,7 @@ function protection(p: Project) {
   )
 }
 export function Migration({ p, assist }: { p: Project; assist: (s: string) => void }) {
-  const { pop, toast } = useLab(),
+  const { pop, toast, s } = useLab(),
     u = p.upgrade!
   const [proposal, set] = useState<MigrationPlan>(),
     [issue, fail] = useState(''),
@@ -44,8 +44,17 @@ export function Migration({ p, assist }: { p: Project; assist: (s: string) => vo
   useEffect(() => {
     let live = true
     void call('migration', p.id)
-      .then((plan) => {
-        if (live) set(plan)
+      .then(async (plan) => {
+        if (!live) return
+        set(plan)
+        if (automaticPreview(p, plan, s.policy.profile)) {
+          working(true)
+          try {
+            await call('prepareMigration', { id: p.id, original: u.source, automatic: true })
+          } finally {
+            if (live) working(false)
+          }
+        }
       })
       .catch((e) => {
         if (live) fail(e.message)
@@ -172,20 +181,26 @@ export function Migration({ p, assist }: { p: Project; assist: (s: string) => vo
         <div className="mig-actions">
           {plan && !blocked && (
             <button className="primary" disabled={pending} onClick={apply}>
-              {busy ? <Spin /> : <Monitor />}Create 2.0 preview
+              {busy ? (
+                <>
+                  <Spin />
+                  Preparing preview…
+                </>
+              ) : (
+                <>
+                  <Monitor />
+                  Create 2.0 preview
+                </>
+              )}
             </button>
           )}
           {plan && (
-            <button
-              className={blocked ? 'primary' : 'secondary'}
-              disabled={pending}
-              onClick={() => pop('convert', p.id)}
-            >
+            <button className="secondary" disabled={pending} onClick={() => pop('convert', p.id)}>
               <FileCode2 />
               Edit conversion
             </button>
           )}
-          <button className="secondary" disabled={pending} onClick={request}>
+          <button className={blocked ? 'primary' : 'secondary'} disabled={pending} onClick={request}>
             <MessageSquare />
             Draft a request
           </button>

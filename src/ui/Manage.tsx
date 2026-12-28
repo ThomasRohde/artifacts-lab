@@ -558,7 +558,7 @@ function JobRow({ j }: { j: Job }) {
   )
 }
 function EventRow({ x }: { x: Entry }) {
-  const { s, go } = useLab(),
+  const { s, go, refresh } = useLab(),
     p = available(s).find((p) => p.id === x.appId)
   const active = x.kind === 'running',
     failed = x.kind === 'error'
@@ -569,12 +569,8 @@ function EventRow({ x }: { x: Entry }) {
       return
     }
     if (x.turn) {
-      const m = (await call('studio', { id: p.id, limit: 500 })).messages.find((m) => m.id === x.turn)
-      if (m && !p.input.text && !p.input.media.length && !p.input.selection)
-        await call('draft', {
-          id: p.id,
-          input: { text: m.request.text, media: m.request.media, selection: m.request.selection },
-        })
+      await call('reviewTurn', { id: p.id, session: p.sessionId, turn: x.turn })
+      await refresh()
     }
     go('Studio', p.id)
   }
@@ -708,14 +704,12 @@ function Updates() {
       : 'Stable releases from GitHub',
     checking: 'Checking GitHub…',
     current: 'You’re up to date.',
-    available: 'Version ' + u.version + ' is available. You can keep working during the download.',
+    available:
+      'Version ' + u.version + ' is available. Lab will verify the update and reopen your library.',
     downloading:
       u.percent === 100 ? 'Verifying installer…' : 'Downloading ' + u.version + ' · ' + u.percent + '%',
-    ready:
-      'Version ' +
-      u.version +
-      ' verified. Save your work and quit Work if open. Choose Update in setup, then Open Lab.',
-    starting: 'Verifying and opening setup…',
+    ready: 'Version ' + u.version + ' verified. Close any running apps before restarting Lab.',
+    starting: 'Verifying the update and restarting Lab…',
     error: '',
   }[u.status]
   return (
@@ -733,15 +727,9 @@ function Updates() {
         <button
           className={ready || available ? 'primary' : 'secondary'}
           disabled={working}
-          onClick={() => call('labUpdate', ready ? 'install' : available ? 'download' : 'check')}
+          onClick={() => call('labUpdate', ready || available ? 'update' : 'check')}
         >
-          {ready
-            ? 'Quit & open setup'
-            : available
-              ? 'Download update'
-              : working
-                ? 'Please wait…'
-                : 'Check for updates'}
+          {ready || available ? 'Update & restart' : working ? 'Please wait…' : 'Check for updates'}
         </button>
       </div>
       <label className="row">

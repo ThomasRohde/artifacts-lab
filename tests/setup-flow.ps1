@@ -244,11 +244,10 @@ try{
  $null=Get-LabElement $app 'Library' 40
  Invoke-LabControl $app 'Manage Daybreak'
  Invoke-LabControl $app 'Edit in Studio'
- $null=Get-LabElement $app 'Original backed up'
- $null=Get-LabElement $app 'Ready to convert' 40
+ $null=Get-LabElement $app 'Review & install' 60
  Stop-LabTest $app
  $copies=@(Get-ChildItem -LiteralPath "$lib\Recovery" -Directory -Filter 'Before-2.0-*')
- if($copies.Count -ne 1 -or (Get-Content $marker -Raw) -ne '2.0.0'){throw 'Expected one backup and upgraded profile'}
+ if($copies.Count -ne 1 -or (Get-Content $marker -Raw) -ne $build.version){throw 'Expected one backup and upgraded profile'}
  $copy=$copies[0].FullName
  $expected=(Get-FileHash -LiteralPath "$copy\library.sqlite").Hash.ToLowerInvariant()+'  library.sqlite'
  if((Get-Content -LiteralPath "$copy\host-version.txt" -Raw) -ne '1.2.2' -or (Get-Content -LiteralPath "$copy\SHA256SUMS.txt" -Raw).Trim() -cne $expected){throw 'Backup mismatch'}
@@ -272,7 +271,7 @@ try{
    if(!$old.HasExited -and $old.Path -eq $legacyExe){Stop-LabTest $old}
  }
  Confirm-Step '1.2.2 opened an independently restored copy. The old SDK project, hash, saved brew, original permission and preference verified.'
- if(!$preview){$report | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\setup-flow-2.json" -Encoding utf8}
+ if(!$preview){$report | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\setup-flow-$($build.version).json" -Encoding utf8}
 }finally{
  if($wizard -and !$wizard.HasExited){$null=$wizard.CloseMainWindow()}
  if($app -and !$app.HasExited -and $app.Path -eq $exe){

@@ -83,13 +83,10 @@ try {
   assert.deepEqual(await call('source', { id }), original.source)
   await assert.rejects(call('install', { id, desktop: false }), /SDK v1/)
   await call('launch', id)
-  await page.locator('.migration').waitFor()
-  await page.getByText('Ready to convert').waitFor()
+  // A verified, previously installed, private-only app prepares its own preview.
+  await until(() => guest(name, true, '!!document.querySelector("#brewName")'), 30000)
   await d.shot('upgrade', '.local')
   assert.equal(await guest(name, false, 'true'), null)
-  assert.equal(await guest(name, true, 'true'), null)
-  await click('Create 2.0 preview')
-  await until(() => guest(name, true, '!!document.querySelector("#brewName")'))
   assert.equal(await guest(name, true, 'lab.data.get("test")'), null)
   assert.equal(await guest(name, true, 'lab.data.get("brews")'), null)
   const draft = (await project(name)).draftHash

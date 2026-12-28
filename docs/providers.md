@@ -39,6 +39,10 @@ The host binds a single GPT model to an OpenAI Responses provider. The SDK sessi
 
 ## Session and tool boundaries
 
+Studio sessions belong to one app and one profile. **New session** starts without earlier conversation context. **Session history** restores a session's route, messages, draft and queue. Files, installed data and version history belong to the app. A restored queue stays paused until resumed. Finish an active request or handover before switching sessions.
+
+If an earlier Codex identity lacks a workspace, Lab offers a new session with the displayed connection. Confirm the account and billing choice. The last failed prompt and its attachments can be copied into an unsent draft. Changing sessions never sends a request or substitutes a paid key.
+
 Every turn starts an isolated working directory and a fresh provider session. Lab persists the visible history, the current source, short recent context and explicitly approved handovers locally. Cross-provider handovers transfer the reviewed summary, draft and indicated queued context. Earlier screenshots and raw chat stay behind. This does not resume a vendor’s entire hidden session.
 
 For development and runtime AI, Codex uses an ephemeral read-only thread and checks that inherited MCP tools have been disabled. Claude Code uses restricted structured print mode with no tools or persisted session. Antigravity uses ACP plan mode, declines client permissions and exposes its advertised model options. The CLI itself remains a trusted external program. Copilot disables inherited hooks, extensions, MCP and tool availability and declines tool requests. The UI shows observed deltas, summaries, warnings, reported usage, file changes and host validation. No raw internal reasoning or fabricated tool traces. The deliberate restrictions mean there is no general interactive terminal or arbitrary package installation inside Studio.

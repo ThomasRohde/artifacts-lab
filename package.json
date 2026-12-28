@@ -1,7 +1,7 @@
 {
   "name": "artifacts-lab",
   "productName": "Artifacts Lab",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Build, preview and install local Windows apps with your choice of coding agent.",
   "private": true,
   "license": "MIT",
@@ -27,6 +27,7 @@
     "test:visual": "node --import tsx tests/visual.mjs",
     "test:guide": "node tests/guide.mjs",
     "test:placement": "node tests/placement.mjs",
+    "test:sessions": "node --import tsx tests/studio-sessions.mjs",
     "test:experience": "node --import tsx tests/experience.mjs",
     "test:codex-connection": "node --import tsx tests/codex-connection.mjs",
     "test:desktop": "node tests/desktop.mjs",

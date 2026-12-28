@@ -25,6 +25,7 @@ import {
   type Grant,
   type Media,
   type Message,
+  type StudioSession,
   type Project,
   type Server,
   type Settings,
@@ -45,6 +46,7 @@ type Kinds = {
   share: Share
   server: Server
   message: Message
+  session: StudioSession
   version: Version
 }
 export type Scope = 'preview' | 'installed'
@@ -160,6 +162,25 @@ export class Registry {
       )
       .all(kind, ...(app ? [app] : []), limit)
     return rows.map((r) => JSON.parse(String(r.value)))
+  }
+  // Filter before limiting. A busy second session must never displace or
+  // accidentally contribute context to an earlier one.
+  conversation(app: string, session: string, limit: number) {
+    return this.db
+      .prepare(
+        "SELECT value FROM records WHERE kind='message' AND app=? AND coalesce(json_extract(value,'$.sessionId'),app)=? ORDER BY at DESC,rowid DESC LIMIT ?",
+      )
+      .all(app, session, limit)
+      .map((r) => JSON.parse(String(r.value)) as Message)
+  }
+  conversationCount(app: string, session: string) {
+    return Number(
+      this.db
+        .prepare(
+          "SELECT count(*) AS n FROM records WHERE kind='message' AND app=? AND coalesce(json_extract(value,'$.sessionId'),app)=?",
+        )
+        .get(app, session)?.n,
+    )
   }
   count(kind: keyof Kinds, app: string) {
     return Number(
@@ -443,6 +464,7 @@ export class Registry {
       delete p.previewAt
       delete u.accepted
       delete u.reviewed
+      u.restored = true
       if (p.queue.length) p.paused = true
       p.modified = Date.now()
       this.put('project', p)
@@ -681,6 +703,10 @@ export class Registry {
       this.pruneSource(p.id, sources)
       p.input.media.forEach(keep)
       for (const item of p.queue) item.media.forEach(keep)
+    }
+    for (const session of this.all('session')) {
+      session.input.media.forEach(keep)
+      for (const item of session.queue) item.media.forEach(keep)
     }
     for (const row of this.db.prepare("SELECT value FROM records WHERE kind='message'").iterate()) {
       const m = JSON.parse(String(row.value)) as Message

@@ -48,6 +48,7 @@ Var Detail
 Var Integrity
 Var SavedBuild
 Var Migration
+Var FromVersion
 
 ManifestDPIAware true
 BrandingText " "
@@ -223,6 +224,21 @@ Function .onInit
   ${EndIf}
   Call Detect
   StrCpy $Choice $State
+  ; The registered Lab already asked the user to Update & restart, verified
+  ; the package and launched this exact installer from its private update cache.
+  ; Other launches, including silent setup, keep the full confirmation path.
+  StrCpy $FromVersion ""
+  IfSilent normalSetup
+  StrCmp $Choice "upgrade" 0 normalSetup
+  StrCmp $Migration "no" 0 normalSetup
+  StrCpy $0 $Installed 2
+  StrCmp $0 "2." 0 normalSetup
+  StrCmp $R0 "/LabUpdateFrom=$Installed" 0 normalSetup
+  ${GetParent} "$ProfileVersion" $0
+  StrCmp $EXEDIR "$0\Updates" 0 normalSetup
+  StrCmp $EXEFILE "Artifacts-Lab-${VERSION}-Setup-x64.exe" 0 normalSetup
+  StrCpy $FromVersion "$Installed"
+normalSetup:
 FunctionEnd
 
 Function RenderPage
@@ -271,6 +287,21 @@ Function RenderPage
 FunctionEnd
 
 Function Welcome
+  ${If} $FromVersion != ""
+    ; Wait briefly for the previous Lab to finish closing, including its
+    ; renderer processes. Never stop applications or switch a busy target.
+    StrCpy $R2 50
+waitForLab:
+    Call TargetIdle
+    ${If} $0 == "yes"
+      Abort
+    ${EndIf}
+    Sleep 200
+    IntOp $R2 $R2 - 1
+    IntCmp $R2 0 showWizard showWizard waitForLab
+showWizard:
+    StrCpy $FromVersion ""
+  ${EndIf}
   StrCpy $ActionText "Open Lab"
   StrCpy $Note "Version $Installed for Windows"
   ${If} $Choice == "current"
@@ -387,6 +418,9 @@ FunctionEnd
 
 Function Finish
   StrCpy $Target "${APP}"
+  ${If} $FromVersion != ""
+    Call OpenLab
+  ${EndIf}
   StrCpy $TitleText "Artifacts Lab is ready"
   StrCpy $Description "Open your library now or find Artifacts Lab in the Start menu whenever you're ready."
   StrCpy $Note "Version ${VERSION} for Windows"
@@ -404,6 +438,10 @@ Section "Windows application"
   ${If} $Only != "yes"
     Call Detect
     StrCmp $State $Choice 0 occupied
+    ${If} $FromVersion != ""
+      StrCmp $Installed $FromVersion 0 occupied
+      StrCmp $Migration "no" 0 occupied
+    ${EndIf}
     StrCmp $State "current" success
     StrCmp $State "newer" success
     StrCmp $State "protected" occupied
@@ -465,6 +503,10 @@ provisioned:
   StrCmp $State "current" success
   ${If} $Choice == "upgrade"
     StrCmp $State "upgrade" 0 occupied
+    ${If} $FromVersion != ""
+      StrCmp $Installed $FromVersion 0 occupied
+      StrCmp $Migration "no" 0 occupied
+    ${EndIf}
     Call TargetIdle
     StrCmp $0 "yes" 0 occupied
   ${Else}

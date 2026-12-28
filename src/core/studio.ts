@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Gateway } from '../agents'
 import { redact, rejectCredential } from '../agents/process'
-import { providers, type AgentSettings, type ProviderEvent } from '../shared/agent'
+import { providers, accountReview, type AgentSettings, type ProviderEvent } from '../shared/agent'
+import { activeProject, changeSession } from './sessions'
 import {
   type ActionMap,
   type Project,
@@ -104,8 +105,29 @@ export class StudioService {
     this.send(p.id, draft)
     return p.id
   }
-  persist(id: string, input: RequestDraft) {
-    const p = this.db.require('project', id)
+  changeSession(change: ActionMap['changeSession'][0]) {
+    if (this.controllers.has(change.id)) throw Error('Finish this request before changing sessions.')
+    changeSession(this.db, this.gateway, change, (d) => this.draftInput(d))
+    this.api.changed()
+  }
+  reviewTurn({ id, session, turn }: ActionMap['reviewTurn'][0]) {
+    const p = activeProject(this.db, id, session)
+    const m = this.db.require('message', turn)
+    if (m.appId !== id || !['failure', 'stopped'].includes(m.stage))
+      throw Error('Open the original request in Session history.')
+    const target = m.sessionId ?? id
+    if (target !== (p.sessionId ?? id))
+      this.changeSession({ id, from: p.sessionId ?? id, action: 'resume', session: target })
+    const { input } = activeProject(this.db, id, target)
+    if (!input.text && !input.media.length && !input.selection) {
+      const { text, media, selection } = m.request
+      if (!media.length || this.db.policy.attachments)
+        this.persist(id, { text, media, selection }, target)
+    }
+    this.api.changed()
+  }
+  persist(id: string, input: RequestDraft, session?: string) {
+    const p = activeProject(this.db, id, session)
     const next = this.draftInput(input, true)
     if (
       !this.db.policy.attachments &&
@@ -120,8 +142,10 @@ export class StudioService {
     p.input = next
     this.db.put('project', p)
   }
-  send(id: string, input: RequestDraft) {
-    const p = this.db.require('project', id)
+  send(id: string, input: RequestDraft, session?: string) {
+    const p = activeProject(this.db, id, session)
+    if (accountReview(p.settings, this.gateway.agents.get(p.settings.provider)))
+      this.gateway.validate(p.settings)
     if (p.archived || p.queue.length >= 30) throw Error('This queue is not accepting new requests.')
     const item = { id: randomUUID(), route: this.gateway.route(p.settings), ...this.draftInput(input) }
     p.queue.push(item)
@@ -130,8 +154,8 @@ export class StudioService {
     this.api.changed()
     this.pump(id)
   }
-  setAgent(id: string, settings: AgentSettings) {
-    const p = this.db.require('project', id)
+  setAgent(id: string, settings: AgentSettings, session?: string) {
+    const p = activeProject(this.db, id, session)
     const plan = this.settings(settings)
     if (
       plan.provider !== p.settings.provider ||
@@ -145,8 +169,8 @@ export class StudioService {
     this.db.put('project', p)
     this.api.changed()
   }
-  handover(id: string, summary?: string, cancel = false) {
-    const p = this.db.require('project', id)
+  handover(id: string, summary?: string, cancel = false, session?: string) {
+    const p = activeProject(this.db, id, session)
     if (!cancel) requireOption(this.db.policy, 'handover')
     if (!p.handover) throw Error('Select an agent first.')
     if (!cancel) {
@@ -156,6 +180,7 @@ export class StudioService {
       const next = this.settings(p.handover)
       this.gateway.validate(next)
       this.db.put('message', {
+        sessionId: p.sessionId,
         id: randomUUID(),
         appId: id,
         provider: next.provider,
@@ -176,7 +201,7 @@ export class StudioService {
     this.pump(id)
   }
   queue(q: ActionMap['queue'][0]) {
-    const p = this.db.require('project', q.id)
+    const p = activeProject(this.db, q.id, q.session)
     if (q.action === 'pause' || q.action === 'resume') p.paused = q.action === 'pause'
     else {
       const i = p.queue.findIndex((x) => x.id === q.item)
@@ -236,7 +261,7 @@ export class StudioService {
       return
     }
     const pending = p.queue[0].route || p.settings
-    if (pending.keyId) {
+    if (pending.keyId || accountReview(pending, this.gateway.agents.get(pending.provider))) {
       try {
         this.gateway.validate(pending)
       } catch (error) {
@@ -252,6 +277,7 @@ export class StudioService {
     const ctrl = new AbortController()
     this.controllers.set(id, ctrl)
     const m: Message = {
+      sessionId: p.sessionId,
       id: randomUUID(),
       appId: id,
       at: Date.now(),
@@ -275,7 +301,7 @@ export class StudioService {
     })
   }
   private context(p: Project, m: Message, current: Source) {
-    const history = this.db.all('message', p.id, 20).filter((x) => x.id !== m.id)
+    const history = this.db.conversation(p.id, p.sessionId ?? p.id, 20).filter((x) => x.id !== m.id)
     const stop = history.findIndex((x) => x.stage === 'handover')
     const selected = history.slice(0, stop < 0 ? history.length : stop + 1).reverse()
     const thread = selected

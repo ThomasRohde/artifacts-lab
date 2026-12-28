@@ -27,6 +27,8 @@ import { Vault } from './vault'
 import { StudioService, agentSchema } from '../core/studio'
 import { archive, unpack, hashSource } from '../core/build'
 import { migrationPlan } from '../core/semantic'
+import { automaticPreview } from '../shared/migration'
+import { sessions } from '../core/sessions'
 import { developmentRoute, providers, type Provider } from '../shared/agent'
 import { starter } from '../shared/project'
 import type { Policy } from '../shared/profile'
@@ -433,6 +435,14 @@ export class Lab {
       },
     }))
     host.setMenu(null)
+    if (app.isPackaged)
+      host.setAppDetails({
+        appId: 'ArtifactsLab.' + this.policy.profile,
+        appIconPath: process.execPath,
+        appIconIndex: 0,
+        relaunchCommand: '"' + process.execPath + '" --lab-profile=' + this.policy.profile,
+        relaunchDisplayName: 'Artifacts Lab · ' + this.policy.profile,
+      })
     host.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     host.webContents.on('will-navigate', (e) => e.preventDefault())
     host.webContents.on('will-attach-webview', (e) => e.preventDefault())
@@ -573,7 +583,7 @@ export class Lab {
   }
   private commands: Commands = {
     migration: (id) => migrationPlan(this.db.checkOriginal(id)),
-    prepareMigration: async ({ id, original }) => {
+    prepareMigration: async ({ id, original, automatic }) => {
       const p = this.db.require('project', id)
       if (
         !p.upgrade ||
@@ -587,8 +597,10 @@ export class Lab {
       const plan = await migrationPlan(this.db.checkOriginal(id))
       if (plan.review.length || plan.checks.length)
         throw Error('Some calls need your review in Studio. The original is unchanged.')
-      if (this.db.require('project', id).draftHash !== original)
-        throw Error('The draft changed. Reopen Studio.')
+      const current = this.db.require('project', id)
+      if (current.draftHash !== original) throw Error('The draft changed. Reopen Studio.')
+      if (automatic && !automaticPreview(current, plan, this.policy.profile))
+        throw Error('Review the app before previewing it.')
       await this.studio.manual(id, plan.source)
     },
     recoverOriginal: async (id) => {
@@ -731,25 +743,28 @@ export class Lab {
       if (v.theme) this.windows.publishTheme()
       this.changed()
     },
-    preferences: ({ id, settings }) => this.studio.setAgent(id, settings),
+    sessions: (id) => sessions(this.db, id),
+    reviewTurn: (r) => this.studio.reviewTurn(r),
+    changeSession: (change) => this.studio.changeSession(change),
+    preferences: ({ id, settings, session }) => this.studio.setAgent(id, settings, session),
     studio: ({ id, limit }) => {
-      this.db.require('project', id)
-      const messages = this.db.all('message', id, Math.min(Math.max(1, limit), 500)).reverse()
+      const session = this.db.require('project', id).sessionId ?? id
+      const messages = this.db.conversation(id, session, Math.min(Math.max(1, limit), 500)).reverse()
       const active = this.studio.current(id)
       if (active && messages.at(-1)?.id === active.id) messages[messages.length - 1] = active
       return {
         messages,
-        count: this.db.count('message', id),
+        count: this.db.conversationCount(id, session),
         versions: this.db.all('version', id),
         keys: this.db.keys(id, 'installed'),
       }
     },
     create: (r) => this.studio.create(r.input, r.settings),
-    send: (r) => this.studio.send(r.id, r.input),
+    send: (r) => this.studio.send(r.id, r.input, r.session),
     cancel: (id) => this.studio.cancel(id),
     queue: (q) => this.studio.queue(q),
-    draft: (r) => this.studio.persist(r.id, r.input),
-    handover: (r) => this.studio.handover(r.id, r.summary, r.cancel),
+    draft: (r) => this.studio.persist(r.id, r.input, r.session),
+    handover: (r) => this.studio.handover(r.id, r.summary, r.cancel, r.session),
     attach: (file) => {
       requireOption(this.policy, 'attachments')
       const v = z
@@ -955,7 +970,7 @@ export class Lab {
     },
     labUpdate: async (action) => {
       if (!this.updates) throw Error('GitHub updates require a registered Personal installation.')
-      await this.updates.run(z.enum(['check', 'download', 'install', 'notes']).parse(action))
+      await this.updates.run(z.enum(['check', 'download', 'install', 'update', 'notes']).parse(action))
     },
     quit: () => app.quit(),
   }

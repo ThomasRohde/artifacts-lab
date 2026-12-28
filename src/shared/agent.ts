@@ -31,6 +31,26 @@ export type AgentSettings = {
   effort?: string
   review?: boolean
 }
+// A shorter label can explain the mismatch, but is never evidence that
+// the workspace is the same. Keep exact comparisons at dispatch.
+export function accountReview(settings: AgentSettings, agent?: Agent) {
+  if (
+    settings.keyId ||
+    !settings.identity ||
+    !agent?.available ||
+    agent.id !== settings.provider ||
+    settings.identity === agent.identity
+  )
+    return
+  if (!agent.identity) return 'unconfirmed'
+  if (
+    agent.id === 'codex' &&
+    /^ChatGPT · [a-f0-9]{8}$/.test(settings.identity) &&
+    agent.identity.startsWith(settings.identity + ' · ')
+  )
+    return 'workspace'
+  return 'changed'
+}
 export type DevelopmentDefaults = {
   preferred: Provider
   developmentModels?: Partial<Record<Provider, string>>
