@@ -190,6 +190,7 @@ export type ShellEvent =
   | { kind: 'selection'; appId: string; value: Selection | null }
 export type ActionMap = {
   key: [{ command: 'save' | 'remove'; value?: string; model?: string; label?: string }, void]
+  guide: [null, void]
   snapshot: [null, Snapshot]
   studio: [{ id: string; limit: number }, StudioData]
   refresh: [null, void]

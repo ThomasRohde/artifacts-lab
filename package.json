@@ -1,7 +1,7 @@
 {
   "name": "artifacts-lab",
   "productName": "Artifacts Lab",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Build, preview and install local Windows apps with your choice of coding agent.",
   "private": true,
   "license": "MIT",
@@ -16,6 +16,7 @@
     "test": "tsx --test tests/*.test.ts",
     "package": "npm run build && install-electron && node scripts/package.mjs",
     "package:github": "npm run package -- --github",
+    "test:guide": "node tests/guide.mjs",
     "test:placement": "node tests/placement.mjs",
     "test:experience": "node --import tsx tests/experience.mjs",
     "test:codex-connection": "node --import tsx tests/codex-connection.mjs",

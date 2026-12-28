@@ -77,6 +77,7 @@ export class Lab {
   windows: Windows
   private updates?: LabUpdates
   host?: BrowserWindow
+  private help?: BrowserWindow
   discovering = false
   closing = false
   private pending?: Navigate
@@ -125,6 +126,7 @@ export class Lab {
       this.broker,
       {
         host: () => this.host,
+        guide: this.guide,
         theme: this.theme,
         open: this.open,
         send: this.send,
@@ -298,6 +300,52 @@ export class Lab {
     n.on('click', () => this.open({ kind: 'navigate', page: 'Activity' }))
     n.show()
   }
+  // Never look up or run an imported app by display name to open Help.
+  guide = () => {
+    if (this.closing) return
+    if (this.help && !this.help.isDestroyed()) {
+      if (this.help.isMinimized()) this.help.restore()
+      this.help.show()
+      this.help.focus()
+      return
+    }
+    const placement = windowPlacement(this.db, 'guide')
+    const win = (this.help = new BrowserWindow({
+      ...placement.options,
+      show: false,
+      title: 'Lab Guide · ' + this.policy.profile,
+      icon: join(this.dist, 'icons', 'lab.ico'),
+      backgroundColor: this.theme() === 'dark' ? '#131922' : '#fcfcfe',
+      webPreferences: {
+        sandbox: true,
+        webSecurity: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webviewTag: false,
+        spellcheck: false,
+      },
+    }))
+    win.setMenu(null)
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', (e) => e.preventDefault())
+    win.webContents.on('will-attach-webview', (e) => e.preventDefault())
+    win.once('ready-to-show', () => {
+      if (!win.isDestroyed()) placement.show(win)
+    })
+    win.once('closed', () => {
+      if (this.help === win) this.help = undefined
+    })
+    void win
+      .loadURL('lab-shell://guide/index.html?profile=' + this.policy.profile + '&theme=' + this.theme())
+      .catch(() => {
+        if (win.isDestroyed()) return
+        win.destroy()
+        this.attention(
+          'Lab Guide could not open',
+          'Reinstall Artifacts Lab to restore the bundled guide.',
+        )
+      })
+  }
   open = (where?: Navigate) => {
     if (this.host && !this.host.isDestroyed()) {
       this.host.show()
@@ -335,6 +383,10 @@ export class Lab {
     host.webContents.on('will-navigate', (e) => e.preventDefault())
     host.webContents.on('will-attach-webview', (e) => e.preventDefault())
     host.webContents.on('before-input-event', (e, k) => {
+      if (k.type === 'keyDown' && k.key === 'F1' && !k.isAutoRepeat) {
+        e.preventDefault()
+        this.guide()
+      }
       if (k.control && ['r', '+', '=', '-', '0'].includes(k.key)) e.preventDefault()
     })
     host.once('ready-to-show', () => {
@@ -445,6 +497,7 @@ export class Lab {
     if (existsSync(icon)) unlinkSync(icon)
   }
   private commands: Commands = {
+    guide: this.guide,
     snapshot: () => this.snapshot(),
     key: async (v) => {
       const key = this.vault.record()

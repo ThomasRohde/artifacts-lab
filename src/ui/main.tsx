@@ -11,6 +11,7 @@ import {
   Sun,
   Ellipsis,
   ChevronDown,
+  CircleHelp,
   FlaskConical,
   X,
 } from 'lucide-react'
@@ -106,6 +107,11 @@ function App() {
       : undefined
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.key === 'F1' && !e.repeat) {
+        e.preventDefault()
+        void call('guide', null)
+        return
+      }
       if (panel?.name === 'menu' && panel.id && e.ctrlKey && e.key.toLowerCase() === 'e') {
         e.preventDefault()
         go('Studio', panel.id)
@@ -175,6 +181,10 @@ function App() {
           </button>
           {(['Library', 'Studio', 'Connections', 'Activity'] as const).map(navButton)}
           <div className="grow" />
+          <button aria-label="Lab Guide" title="Lab Guide (F1)" onClick={() => call('guide', null)}>
+            <CircleHelp size={20} />
+            {expanded && <span>Lab Guide</span>}
+          </button>
           {navButton('Settings')}
           <button
             aria-label="Toggle navigation"

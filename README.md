@@ -8,6 +8,12 @@ Build a Windows app with a coding agent, try it in a live preview and pin it to 
 
 *Daybreak running in Studio with the conversation panel collapsed. Press Ctrl+B to bring the conversation back.*
 
+## Learn inside Lab
+
+Press **F1** or choose **Lab Guide** in the sidebar, tray or a running app’s Lab menu. The guide opens alongside your work. No import, sign-in or AI request is needed. It includes three offline narrated simulations, practice exercises, captions, searchable help and bookmarks. The walkthroughs illustrate the Personal profile. Work availability depends on machine policy.
+
+Progress, playback preferences and bookmarks are local to the active profile. An earlier imported Lab Guide remains a separate app with its own progress. The built-in guide updates with Lab. Narration was generated using Codex Sound.
+
 ## Install on Windows
 
 On the [latest release](https://github.com/ThomasRohde/artifacts-lab/releases/latest), open **Assets** and download the file ending in `-Setup.exe`. No Node.js installation is needed. The executable has no Windows publisher certificate. Follow your device policy and verify the checksum before running it.

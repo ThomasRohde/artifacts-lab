@@ -1,0 +1,68 @@
+[
+  [
+    [
+      0.25,
+      4.2,
+      "Let's build a reading journal. Start in the Library."
+    ],
+    [
+      4.5,
+      10.6,
+      "Tell the agent what you want to save. A book title, a page number, and one short note."
+    ],
+    [
+      11,
+      16.3,
+      "Before you send it, check the agent, the account, and who's paying."
+    ],
+    [
+      16.65,
+      23.5,
+      "Now try the preview. Save page forty-two, then open the book again. Did it remember your place?"
+    ]
+  ],
+  [
+    [
+      0.25,
+      5.3,
+      "That page number is tiny. Let's fix it right from the installed app."
+    ],
+    [
+      5.7,
+      10.3,
+      "Press Control, Shift, E. Then click the number."
+    ],
+    [
+      10.7,
+      17.1,
+      "Studio shows your selection. Ask for a larger number, and keep the rest of the layout."
+    ],
+    [
+      17.5,
+      23.6,
+      "Check the preview. Your installed copy stays the same until you choose Update app."
+    ]
+  ],
+  [
+    [
+      0.25,
+      5.9,
+      "Say you want to copy a quote from your journal. A permission request pops up."
+    ],
+    [
+      6.2,
+      11.3,
+      "Check the action. Writing to the clipboard will replace whatever you copied last."
+    ],
+    [
+      11.7,
+      17.6,
+      "Choose Allow once to try it. Always allow remembers this action for this app."
+    ],
+    [
+      18,
+      23.7,
+      "Changed your mind? Open Permissions from the Lab menu and revoke the saved approval."
+    ]
+  ]
+]

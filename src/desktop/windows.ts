@@ -48,6 +48,7 @@ type Live = {
   frameKey?: string
 }
 type Hooks = {
+  guide: () => void
   host: () => BrowserWindow | undefined
   theme: () => string
   changed: () => void
@@ -373,6 +374,7 @@ export class Windows {
               ]
             : []),
           { type: 'separator' },
+          { label: 'Lab Guide', click: this.hooks.guide },
           { label: 'Open Library', click: () => this.hooks.open({ kind: 'navigate', page: 'Library' }) },
           { role: 'close' },
         ],
@@ -437,6 +439,11 @@ export class Windows {
   }
   private bindKeys(ctx: GuestContext) {
     ctx.wc.on('before-input-event', (e, k) => {
+      if (k.type === 'keyDown' && k.key === 'F1' && !k.isAutoRepeat) {
+        e.preventDefault()
+        this.hooks.guide()
+        return
+      }
       const live = this.live.get(ctx.appId)
       if (live?.ctx === ctx && k.type === 'keyDown' && k.alt && k.key.toLowerCase() === 'l') {
         e.preventDefault()
@@ -525,6 +532,11 @@ export class Windows {
       owner.on('resize', resize)
       owner.on('focus', () => owner.flashFrame(false))
       owner.webContents.on('before-input-event', (e, k) => {
+        if (k.type === 'keyDown' && k.key === 'F1' && !k.isAutoRepeat) {
+          e.preventDefault()
+          this.hooks.guide()
+          return
+        }
         if (k.type === 'keyDown' && !item.request && k.alt && k.key.toLowerCase() === 'l') {
           e.preventDefault()
           this.popup(item)
@@ -696,6 +708,11 @@ export class Windows {
       this.preview = { view, owner, ctx }
       owner.contentView.addChildView(view)
       ctx.wc.on('before-input-event', (e, k) => {
+        if (k.type === 'keyDown' && k.key === 'F1' && !k.isAutoRepeat) {
+          e.preventDefault()
+          this.hooks.guide()
+          return
+        }
         if (
           !k.control ||
           k.alt ||

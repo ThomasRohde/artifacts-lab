@@ -89,12 +89,28 @@ else {
         cb({
           cancel:
             !d.url.startsWith('lab-shell://ui/') &&
+            !d.url.startsWith('lab-shell://guide/') &&
             !d.url.startsWith('data:') &&
             !d.url.startsWith('blob:lab-shell://ui/'),
         }),
       )
       protocol.handle('lab-shell', (req) => {
         const u = new URL(req.url)
+        if (u.host === 'guide') {
+          const type = new Map([
+            ['/index.html', 'text/html'],
+            ['/guide.js', 'text/javascript'],
+            ['/guide.css', 'text/css'],
+          ]).get(u.pathname)
+          if (!type) return new Response(null, { status: 404 })
+          return new Response(readFileSync(join(__dirname, 'ui', 'guide', u.pathname.slice(1))), {
+            headers: {
+              'Content-Type': type + '; charset=utf-8',
+              'Content-Security-Policy':
+                "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src data:; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+            },
+          })
+        }
         if (
           u.host !== 'ui' ||
           !/^\/(index\.html|frame\.html|assets\/[\w.-]+\.(js|css|woff2))$/.test(u.pathname)
@@ -130,6 +146,7 @@ else {
           { label: 'Show Library', click: () => lab.open({ kind: 'navigate', page: 'Library' }) },
           { label: 'Activity', click: () => lab.open({ kind: 'navigate', page: 'Activity' }) },
           { type: 'separator' },
+          { label: 'Lab Guide', click: () => lab.guide() },
           { label: 'Quit ' + profile, click: () => app.quit() },
         ]),
       )
