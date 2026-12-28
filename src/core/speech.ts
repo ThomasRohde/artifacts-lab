@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { stop } from '../contracts/errors'
+// Load the framework assembly directly. PowerShell module discovery can outlast the speech timeout.
 // Only plain UTF-8 data is passed on stdin. The command never contains user-controlled text.
 const program = `$ErrorActionPreference='Stop'
-Add-Type -AssemblyName System.Speech
-$s=New-Object System.Speech.Synthesis.SpeechSynthesizer
-$buffer=New-Object System.IO.MemoryStream
+[void][System.Reflection.Assembly]::Load('System.Speech, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35')
+$s=[System.Speech.Synthesis.SpeechSynthesizer]::new()
+$buffer=[System.IO.MemoryStream]::new()
 try {
  $text=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd()))
  $s.SetOutputToWaveStream($buffer)

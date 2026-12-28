@@ -228,7 +228,7 @@ The calendar journey now starts inside a newly installed app with no connection.
 
 Built `2.0.0-5dc34813634e` with `npm run package:github`. The setting is baked into the local build. No upload took place. Setup verifies 77 versioned files, offers repair and keeps unknown files intact. Silent setup will not cross the major boundary. The offline npm tarball has the same installer and a dependency-free launcher. It is private.
 
-* Clean install, duplicate install, provisioned runtime registration, busy process, cancellation, repair, downgrade refusal, Start launch and removal passed in isolated Windows roots. Full registry and Windows login registration stay disabled in test mode. First access to Library took 1.31–1.56 seconds on this PC, including UI Automation polling.
+* Clean install, duplicate install, provisioned runtime registration, busy process, cancellation, repair, downgrade refusal, Start launch and removal passed in isolated Windows roots. Full registry and Windows login registration stay disabled in test mode. First access to Library took 1.31–1.56 seconds for the initial build on this PC, including UI Automation polling.
 * The official 1.2.2 fixture preserved its database on Later, created a verified backup on acceptance and reopened an independent restoration under 1.2.2. The project, source hash, record, permission and preference survived. No installed user copy participated.
 * Clean offline npx, fresh caches, a separate Work host, launch via Setup, three independent cold-start shortcuts and return to npx preserved the same record in Personal. The launcher refused a higher profile version and an extra payload file.
 * Signed the checksum locally. `npm run test:release` verified the pinned publisher, identical installer bytes inside the local tarball, prior 1.2.2 selection, controlled redirect and streaming download, rejected tampering and cleaned failed downloads. The old selector accepts a higher major under the old filename. Retain the distinct x64 name. [Packaging and channel rules](packaging.md).
@@ -246,3 +246,9 @@ The Windows test lets the delivered executable create the profile and version ma
 
 * The regular checkout and a fresh archive with isolated npm settings and dependency cache passed the Windows workflow commands. All 102 tests passed. Handbook examples, 119 operations, 47 interactive components and four compiled package digests matched. A clean checkout under a hidden path was correctly denied a file handle. Repeating from a normal path passed without a policy change.
 * The release contains the Windows installer, checksum and publisher signature. The offline npm tarball stays private. External account, enterprise and machine-registration checks are explicitly separated from the verified local behaviour.
+
+## 32 · Windows speech startup
+
+The first Windows CI runs timed out in the offline synthesis test. With an installed voice and both audio services running, loading the speech assembly through PowerShell still took longer than the 20-second test limit on hosted Windows Server images. Loading the framework assembly by its full name and constructing the synthesizer directly produced a WAV in 4.17 seconds on Windows Server 2022 and 3.74 seconds on Windows Server 2025 on a cold start. Repeat requests took under 0.3 seconds on those runners. The service preparation step was removed. The test and production time limits are unchanged.
+
+The release build is `2.0.0-5ad83932dbd8`. A separate installed SDK app generated a local WAV through the broker, verified its origin, header and minimum length, and discarded it without playback. The main process bundle was the only file inside the app archive that changed from the initial candidate. The four application hashes are unchanged.

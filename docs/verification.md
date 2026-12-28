@@ -1,6 +1,6 @@
 # Windows 2.0 verification
 
-Tested locally on 28 December 2026 on Windows x64, OS build 26300, Node 25.9.0, npm 11.21.3, Electron 45.8.2 and TypeScript 5.9.3. Build `2.0.0-5dc34813634e`. The public baseline during these checks was `v1.2.2` at `c3e889662b4ee459ebdfb7f085d55cbb4af8440f`. See [Windows checks](https://github.com/ThomasRohde/artifacts-lab/actions/workflows/ci.yml) for public CI and [the Windows release](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) for the installer and signed checksum. The npm test package stays private.
+Tested locally on 28 December 2026 on Windows x64, OS build 26300, Node 25.9.0, npm 11.21.3, Electron 45.8.2 and TypeScript 5.9.3. Build `2.0.0-5ad83932dbd8`. The public baseline during these checks was `v1.2.2` at `c3e889662b4ee459ebdfb7f085d55cbb4af8440f`. See [Windows checks](https://github.com/ThomasRohde/artifacts-lab/actions/workflows/ci.yml) for public CI and [the Windows release](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.0.0) for the installer and signed checksum. The npm test package stays private.
 
 ## Summary
 
@@ -69,11 +69,11 @@ The [builder test](../tests/automation.mjs) saved and exercised a scheduled rout
 
 | Check | Result |
 | --- | --- |
-| [Portable startup](../tests/portable.ps1) | Three clean trials reached Library in 1.48, 1.31 and 1.56 seconds, including UI Automation polling. |
+| [Portable startup](../tests/portable.ps1) | Three fresh profiles reached Library in 4.16, 1.69 and 1.89 seconds, including UI Automation polling, while the installer was compressing. |
 | [Clean Setup](../tests/installer-clean.ps1) | Installed, verified all 77 files, repeated without replacing the shortcut, opened Connections and removed the app while preserving the database. Test mode disables real user registry writes. |
 | [Interactive Setup](../tests/setup-flow.ps1) | Repeat setup offered Open. Interactive repair kept a recovery copy. Cancel and silent mode did not repair or cross a major. Running hosts, unrelated shortcuts and newer profiles were protected. The explicit upgrade kept 1.2.2 files and verified an independent rollback under the original host. |
 | [Local offline npx](../tests/package-switch.ps1) | Fresh directory, isolated empty cache, private tarball, second cache, reuse, separate Work, saved Daybreak record, Studio rebuild, Setup, Start and Desktop links, three cold starts and a return to npx. IDs, content hashes, data, preferences and permission persisted. Tampering and attempted downgrades failed safely. |
-| [Packaged windows](../tests/packaged-apps.ps1) | Initialized a new library with the candidate. A [fixture](../tests/packaged-apps.mjs) used its compiler and the exported apps with zero grants. Windows UI Automation found a control in each of the four app windows and the Guide. The end-to-end installation path is covered in D. |
+| [Packaged windows](../tests/packaged-apps.ps1) | Initialized a new library with the candidate. A [fixture](../tests/packaged-apps.mjs) used its compiler and the exported apps with zero grants. Windows UI Automation found a control in each of the four app windows and the Guide. The end-to-end installation path is covered in D. An additional [local speech check](implementation.md#32--windows-speech-startup) verified WAV generation inside the packaged app. |
 | [Update verifier](../tests/release.mjs) | Both original and candidate publisher signatures passed. Checked embedded installer equality, runtime hashes, all nine actual narration tracks, the reader, checker, model and SDK catalogue inside the ASAR. Controlled GitHub-shaped responses exercised redirects and verified a full download. A damaged signature, changed payload and a file changed before launch were rejected. Failed staging was cleared. |
 
 The 1.2.2 selector **accepts a higher major under its original installer name**. It rejected the 2.0 x64 name. The 1.2.2 client handles that rejection as an update-check error. This prevents an automatic offer when 2.0 becomes Latest. This check ran against a controlled release fixture.
@@ -109,14 +109,14 @@ Meaningful fixes included a blank guest on cold start, nested scrolling that cou
 
 The earlier text query repeatedly scanned its posting list, taking 1,259 ms on the same dataset. The final implementation starts with matching row IDs and counts hits inside each record. The [regression test](../tests/collections.test.ts) checks that another app, a preview and a second collection do not change the result or score.
 
-### Candidate identification
+### Build identification
 
 ```text
-687cf6a8a581988e4290b0d6dd8452057f3307d22acedca75687db9704cf2e36  Artifacts-Lab-2.0.0-Setup-x64.exe
-83dab36ba6f9346471df273800b7d9e34f0cf6436b0a751c352f9601eac74047  artifacts-lab-2.0.0.tgz
+264c61ea71530fa8508ebaed15637b45440150e5315338fe66be93e2cefe844c  Artifacts-Lab-2.0.0-Setup-x64.exe
+000bf4a0f4bb559246b88f10cbae89724c692cb5e8836f03148dec85a0d06490  artifacts-lab-2.0.0.tgz
 ```
 
-These hashes identify this local candidate. New builds can differ. The app package source hashes begin with `1487c05826ec` (Quota), `cd61cace77cb` (Morning Brief), `7fb7fe6de71f` (Document Intelligence) and `a88131562e98` (Personal Dashboard). A digest alone does not establish a trusted origin.
+These hashes identify the installer and the private local test tarball for this build. New builds can differ. The app package source hashes begin with `1487c05826ec` (Quota), `cd61cace77cb` (Morning Brief), `7fb7fe6de71f` (Document Intelligence) and `a88131562e98` (Personal Dashboard). A digest alone does not establish a trusted origin.
 
 ## Reproduce the checks
 
