@@ -1,6 +1,7 @@
+import { registered } from './registration'
 import { app, shell } from 'electron'
 import { spawn } from 'node:child_process'
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import {
   checkLatest,
@@ -14,22 +15,6 @@ import type { UpdateState } from '../shared/types'
 import type { Lab } from './lab'
 
 const day = 86400000
-function registered(testRoot?: string) {
-  try {
-    const versions = join(testRoot || process.env.LOCALAPPDATA!, 'Programs', 'Artifacts Lab', 'Versions')
-    if (dirname(dirname(process.execPath)).toLowerCase() !== versions.toLowerCase()) return false
-    const programs = testRoot
-      ? join(testRoot, 'Start Menu')
-      : join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
-    const link = shell.readShortcutLink(join(programs, 'Artifacts Lab', 'Artifacts Lab.lnk'))
-    return (
-      link.target.toLowerCase() === process.execPath.toLowerCase() &&
-      link.args === '--lab-profile=Personal'
-    )
-  } catch {
-    return false
-  }
-}
 export class LabUpdates {
   state: UpdateState = { status: 'idle' }
   private release?: Candidate

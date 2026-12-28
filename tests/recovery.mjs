@@ -3,7 +3,19 @@
 import { importFixture, openFixture } from './apps.mjs'
 import { desktop, inspector, until, delay } from './electron.mjs'
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+
+// Electron's toast activator runs outside the fixture's userData directory.
+const shortcuts = () => {
+  const programs = join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+  return ['Electron.lnk', 'Artifacts Lab.lnk', 'Artifacts Lab/Artifacts Lab.lnk'].map((file) => {
+    const path = join(programs, file)
+    return existsSync(path) ? createHash('sha256').update(readFileSync(path)).digest('hex') : null
+  })
+}
+const original = shortcuts()
 const notify = (id) => ({
   id,
   capability: 'notifications.show',
@@ -14,11 +26,9 @@ let d = await openFixture('interruption2')
 const root = d.root
 const control = (id, action) => d.call('automation', { id, action })
 const intercept = async () =>
-  d.app.evaluate(({ Notification }) => {
+  d.app.evaluate(({ app }) => {
     globalThis.received = []
-    Notification.prototype.show = function () {
-      globalThis.received.push(this.body)
-    }
+    app.on('lab:test-notification', ({ body }) => globalThis.received.push(body))
   })
 const received = () => d.app.evaluate(() => globalThis.received)
 const emit = async () => d.guest('Quota', false, 'lab.events.emit({name:"post",key:"report47"})')
@@ -104,12 +114,14 @@ try {
   const current = await received()
   const effects = [...prior, ...current].filter((x) => ['sent', 'safe', 'pending'].includes(x))
   assert.deepEqual(effects, ['sent', 'safe'])
+  assert.deepEqual(shortcuts(), original, 'Test notifications changed real Start shortcuts')
   const evidence = {
     interrupted: 2,
     paused: 2,
     replayedEvent: 'suppressed',
     manualRetry: 'once before dispatch only',
-    notifications: 'intercepted',
+    notifications: 'intercepted before native registration',
+    startMenu: 'unchanged',
     effects,
   }
   writeFileSync('.local/interruption.json', JSON.stringify(evidence, null, 2))

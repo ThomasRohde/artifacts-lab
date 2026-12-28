@@ -30,9 +30,6 @@ try {
   await click('Run now')
   await until(async () => (await d.state()).approvals.some((x) => x.background))
   await d.shot('background-review', '.local')
-  await d.app.evaluate(({ Notification }) => {
-    Notification.prototype.show = function () {}
-  })
   await click('Always allow')
   await until(async () => (await d.state()).executions[0]?.end)
   const snapshot = await d.state()
@@ -64,7 +61,7 @@ try {
   await delay(350)
   assert.equal(await app('lab.data.get("viaEvent")'), 42)
   console.log(
-    'Desktop automation builder, closed app, background review, revocation, events and duplicate suppression passed. OS notification delivery stubbed.',
+    'Desktop automation builder, closed app, background review, revocation, events and duplicate suppression passed. Notifications intercepted before Windows registration.',
   )
 } catch (e) {
   await d.shot('automation-fail', '.local')

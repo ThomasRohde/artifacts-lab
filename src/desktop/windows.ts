@@ -18,7 +18,8 @@ import {
   copyFileSync,
   lstatSync,
 } from 'node:fs'
-import { ownedLabLink } from '../core/launch-links'
+import { registered } from './registration'
+import { hostAppId, ownedLabLink } from '../core/launch-links'
 import { type GuestContext, Guests } from './guest'
 import { Registry } from '../core/registry'
 import { windowPlacement } from './placement'
@@ -133,7 +134,7 @@ export class Windows {
     return file
   }
   private appID(id: string) {
-    return 'ArtifactsLab.' + this.db.policy.profile + '.' + id.replaceAll('-', '')
+    return hostAppId(this.db.policy.profile, this.testRoot) + '.' + id.replaceAll('-', '')
   }
   private args(id: string) {
     const prefix = app.isPackaged ? '' : '"' + app.getAppPath() + '" '
@@ -241,53 +242,44 @@ export class Windows {
         )
     const profile = this.db.policy.profile
     const personal = profile === 'Personal'
-    const registered = join(start, 'Artifacts Lab', 'Artifacts Lab.lnk')
-    if (existsSync(registered)) {
-      try {
-        const primary = shell.readShortcutLink(registered)
-        if (
-          primary.target.toLowerCase() === process.execPath.toLowerCase() &&
-          primary.args === '--lab-profile=Personal'
-        ) {
-          for (const dir of [start, desktop, pinned]) {
-            for (const name of personal
-              ? ['Artifacts Lab.lnk', 'Artifacts Lab · Personal.lnk']
-              : ['Artifacts Lab · Work.lnk']) {
-              const path = join(dir, name)
-              try {
-                if (!existsSync(path) || !lstatSync(path).isFile() || lstatSync(dir).isSymbolicLink())
-                  continue
-                const link = shell.readShortcutLink(path)
-                if (
-                  link.target.toLowerCase() === process.execPath.toLowerCase() ||
-                  !ownedLabLink(link, base, profile)
-                )
-                  continue
-                const old = dirname(link.target)
-                if (
-                  lstatSync(old).isSymbolicLink() ||
-                  readFileSync(join(old, '.lab-build'), 'utf8').trim() !== 'Artifacts Lab'
-                )
-                  continue
-                if (
-                  !shell.writeShortcutLink(path, 'update', {
-                    target: process.execPath,
-                    cwd: dirname(process.execPath),
-                    args: '--lab-profile=' + profile,
-                    ...(link.icon?.toLowerCase() === link.target.toLowerCase()
-                      ? { icon: process.execPath, iconIndex: 0 }
-                      : {}),
-                  })
-                )
-                  throw Error('Could not update a Windows shortcut. Open Lab from Start.')
-              } catch (e) {
-                this.db.log('error', 'Lab shortcut', redact(e))
-              }
-            }
+    if (registered(this.testRoot)) {
+      for (const dir of [start, desktop, pinned]) {
+        for (const name of personal
+          ? ['Artifacts Lab.lnk', 'Artifacts Lab · Personal.lnk']
+          : ['Artifacts Lab · Work.lnk']) {
+          const path = join(dir, name)
+          try {
+            if (!existsSync(path) || !lstatSync(path).isFile() || lstatSync(dir).isSymbolicLink())
+              continue
+            const link = shell.readShortcutLink(path)
+            if (
+              !ownedLabLink(link, base, profile) ||
+              (link.target.toLowerCase() === process.execPath.toLowerCase() &&
+                link.appUserModelId === hostAppId(profile))
+            )
+              continue
+            const old = dirname(link.target)
+            if (
+              lstatSync(old).isSymbolicLink() ||
+              readFileSync(join(old, '.lab-build'), 'utf8').trim() !== 'Artifacts Lab'
+            )
+              continue
+            if (
+              !shell.writeShortcutLink(path, 'update', {
+                target: process.execPath,
+                cwd: dirname(process.execPath),
+                args: '--lab-profile=' + profile,
+                appUserModelId: hostAppId(profile),
+                ...(!link.icon || link.icon.toLowerCase() === link.target.toLowerCase()
+                  ? { icon: process.execPath, iconIndex: 0 }
+                  : {}),
+              })
+            )
+              throw Error('Could not update a Windows shortcut. Open Lab from Start.')
+          } catch (e) {
+            this.db.log('error', 'Lab shortcut', redact(e))
           }
         }
-      } catch {
-        /* Leave an unreadable or unrelated registration alone. */
       }
     }
     for (const p of this.db.all('project')) {

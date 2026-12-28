@@ -2,6 +2,8 @@ import { app, protocol, session, Menu, Tray, powerMonitor, dialog } from 'electr
 import { join, resolve, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdirSync, readFileSync } from 'node:fs'
+import { hostAppId } from '../core/launch-links'
+import { notifier } from './notifications'
 import { protectProfile } from '../core/profile-upgrade'
 import { Lab } from './lab'
 import { machinePolicy, policyFor } from '../core/policy'
@@ -12,14 +14,16 @@ const profile = process.argv.includes('--lab-profile=Work') ? 'Work' : 'Personal
 const testRoot = process.env.ARTIFACTS_LAB_TEST_ROOT
 if (testRoot && !/^ArtifactsLab-test-[\w-]+$/i.test(relative(tmpdir(), resolve(testRoot))))
   throw Error('Invalid isolated test directory')
-const base = testRoot || join(process.env.LOCALAPPDATA!, 'Artifacts Lab')
+const installedRoot = join(process.env.LOCALAPPDATA!, 'Artifacts Lab')
+const isolatedRoot = testRoot || (!app.isPackaged ? join(installedRoot, 'Development') : undefined)
+const base = isolatedRoot || installedRoot
 const policy = policyFor(profile, base, profile === 'Work' ? machinePolicy() : undefined)
 const root = join(policy.storage, 'Shell')
 mkdirSync(root, { recursive: true })
 app.setPath('userData', root)
 app.setPath('sessionData', root)
 app.setPath('crashDumps', join(root, 'CrashDumps'))
-app.setAppUserModelId('ArtifactsLab.' + profile)
+app.setAppUserModelId(hostAppId(profile, isolatedRoot))
 app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp')
 app.commandLine.appendSwitch(
   'disable-features',
@@ -157,12 +161,12 @@ else {
           },
         )
       })
-      lab = new Lab(policy, testRoot)
       if (!queued && process.argv.includes('--lab-login') && !policy.background) {
         app.quit()
         return
       }
       tray = new Tray(join(__dirname, 'icons', 'lab.ico'))
+      lab = new Lab(policy, notifier(tray, profile, !!testRoot), isolatedRoot)
       tray.setToolTip('Artifacts Lab · ' + profile)
       tray.on('click', () => lab.open())
       tray.setContextMenu(

@@ -16,9 +16,10 @@ import { pathToFileURL } from 'node:url'
 import { Readable } from 'node:stream'
 import assert from 'node:assert/strict'
 import * as host from '../src/core/updates.ts'
+import { NtExecutable, NtExecutableResource } from 'resedit'
 import { extractFile, listPackage } from '@electron/asar'
-const stable = 'c3d2ee277834816dbbebe67e9489da9ee1633c3c'
-const previous = '2.0.2'
+const stable = 'f11a4f75209ecc30d5ead67eeba20a212cd1d9f7'
+const previous = '2.1.0'
 const candidate = JSON.parse(readFileSync('out/build.json', 'utf8'))
 assert.equal(candidate.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.equal(candidate.githubRelease, true)
@@ -89,6 +90,22 @@ try {
   const asar = join(output, 'Windows', 'resources', 'app.asar')
   const packed = (...names) => extractFile(asar, join(...names))
   assert.equal(sha(readFileSync(asar)), candidate.files['resources/app.asar'])
+  // Windows can select a different image for each DPI. Check every RT_ICON
+  // in the executable against the Lab artwork that the host itself loads.
+  const ico = packed('dist', 'icons', 'lab.ico')
+  const expectedIcons = []
+  for (let i = 0; i < ico.readUInt16LE(4); i++) {
+    const entry = 6 + 16 * i
+    const start = ico.readUInt32LE(entry + 12)
+    expectedIcons.push(sha(ico.subarray(start, start + ico.readUInt32LE(entry + 8))))
+  }
+  assert.ok(expectedIcons.length)
+  const hostExe = readFileSync(join(output, 'Windows', 'Artifacts Lab.exe'))
+  assert.equal(sha(hostExe), candidate.files['Artifacts Lab.exe'])
+  const resources = NtExecutableResource.from(NtExecutable.from(hostExe, { ignoreCert: true }))
+  const embedded = resources.entries.filter((item) => item.type === 3)
+  assert.deepEqual(embedded.map((item) => sha(Buffer.from(item.bin))).sort(), expectedIcons.sort())
+  assert.equal(resources.entries.filter((item) => item.type === 14).length, 1)
   const native = JSON.parse(packed('dist', 'native.json'))
   assert.deepEqual(Object.keys(native).sort(), ['LabAudio.exe', 'LabDevices.exe', 'LabPlayer.exe'])
   for (const [file, hash] of Object.entries(native)) {
@@ -173,6 +190,7 @@ try {
   const evidence = {
     build: candidate.build,
     host: candidate.version,
+    windowsIcons: embedded.length,
     narration: lessons.length,
     operations: registry.contracts.length,
     installer: setup.name,

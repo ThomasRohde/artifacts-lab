@@ -1,12 +1,20 @@
 # Windows verification
 
+## 2.1.1 Windows Start and taskbar
+
+Run `npm run build`, `npm test`, `npm run apps` and `npm run test:platform` on Windows. The [identity tests](../tests/launch-links.test.ts) cover distinct profiles, development roots and test directories. The desktop [recovery test](../tests/recovery.mjs) delivers two approved test notifications across a restart. It compares the real Electron and Lab shortcut hashes before and after the test without changing them.
+
+Place the previous Windows installer, checksum and signature under `release\2.1.0`. After building and signing 2.1.1, run `npm run test:release` and `pwsh -NoProfile -File tests/patch-setup.ps1`. The release test checks every embedded executable icon against the packaged Lab artwork. The setup test checks the installed shortcut's Windows ID, icon, arguments and target before first launch in a clean root. A second root exercises the update from 2.1.0, including recognized Start and taskbar shortcuts, an unrelated Work entry, saved app data and an unsent draft.
+
+On a normal installation, check that `Get-StartApps -Name 'Artifacts Lab'` lists `ArtifactsLab.Personal`, launch the entry from Start and check its taskbar icon. Test roots do not populate the real Start menu.
+
 ## 2.1.0 devices and media
 
 Run `npm run build`, `npm test`, `npm run docs:check`, `npm run apps` and `npm run test:platform` from Windows x64. The SDK now contains 126 operations. [Media tests](../tests/listening.test.ts) exercise grants, revocation, source changes, target replacement, private scopes, continuity across recordings and review of a paused position. [Protocol tests](../tests/player-device.test.ts) use synthetic messages, exercise source and firmware guards and check cleanup when the index is invalid.
 
 Separate local checks used an installed Personal test app, a paired OpenSwim Pro, a local unprotected audiobook, a Windows folder and a source-free Windows media timeline. They verified status and catalogue reading, repeated access, native MP3 encoding, readback of all tracks, quiet breaks, and a paused Windows position change. Control commands and the return trip from exported files used simulations. A real device transfer, listening in water, firmware variants and account synchronization are outside these results. No private device capture or recording is part of this repository.
 
-For the upgrade check, place the 2.0.2 release assets under `release\2.0.2`, then build and sign the candidate and run `npm run test:release` followed by `pwsh -NoProfile -File tests/patch-setup.ps1`. The current test extracts the previous updater and compares the embedded native hashes against the packaged helpers.
+For the 2.1.0 checkout’s upgrade check, place the 2.0.2 release assets under `release\2.0.2`, then build and sign the candidate and run `npm run test:release` followed by `pwsh -NoProfile -File tests/patch-setup.ps1`. The test extracts the previous updater and compares the embedded native hashes against the packaged helpers.
 
 ## 2.0 baseline
 

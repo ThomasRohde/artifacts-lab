@@ -1,13 +1,4 @@
-import {
-  ClipboardItem,
-  clipboard,
-  dialog,
-  Menu,
-  screen,
-  shell,
-  Notification,
-  type BrowserWindow,
-} from 'electron'
+import { ClipboardItem, clipboard, dialog, Menu, screen, shell, type BrowserWindow } from 'electron'
 import { join, basename, extname } from 'node:path'
 import { writeFileSync, renameSync, existsSync, unlinkSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -265,13 +256,16 @@ export async function nativeAction(lab: Lab, c: Caller, method: string, args: un
       if (recent.length >= 6) stop('LIMIT', 'This app has already shown six notifications in a minute.')
       if (!lab.db.settings().notifications) stop('DENIED', 'Notifications are disabled in Lab.')
       noticeTimes.set(app, [...recent, Date.now()])
-      const notice = new Notification({ title: name + ' · ' + args[0], body: String(args[1]) })
-      if (args[2])
-        notice.on('click', () => {
-          if (!lab.closing && !lab.db.get('project', app)?.archived)
-            void lab.windows.launch(app).catch(() => {})
-        })
-      notice.show()
+      lab.notify(
+        name + ' · ' + args[0],
+        String(args[1]),
+        args[2]
+          ? () => {
+              if (!lab.closing && !lab.db.get('project', app)?.archived)
+                void lab.windows.launch(app).catch(() => {})
+            }
+          : undefined,
+      )
       break
     }
     default:

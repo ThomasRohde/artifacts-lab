@@ -18,7 +18,7 @@ export function isolated(name, { fresh = false } = {}) {
 export async function desktop(root, opts = {}) {
   if (!root || !/^ArtifactsLab-test-[\w-]+$/i.test(relative(tmpdir(), resolve(root))))
     throw Error('Use an isolated test profile')
-  const env = { ...process.env, ARTIFACTS_LAB_TEST_ROOT: root }
+  const env = { ...process.env, ARTIFACTS_LAB_TEST_ROOT: root, ARTIFACTS_LAB_AUTOMATED: '1' }
   delete env.ELECTRON_RUN_AS_NODE
   for (const k of Object.keys(env))
     if (/TOKEN|SECRET|API.?KEY|PASSWORD|PRIVATE_KEY/i.test(k)) delete env[k]

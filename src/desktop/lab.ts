@@ -6,16 +6,7 @@ import { changeService, connectExisting } from './services'
 import { serviceIds } from '../contracts/services'
 import { ServiceVault } from './credentials'
 import { nativeAction } from './native'
-import {
-  app,
-  BrowserWindow,
-  clipboard,
-  dialog,
-  nativeTheme,
-  Notification,
-  shell,
-  ipcMain,
-} from 'electron'
+import { app, BrowserWindow, clipboard, dialog, nativeTheme, shell, ipcMain } from 'electron'
 import { existsSync, readFileSync, writeFileSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -39,6 +30,8 @@ import type { ActionMap, ShellEvent, Snapshot, Settings, Project } from '../shar
 import { switches } from '../shared/profile'
 import { chrome } from './chrome'
 import { Windows } from './windows'
+import { hostAppId } from '../core/launch-links'
+import type { Notify } from './notifications'
 import { LabUpdates } from './lab-updates'
 import { windowPlacement } from './placement'
 type Navigate = Extract<ShellEvent, { kind: 'navigate' }>
@@ -105,6 +98,7 @@ export class Lab {
     : join(app.getAppPath(), 'node_modules', '@esbuild', 'win32-x64', 'esbuild.exe')
   constructor(
     public policy: Policy,
+    readonly notify: Notify,
     private testRoot?: string,
   ) {
     const db = (this.db = new Registry(policy))
@@ -350,19 +344,24 @@ export class Lab {
     }
   }
   private attention = (title: string, body: string) => {
-    if (
-      this.closing ||
-      !this.db.settings().notifications ||
-      this.testRoot ||
-      !Notification.isSupported()
+    if (this.closing || !this.db.settings().notifications || this.testRoot) return
+    this.notify(
+      'Artifacts Lab · ' + this.policy.profile + ' · ' + title,
+      this.policy.profile === 'Work' ? 'Review in Activity' : redact(body).slice(0, 160),
+      () => this.open({ kind: 'navigate', page: 'Activity' }),
     )
-      return
-    const n = new Notification({
-      title: 'Artifacts Lab · ' + this.policy.profile + ' · ' + title,
-      body: this.policy.profile === 'Work' ? 'Review in Activity' : redact(body).slice(0, 160),
+  }
+  private setHostIdentity(window: BrowserWindow) {
+    const profile = this.policy.profile
+    const source = app.isPackaged ? '' : ' "' + app.getAppPath() + '"'
+    const name = app.isPackaged ? 'Artifacts Lab' : 'Artifacts Lab · Development'
+    window.setAppDetails({
+      appId: hostAppId(profile, this.testRoot),
+      appIconPath: app.isPackaged ? process.execPath : join(this.dist, 'icons', 'lab.ico'),
+      appIconIndex: 0,
+      relaunchCommand: '"' + process.execPath + '"' + source + ' --lab-profile=' + profile,
+      relaunchDisplayName: profile === 'Personal' ? name : name + ' · Work',
     })
-    n.on('click', () => this.open({ kind: 'navigate', page: 'Activity' }))
-    n.show()
   }
   // Never look up or run an imported app by display name to open Help.
   guide = () => {
@@ -390,6 +389,7 @@ export class Lab {
       },
     }))
     win.setMenu(null)
+    this.setHostIdentity(win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win.webContents.on('will-attach-webview', (e) => e.preventDefault())
@@ -443,14 +443,7 @@ export class Lab {
       },
     }))
     host.setMenu(null)
-    if (app.isPackaged)
-      host.setAppDetails({
-        appId: 'ArtifactsLab.' + this.policy.profile,
-        appIconPath: process.execPath,
-        appIconIndex: 0,
-        relaunchCommand: '"' + process.execPath + '" --lab-profile=' + this.policy.profile,
-        relaunchDisplayName: 'Artifacts Lab · ' + this.policy.profile,
-      })
+    this.setHostIdentity(host)
     host.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     host.webContents.on('will-navigate', (e) => e.preventDefault())
     host.webContents.on('will-attach-webview', (e) => e.preventDefault())

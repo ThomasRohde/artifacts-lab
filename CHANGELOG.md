@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.1.1) · 28 December 2026
+
+* Give the Windows Start shortcut and taskbar window a consistent Artifacts Lab name, icon and identity from installation onward.
+* Separate development and test windows from installed profiles. Intercept test notifications before Electron can register its own Start shortcut.
+* Keep Work and portable notifications from changing the Personal launcher.
+
 ## [2.1.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.1.0) · 28 December 2026
 
 * Connect installed Personal apps to supported paired devices. Remember sensor readings separately from reviewed controls. The first built-in headset driver supports OpenSwim Pro.

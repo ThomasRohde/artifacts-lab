@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot\ui-automation.ps1"
 $repo=Split-Path $PSScriptRoot -Parent
 $build=Get-Content -LiteralPath "$repo\out\build.json" -Raw | ConvertFrom-Json
-$previous='2.0.2'
+$previous='2.1.0'
 if($build.version -eq $previous -or !$build.githubRelease){throw 'Build a GitHub patch first.'}
 $fixture=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-patch-$([guid]::NewGuid().ToString('N'))")
 $priorEnv=$env:ARTIFACTS_LAB_TEST_ROOT
@@ -19,6 +19,15 @@ $work=Join-Path $fixture 'Profiles\Work'
 $cache=Join-Path $profile 'Updates'
 $exe=Join-Path $fixture "Programs\Artifacts Lab\Versions\$($build.build)\Artifacts Lab.exe"
 $wsh=New-Object -ComObject 'WScript.Shell'
+$shell=New-Object -ComObject 'Shell.Application'
+function Assert-LabRegistration([string]$Path,[string]$Target){
+  $file=Get-Item -LiteralPath $Path
+  $details=$shell.NameSpace($file.DirectoryName).ParseName($file.Name)
+  $link=$wsh.CreateShortcut($Path)
+  if($details.ExtendedProperty('System.AppUserModel.ID') -cne 'ArtifactsLab.Personal'){throw "Wrong taskbar identity: $Path"}
+  if($link.TargetPath -ne $Target -or $link.Arguments -ne '--lab-profile=Personal'){throw "Stale target: $Path"}
+  if($link.IconLocation -ne "$Target,0"){throw "Wrong Windows icon: $Path"}
+}
 function Write-FixtureLink([string]$Path,[string]$Target,[string]$Arguments){
   $link=$wsh.CreateShortcut($Path)
   $link.TargetPath=$Target
@@ -33,6 +42,15 @@ function Test-FixtureSetup([string]$Path,[string]$Arguments,[int]$Exit){
 try {
   New-Item -ItemType Directory -Path $fixture | Out-Null
   $fixture | Add-Content -LiteralPath "$repo\.local\patch-setup.paths"
+  # Check the installer alone before Electron or any notification has run.
+  $fresh=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-fresh-$([guid]::NewGuid().ToString('N'))")
+  New-Item -ItemType Directory -Path $fresh | Out-Null
+  $fresh | Add-Content -LiteralPath "$repo\.local\patch-setup.paths"
+  $env:ARTIFACTS_LAB_TEST_ROOT=$fresh
+  try {
+    Test-FixtureSetup "$repo\release\$($build.version)\Artifacts-Lab-$($build.version)-Setup-x64.exe" '/S' 0
+    Assert-LabRegistration "$fresh\Start Menu\Artifacts Lab\Artifacts Lab.lnk" "$fresh\Programs\Artifacts Lab\Versions\$($build.build)\Artifacts Lab.exe"
+  } finally { $env:ARTIFACTS_LAB_TEST_ROOT=$fixture }
   Test-FixtureSetup "$repo\release\$previous\Artifacts-Lab-$previous-Setup-x64.exe" '/S' 0
   $old=$wsh.CreateShortcut($primary).TargetPath
   if(!$old.StartsWith("$fixture\Programs\Artifacts Lab\Versions\$previous-")){throw 'Wrong prior install'}
@@ -73,8 +91,7 @@ try {
   $null=Get-LabElement $app 'Library' 40
   $null=Get-LabElement $app 'Manage Daybreak'
   foreach($entry in @($primary,$pin,$hostLink)){
-   $link=$wsh.CreateShortcut($entry)
-   if($link.TargetPath -ne $exe -or $link.Arguments -ne '--lab-profile=Personal'){throw "Stale target: $entry"}
+   Assert-LabRegistration $entry $exe
   }
   if((Get-FileHash -LiteralPath $other).Hash -ne $unrelated -or (Get-Content "$work\host-version.txt" -Raw) -ne $previous){throw 'Work shortcut or profile changed'}
   if((Get-Content -LiteralPath "$profile\host-version.txt" -Raw) -ne $build.version){throw 'Personal did not upgrade'}
@@ -86,7 +103,7 @@ try {
   Stop-LabTest $app
   & node --import tsx "$repo\tests\patch-library.mjs" verify
   if($LASTEXITCODE){throw 'Library did not survive update'}
-  $report=[ordered]@{from=$previous;to=$build.version;build=$build.build;sha256=$hash;events=@('Silent upgrade refused','In-app update without a second wizard or confirmation','Reopened Personal automatically','Retained previous runtime','Rebound Start and taskbar fixtures','Work untouched','App, data, draft and new Studio controls verified')}
+  $report=[ordered]@{from=$previous;to=$build.version;build=$build.build;sha256=$hash;events=@('Branded Start identity present before first launch','Silent upgrade refused','In-app update without a second wizard or confirmation','Reopened Personal automatically','Retained previous runtime','Rebound Start and taskbar fixtures','Work untouched','App, data, draft and new Studio controls verified')}
   $report | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\patch-setup-$($build.version).json"
   $report.events
 }finally{

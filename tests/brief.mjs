@@ -62,9 +62,6 @@ export async function installBrief(d) {
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const d = await openFixture('brief2')
   try {
-    await d.app.evaluate(({ Notification }) => {
-      Notification.prototype.show = function () {}
-    })
     const { name, press, review, wait, run, click } = await installBrief(d)
     await press('Schedule')
     await click('.edit-plan label:nth-of-type(4) input')

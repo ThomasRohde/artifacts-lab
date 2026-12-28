@@ -21,6 +21,7 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 !define MUI_ICON "..\dist\icons\lab.ico"
 !define MUI_UNICON "..\dist\icons\lab.ico"
 !include "Win\COM.nsh"
+!include "Win\Propkey.nsh"
 !include "WordFunc.nsh"
 !include "nsDialogs.nsh"
 !define REGROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtifactsLab"
@@ -61,6 +62,44 @@ Page custom Finish OpenLab
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+; Stamp the staged link before registration. Windows groups Start, Search and
+; the running Personal window by this identity, even before the first toast.
+Function StampStartLink
+  StrCpy $9 "failed"
+  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+  ${If} $0 P<> 0
+    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+    ${If} $1 P<> 0
+      ${IPersistFile::Load} $1 '("$StartFolder\Lab-${BUILD}.lnk",${STGM_READWRITE}).r2'
+      ${If} $2 = 0
+        ${IUnknown::QueryInterface} $0 '("${IID_IPropertyStore}",.r3)'
+        ${If} $3 P<> 0
+          System::Call '*${SYSSTRUCT_PROPERTYKEY}(${PKEY_AppUserModel_ID})p.r4'
+          System::Call '*(&w64 "ArtifactsLab.Personal")p.r6'
+          ; VT_LPWSTR borrows the string until SetValue has copied it.
+          System::Call '*(&i2 ${VT_LPWSTR},&i6,p r6,p 0)p.r5'
+          ${IPropertyStore::SetValue} $3 '($4,$5).r2'
+          System::Free $5
+          System::Free $6
+          System::Free $4
+          ${If} $2 = 0
+            ${IPropertyStore::Commit} $3 '().r2'
+            ${If} $2 = 0
+              ${IPersistFile::Save} $1 '("$StartFolder\Lab-${BUILD}.lnk",1).r2'
+              ${If} $2 = 0
+                StrCpy $9 "ok"
+              ${EndIf}
+            ${EndIf}
+          ${EndIf}
+          ${IUnknown::Release} $3 ""
+        ${EndIf}
+      ${EndIf}
+      ${IUnknown::Release} $1 ""
+    ${EndIf}
+    ${IUnknown::Release} $0 ""
+  ${EndIf}
+FunctionEnd
 
 ; Read the shell link without executing it or asking Windows to resolve a missing file.
 Function InspectLink
@@ -520,8 +559,10 @@ provisioned:
   IfFileExists "$StartFolder\Lab-${BUILD}.lnk" occupied
   IfFileExists "$INSTDIR\Uninstall-${BUILD}.exe" occupied
   ClearErrors
-  CreateShortcut "$StartFolder\Lab-${BUILD}.lnk" "${APP}" "${PROFILE}"
+  CreateShortcut "$StartFolder\Lab-${BUILD}.lnk" "${APP}" "${PROFILE}" "${APP}" 0 SW_SHOWNORMAL "" "Artifacts Lab"
   IfErrors failed
+  Call StampStartLink
+  StrCmp $9 "ok" 0 cleanup
   WriteUninstaller "$INSTDIR\Uninstall-${BUILD}.exe"
   IfErrors cleanup
   ${If} $Choice == "upgrade"

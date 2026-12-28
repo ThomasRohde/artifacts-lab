@@ -7,7 +7,11 @@ export function windowPlacement(db: Registry, id: string) {
   const saved = enabled() ? db.windowState(id) : undefined
   const layout = restoreLayout(saved, screen.getAllDisplays(), screen.getPrimaryDisplay(), id === 'lab')
   return {
-    options: layout.options,
+    options: {
+      ...layout.options,
+      // Automated test windows can be visible without joining the user's taskbar.
+      skipTaskbar: !!process.env.ARTIFACTS_LAB_TEST_ROOT && process.env.ARTIFACTS_LAB_AUTOMATED === '1',
+    },
     show(owner: BrowserWindow) {
       // Hidden Windows frames can round up repeatedly at fractional scaling.
       // Apply the target to the finished frame, then measure the native rounding.
