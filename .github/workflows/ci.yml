@@ -23,6 +23,30 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run lint
+      - name: Prepare offline speech on the Windows runner
+        shell: powershell
+        timeout-minutes: 2
+        run: |
+          # Exercise the real Windows speech engine without playing audio.
+          foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') {
+            $service = Get-Service -Name $name
+            Write-Host "$name is $($service.Status) ($($service.StartType))"
+            if ($service.StartType -eq 'Disabled') {
+              Set-Service -Name $name -StartupType Manual
+            }
+            if ($service.Status -ne 'Running') {
+              Start-Service -Name $name
+            }
+          }
+          Add-Type -AssemblyName System.Speech
+          $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          try {
+            $voices = @($synth.GetInstalledVoices() | Where-Object Enabled)
+            if (!$voices.Count) { throw 'No offline Windows speech voice is installed.' }
+            Write-Host "Default Windows voice is $($synth.Voice.Name)"
+          } finally {
+            $synth.Dispose()
+          }
       - run: npm test
       - run: npm run build
       - run: npm run docs:check
