@@ -14,7 +14,11 @@ type Auth = { isAuthenticated: boolean; login?: string; authType?: string; host?
 export function identity(info: Auth, policy: Policy) {
   requireProvider(policy, 'copilot')
   if (!info.isAuthenticated || !info.login)
-    throw Error('Sign in with copilot login for this profile, then refresh. No GitHub CLI fallback.')
+    throw Error(
+      policy.profile === 'Work'
+        ? 'Ask your administrator to check the managed Copilot sign-in for Work.'
+        : 'Open a terminal, run copilot login, then refresh Connections. Lab uses the CLI account, which can differ from Desktop.',
+    )
   if (info.authType !== 'user' && info.authType !== 'account')
     throw Error('Direct Copilot login required. Environment, API and gh credentials are not used.')
   const host = (info.host || 'github.com')
@@ -32,6 +36,11 @@ type Allowance = {
   isUnlimitedEntitlement: boolean
   remainingPercentage: number
   overageAllowedWithExhaustedQuota: boolean
+  hasQuota?: boolean
+  usedRequests?: number
+  entitlementRequests?: number
+  resetDate?: string
+  tokenBasedBilling?: boolean
 }
 export function includedUsage(snapshots: Record<string, Allowance | undefined>) {
   const items = Object.entries(snapshots)
@@ -44,12 +53,32 @@ export function includedUsage(snapshots: Record<string, Allowance | undefined>) 
     throw Error(
       'Copilot could not confirm included usage. Check your plan, then refresh. No other route was tried.',
     )
-  if (items.some((x) => x && !x.isUnlimitedEntitlement && x.remainingPercentage <= 0))
+  const exhausted = items.find(
+    (x) => x && !x.isUnlimitedEntitlement && (x.hasQuota === false || x.remainingPercentage <= 0),
+  )
+  if (exhausted) {
+    const { usedRequests, entitlementRequests, resetDate, tokenBasedBilling } = exhausted
+    const count =
+      !tokenBasedBilling && Number.isFinite(usedRequests) && Number.isFinite(entitlementRequests)
+        ? ' ' + usedRequests + ' of ' + entitlementRequests + ' used.'
+        : ''
+    const reset =
+      resetDate && Number.isFinite(Date.parse(resetDate))
+        ? ' Resets ' +
+          new Date(resetDate).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) +
+          '.'
+        : ''
     throw Error(
-      'Copilot quota exhausted. Wait for renewal or explicitly choose another connection. No other account or payment method was tried.',
+      'Copilot quota exhausted.' +
+        count +
+        reset +
+        ' Refresh after renewal or choose another connection.',
     )
+  }
   if (items.some((x) => x && !x.isUnlimitedEntitlement && x.overageAllowedWithExhaustedQuota !== false))
-    throw Error('Paid Copilot overage may apply. This route is paused. Review the plan before refreshing.')
+    throw Error(
+      'Paid Copilot overage may apply. This route is paused. Review the plan before refreshing.',
+    )
 }
 export function copilotEnv(cwd: string, policy: Policy) {
   requireProvider(policy, 'copilot')
@@ -83,17 +112,40 @@ export function copilotEnv(cwd: string, policy: Policy) {
   }
   return env
 }
+// Empty mode forces COPILOT_DISABLE_KEYTAR, hiding a normal Windows CLI login.
+// Only Personal can use that credential store. Work keeps its own managed home.
+export function nativeMode(policy: Policy) {
+  return policy.profile === 'Personal' ? 'coding-agent' : 'empty'
+}
+export function eligibleModel(
+  m: { id: string; provider?: { kind: string }; policy?: { state: string } },
+  policy: Policy,
+) {
+  // The personal catalog can omit policy metadata on standard models.
+  // Never pick Auto, a custom billing provider or a model requiring opt-in.
+  return (
+    m.id !== 'auto' &&
+    m.provider?.kind === 'copilot' &&
+    (m.policy?.state === 'enabled' || (policy.profile === 'Personal' && m.policy == null))
+  )
+}
 async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
   const env = copilotEnv(cwd, policy)
   const c = new CopilotClient({
-    mode: 'empty',
+    mode: nativeMode(policy),
+    observability: { logLevel: 'none' },
     github: { useLoggedInUser: true },
     runtime: RuntimeConnection.forSpawnedStdio({
       path: executable('copilot'),
       workingDirectory: cwd,
       baseDirectory: copilotHome(policy),
       env,
-      args: ['--disable-client-telemetry', '--disable-builtin-mcps', '--no-custom-instructions'],
+      args: [
+        '--sync-session=off',
+        '--disable-client-telemetry',
+        '--disable-builtin-mcps',
+        '--no-custom-instructions',
+      ],
     }),
   })
   const stop = () => void c.forceStop().catch(() => {})
@@ -104,11 +156,12 @@ async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
     const account = identity(await c.getAuthStatus(), policy)
     let issue: string | undefined
     const list = await c.listModels().catch(() => {
-      issue = 'Signed in, but Copilot could not confirm model access. Review organization policy and refresh.'
+      issue =
+        'Signed in, but Copilot could not confirm model access. Review organization policy and refresh.'
       return []
     })
     const models = list
-      .filter((m) => m.policy?.state === 'enabled' && m.provider?.kind === 'copilot')
+      .filter((m) => eligibleModel(m, policy))
       .map((m) => ({
         id: m.id,
         name: m.name,
@@ -150,7 +203,12 @@ export async function inspectCopilot(
   try {
     const { models, account, issue } = handle
     return {
-      auth: 'GitHub · ' + account,
+      auth: 'Copilot CLI · signed in',
+      status: issue?.startsWith('Copilot quota exhausted')
+        ? 'Quota exhausted'
+        : issue
+          ? 'Access paused'
+          : undefined,
       identity: account,
       available: !!models.length && !issue,
       authorized: !!models.length,
@@ -171,7 +229,8 @@ export async function copilot(t: Turn, policy: Policy, expected?: string) {
       throw Error('The active Copilot account changed. Refresh and review it first.')
     if (handle.issue) throw Error(handle.issue)
     const model = t.model || models[0]?.id
-    if (!model || !models.some((m) => m.id === model)) throw Error('Model not authorized by Copilot policy.')
+    if (!model || !models.some((m) => m.id === model))
+      throw Error('Model not authorized by Copilot policy.')
     t.signal.throwIfAborted()
     return await runSession(c, t, model)
   } finally {
@@ -187,7 +246,7 @@ export async function runSession(
   const s = await c.createSession({
     model: byok ? 'openai/' + model : model,
     workingDirectory: t.cwd,
-    github: byok ? { capi: { enabled: false } } : undefined,
+    github: { telemetryEnabled: false, capi: { enabled: !byok } },
     enableConfigDiscovery: false,
     systemMessage: { mode: 'replace', content: t.system },
     inference: byok
@@ -209,12 +268,22 @@ export async function runSession(
           models: [{ provider: 'openai', id: model, wireModel: model }],
         }
       : { reasoningEffort: t.effort || undefined },
-    tools: { availableTools: [] },
+    // Keep the isolated session boundaries explicit even with Windows sign-in.
+    tools: { availableTools: [], manageScheduleEnabled: false },
+    git: { enableHostGitOperations: false, coauthorEnabled: false },
+    instructions: { skipCustomInstructions: true, onDemandDiscovery: false },
+    skills: { enabled: false, includedBuiltinSkills: [] },
+    agents: { localDiscoveryOnly: true },
     hooks: { enableRepositoryHooks: false, enableHostHooks: false },
     extensions: { enabled: false },
-    mcp: { servers: {} },
+    mcp: { servers: {}, oauthTokenStorage: 'in-memory' },
     events: { streaming: true },
-    state: { enableCrossSessionStore: false, memory: { enabled: false } },
+    state: {
+      skipEmbeddingRetrieval: true,
+      embeddingCacheStorage: 'in-memory',
+      enableCrossSessionStore: false,
+      memory: { enabled: false },
+    },
     permissions: {
       onRequest: async (req) => {
         t.emit({ kind: 'warning', text: 'Tool denied by Studio', detail: redact(req.kind) })
@@ -228,6 +297,8 @@ export async function runSession(
   }
   t.signal.addEventListener('abort', cancel, { once: true })
   try {
+    // Mirror empty mode's installed-plugin exclusion before any prompt.
+    if (!byok) await s.rpc.options.update({ plugins: { installed: [] } })
     t.emit({ kind: 'session', model, id: s.sessionId })
     s.on('assistant.message_delta', (e) => {
       text += e.data.deltaContent

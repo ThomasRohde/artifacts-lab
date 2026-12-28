@@ -340,7 +340,7 @@ export function Library({
               <>
                 {s.policy.attachments && <FileButton add={add} />}
                 <Glyph label="Choose model and mode" icon={Settings2} onClick={() => options(true)} />
-                <Route compact r={route} />
+                <Route compact r={route} change={() => options(true)} />
                 <div className="grow" />
               </>
             ) : null}
@@ -357,8 +357,8 @@ export function Library({
         </div>
         {!route.keyId && selected && !selected.available && (
           <button className="inline warn" onClick={() => go('Connections')}>
-            Agent unavailable · Your brief will be kept as a draft. Review Connections{' '}
-            <ArrowUpRight size={14} />
+            {selected.status || 'Agent unavailable'} · Your brief will be kept as a draft. Review
+            Connections <ArrowUpRight size={14} />
           </button>
         )}
         {!apps.length ? (

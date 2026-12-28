@@ -22,7 +22,15 @@ import type { Project, Snapshot, Shell, Media, ShellEvent } from '../shared/type
 import type { Manifest } from '../shared/project'
 import { builtin, pretty } from '../shared/capabilities'
 import { artwork, logo } from '../shared/art'
-import { describe, names, providers, type AgentSettings, type Provider } from '../shared/agent'
+import {
+  developmentRoute,
+  selectedModel,
+  describe,
+  names,
+  providers,
+  type AgentSettings,
+  type Provider,
+} from '../shared/agent'
 declare global {
   interface Window {
     desktop: Shell
@@ -227,7 +235,15 @@ export function actionName(action: string) {
   }
   return names[action] || action
 }
-export function Route({ r, compact = false }: { r: AgentSettings; compact?: boolean }) {
+export function Route({
+  r,
+  compact = false,
+  change,
+}: {
+  r: AgentSettings
+  compact?: boolean
+  change?: () => void
+}) {
   const { s } = useLab(),
     b = billing(s, r)
   return (
@@ -236,9 +252,15 @@ export function Route({ r, compact = false }: { r: AgentSettings; compact?: bool
       title={[b.agent, b.provider, b.model, b.cost, b.identity].join(' · ')}
     >
       {!compact && <b>{b.agent}</b>}
-      <span>
-        {b.provider} / {b.model}
-      </span>
+      {change ? (
+        <button className="modelLink" title="Change model and effort" onClick={change}>
+          {b.provider} / {b.model}
+        </button>
+      ) : (
+        <span>
+          {b.provider} / {b.model}
+        </span>
+      )}
       <span>
         {b.cost} · {b.identity}
       </span>
@@ -257,8 +279,8 @@ export function AgentPicker({ r, onPick }: { r: AgentSettings; onPick: (r: Agent
         const id = e.target.value as Provider | 'key'
         onPick(
           id === 'key'
-            ? { provider: 'copilot', keyId: s.key!.id, model: s.key!.model }
-            : { provider: id },
+            ? { provider: 'copilot', keyId: s.key!.id, model: s.key!.model, review: r.review }
+            : developmentRoute(s.settings, id, r.review),
         )
       }}
     >
@@ -268,7 +290,11 @@ export function AgentPicker({ r, onPick }: { r: AgentSettings; onPick: (r: Agent
         return (
           <option key={id} disabled={!permitted} value={id}>
             {names[id]}
-            {!permitted ? ' · Blocked' : a && !a.available ? ' · Offline' : ''}
+            {!permitted
+              ? ' · Blocked'
+              : a && !a.available
+                ? ' · ' + (a.status ? 'Paused' : 'Unavailable')
+                : ''}
           </option>
         )
       })}
@@ -293,7 +319,7 @@ export function AgentOptions({
   const [value, set] = useState(r)
   const a = s.agents.find((x) => x.id === value.provider),
     models = value.keyId ? [] : a?.models || []
-  const selected = models.find((m) => m.id === value.model) || models.find((m) => m.default) || models[0]
+  const selected = value.keyId ? undefined : selectedModel(a, value.model)
   return (
     <Modal title="Agent & model" close={close}>
       <section className="form">
@@ -306,11 +332,16 @@ export function AgentOptions({
             <label>
               Model
               <select
-                value={selected?.id}
+                value={selected?.id || ''}
                 onChange={(e) =>
                   set({ ...value, model: e.target.value, effort: undefined, identity: a?.identity })
                 }
               >
+                {!selected && (
+                  <option disabled value="">
+                    {value.model} · Unavailable
+                  </option>
+                )}
                 {models.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
@@ -369,11 +400,13 @@ export function AgentOptions({
           </button>
           <button
             className="primary"
+            disabled={!value.keyId && !!value.model && !selected}
             onClick={() => {
               save({
                 ...value,
                 identity: value.keyId ? undefined : a?.identity,
                 model: value.keyId ? value.model : selected?.id,
+                effort: selected?.efforts.includes(value.effort || '') ? value.effort : undefined,
               })
               close()
             }}

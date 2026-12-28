@@ -27,7 +27,7 @@ import {
   type Media,
   type ActionMap,
 } from '../shared/types'
-import { billingLine, type AgentSettings } from '../shared/agent'
+import { selectedModel, billingLine, type AgentSettings } from '../shared/agent'
 import { useLab, billing, call, AgentPicker, AgentOptions, Route, Glyph, Spin, Empty } from './common'
 import { Timeline, Queue } from './Timeline'
 import { Attachments, FileButton, upload } from './Library'
@@ -56,11 +56,10 @@ export function Studio({ p }: { p: Project }) {
   const runtime = rt && billing(s, rt)
   const settings = p.settings
   const agent = s.agents.find((a) => a.id === settings.provider)
-  const model =
-    agent?.models.find((m) => m.id === settings.model) ||
-    agent?.models.find((m) => m.default) ||
-    agent?.models[0]
-  const offline = settings.keyId ? settings.keyId !== s.key?.id : !agent?.available && !s.discovering
+  const model = selectedModel(agent, settings.model)
+  const offline = settings.keyId
+    ? settings.keyId !== s.key?.id
+    : (!agent?.available || !model) && !s.discovering
   const save = useCallback(
     (input: RequestDraft) => {
       write(input)
@@ -233,7 +232,12 @@ export function Studio({ p }: { p: Project }) {
             <Queue p={p} />
             {offline && (
               <button className="statusLine warn" onClick={() => go('Connections')}>
-                Connection unavailable · Review or change agent
+                {settings.keyId
+                  ? 'Key unavailable'
+                  : agent?.available && !model
+                    ? 'Model unavailable'
+                    : agent?.status || 'Connection unavailable'}{' '}
+                · Review or change agent
               </button>
             )}
             {input.media.some((m) => m.mime.startsWith('image/')) &&
@@ -317,7 +321,7 @@ export function Studio({ p }: { p: Project }) {
                   onClick={submit}
                 />
               </div>
-              <Route compact r={settings} />
+              <Route compact r={settings} change={() => options(true)} />
             </div>
           </aside>
           <div

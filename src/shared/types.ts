@@ -147,6 +147,7 @@ export type Settings = {
   theme: 'System' | 'Light' | 'Dark'
   runtime?: AgentSettings
   preferred: Provider
+  developmentModels?: Partial<Record<Provider, string>>
   notifications: boolean
   desktop: boolean
 }

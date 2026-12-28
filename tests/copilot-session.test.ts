@@ -20,10 +20,22 @@ test('controlled Copilot SDK events use a fresh session with no inherited tools 
   const c = {
     createSession: async (options: Options) => {
       assert.equal(options.enableConfigDiscovery, false)
+      assert.ok('skills' in options && (options.skills as { enabled: boolean }).enabled === false)
+      assert.ok(
+        'git' in options &&
+          (options.git as { enableHostGitOperations: boolean }).enableHostGitOperations === false,
+      )
       assert.deepEqual(options.tools.availableTools, [])
       assert.deepEqual(options.mcp.servers, {})
       assert.equal(options.extensions.enabled, false)
       return {
+        rpc: {
+          options: {
+            update: async (config: unknown) => {
+              assert.deepEqual(config, { plugins: { installed: [] } })
+            },
+          },
+        },
         sessionId: 'synthetic-session',
         on: (key: string, cb: (v: unknown) => void) => handlers.set(key, cb),
         sendAndWait: async () => {

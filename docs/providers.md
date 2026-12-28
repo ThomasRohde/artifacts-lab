@@ -2,6 +2,12 @@
 
 A development agent changes a draft when the user asks. A runtime agent answers text requests from an artifact. Pick the first in Studio and the second in Settings or App settings. In Work the runtime picker is disabled. Read the model, identity and cost label before sending. Stop and refresh Connections if the displayed account is unexpected.
 
+## Choose a development model
+
+In **Settings → New apps in Studio**, choose a development agent and model. Each agent remembers its own selection for new briefs and imports in this profile. Choose the default entry to follow the agent’s current default or first eligible model. The separate **AI inside installed apps** setting controls runtime requests. Existing projects keep their own settings.
+
+Click the model beside a Library or Studio prompt to change the model, effort or mode. Switching agents clears incompatible effort and account details. Lab asks for a handover when required. An unavailable saved model requires a new selection.
+
 ## Which route should I choose?
 
 | Route | Creating and editing in Studio | AI inside an app |
@@ -17,6 +23,8 @@ A development agent changes a draft when the user asks. A runtime agent answers 
 ## Set up or repair a connection
 
 Install the official Windows CLI for the agent you want. Use the vendor’s sign-in outside Lab. Personal setup commands are `codex login`, `claude auth login`, `agy login` and `copilot login`. Return to **Connections → Refresh**. The host resolves native executables and does not run npm wrappers or a login shell. See [CLI authentication](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/authenticate) and [Work policy](profiles.md) before configuring a managed account.
+
+Personal uses the Copilot CLI’s Windows sign-in through the SDK. Work keeps a separate managed home with no Personal credential-store access. **Quota exhausted** means the CLI is signed in. Check the usage and reset time in Connections. Refresh after renewal or explicitly select another route. Signing in again will not replenish the allowance.
 
 For Copilot, the Lab checks direct user/account authentication, host and expected identity, filters out disabled and non-Copilot models, and fails closed if included usage cannot be confirmed or paid overage might apply. Checks repeat before sending. Desktop and CLI account settings can differ. The Lab never reads a Desktop secret. A failed request retains its input on the timeline. Use **Review & retry** after renewal or select a different connection and review the handover.
 

@@ -141,6 +141,22 @@ details[open] summary {
   max-width: 48%;
   gap: 3px;
 }
+.manage .development > .form {
+  gap: 9px;
+}
+.manage .row > .form:has(select) {
+  width: 48%;
+  min-width: 0;
+}
+.manage .row > .form select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.manage .development .grow,
+.manage .row > .grow:has(+ .form) {
+  flex: 1;
+  min-width: 0;
+}
 .segments {
   display: flex;
   background: var(--bg);

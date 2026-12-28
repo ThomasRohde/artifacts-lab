@@ -13,6 +13,7 @@ import {
   type AgentSettings,
   type KeyRecord,
   describe,
+  selectedModel,
 } from '../shared/agent'
 import { copilot, inspectCopilot, byok, copilotEnv } from './copilot'
 import { policyFor, requireProvider } from '../core/policy'
@@ -81,6 +82,11 @@ export class Gateway {
                   })
                 : await { agy: inspectAgy, claude: inspectClaude }[id](cwd, signal),
           )
+          if (agent.available && !agent.models.length) {
+            agent.available = false
+            agent.runtime = false
+            agent.issue = 'No models were returned. Refresh Connections before sending.'
+          }
         } catch (e) {
           agent.issue = redact(e)
         } finally {
@@ -139,7 +145,7 @@ export class Gateway {
     if (s.keyId) return { ...s }
     return {
       ...s,
-      model: s.model || agent?.models.find((m) => m.default)?.id || agent?.models[0]?.id,
+      model: s.model || selectedModel(agent)?.id,
       identity: s.identity || agent?.identity,
     }
   }
@@ -184,10 +190,8 @@ export class Gateway {
       }
     }
     const info = this.agents.get(t.provider)!
-    const model = t.model
-      ? info.models.find((m) => m.id === t.model)
-      : info.models.find((m) => m.default) || info.models[0]
-    if (t.model && !model) throw Error('Model unavailable. Choose a different model.')
+    const model = selectedModel(info, t.model)
+    if (!model) throw Error('Model unavailable. Choose a different model.')
     if (t.effort && !model?.efforts.includes(t.effort)) throw Error('Effort unavailable for this model.')
     if (t.images.length && !model?.images)
       throw Error('Choose an image-capable agent or remove the images.')

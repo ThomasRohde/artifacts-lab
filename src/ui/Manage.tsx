@@ -20,7 +20,7 @@ import {
   Server,
   ExternalLink,
 } from 'lucide-react'
-import { names, providers, type Provider } from '../shared/agent'
+import { developmentRoute, selectedModel, names, providers, type Provider } from '../shared/agent'
 import type { Project, Activity as Entry, Job, Share } from '../shared/types'
 import {
   actionName,
@@ -183,7 +183,13 @@ function AgentRow({ id }: { id: Provider }) {
         </div>
         <div>
           <span className={'tag ' + (ready ? 'good' : '')}>
-            {ready ? 'Ready' : !allowed ? 'Blocked' : s.discovering ? 'Checking' : 'Unavailable'}
+            {ready
+              ? 'Ready'
+              : !allowed
+                ? 'Blocked'
+                : s.discovering
+                  ? 'Checking'
+                  : a?.status || 'Unavailable'}
           </span>
           <small>{a?.verified ? 'Turn verified' : 'No turn this session'}</small>
         </div>
@@ -194,7 +200,7 @@ function AgentRow({ id }: { id: Provider }) {
               ? 'No access'
               : a?.runtime
                 ? 'Studio + runtime'
-                : ready
+                : ready || a?.authorized
                   ? 'Studio only'
                   : 'Not active'}
           </small>
@@ -206,8 +212,14 @@ function AgentRow({ id }: { id: Provider }) {
           <p>{a?.detail}</p>
           {id === 'copilot' && allowed && (
             <p>
-              New session per request · Streaming text · Lab declines tool permissions. Native Copilot
-              requires confirmed included usage. OpenAI API billing is a separate choice.
+              {a?.status === 'Quota exhausted'
+                ? s.policy.profile === 'Personal'
+                  ? 'You are signed in. To use OpenAI separately, ' +
+                    (s.key
+                      ? 'select Copilot · OpenAI API in the agent picker.'
+                      : 'add your key below, then select Copilot · OpenAI API. Lab cannot import a key from Copilot Desktop.')
+                  : 'You are signed in. Check your organization’s allowance before trying again.'
+                : 'Lab uses the Copilot CLI login for this profile. Each request starts a new session with tools disabled.'}
             </p>
           )}
           <div className="statusGrid">
@@ -229,14 +241,18 @@ function AgentRow({ id }: { id: Provider }) {
           {a?.issue && <p className="warn">{a.issue}</p>}
           {a?.models.length ? (
             <>
-              <Route r={{ provider: id }} />
+              <Route r={developmentRoute(s.settings, id)} />
               <details>
                 <summary>Models & capabilities</summary>
                 {a.models.map((m) => (
                   <div key={m.id} className="row">
                     <b>
                       {m.name}
-                      {m.default ? ' · Default' : ''}
+                      {m.id === s.settings.developmentModels?.[id]
+                        ? ' · Your default'
+                        : m.default
+                          ? ' · Agent default'
+                          : ''}
                     </b>
                     <small>
                       {m.images ? 'Images + text' : 'Text'}{' '}
@@ -247,7 +263,7 @@ function AgentRow({ id }: { id: Provider }) {
               </details>
             </>
           ) : null}
-          {allowed && (
+          {allowed && !a?.identity && !a?.available && (
             <div className="line">
               <button className="link" onClick={() => call('providerHelp', id)}>
                 Setup guide
@@ -830,6 +846,72 @@ function Updates() {
     </section>
   )
 }
+function DevelopmentPicker() {
+  const { s } = useLab()
+  const id = s.settings.preferred,
+    agent = s.agents.find((a) => a.id === id)
+  const models = agent?.models || [],
+    saved = s.settings.developmentModels?.[id]
+  const current = selectedModel(agent, saved)
+  const fallback = selectedModel(agent)
+  return (
+    <div className="row development">
+      <div className="grow">
+        <b>New apps in Studio</b>
+        <small>Each agent remembers its model. Existing projects keep their choices.</small>
+      </div>
+      <div className="form">
+        <label>
+          Development agent
+          <select
+            aria-label="Default agent"
+            disabled={!s.policy.providers.length}
+            value={id}
+            onChange={(e) => call('settings', { preferred: e.target.value as Provider })}
+          >
+            {providers.map((p) => (
+              <option disabled={!s.policy.providers.includes(p)} value={p} key={p}>
+                {names[p]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Development model
+          <select
+            aria-label="Development model"
+            disabled={!s.policy.providers.includes(id) || (!models.length && !saved)}
+            value={saved || ''}
+            onChange={(e) => call('settings', { developmentModels: { [id]: e.target.value } })}
+          >
+            <option value="">
+              {fallback
+                ? 'Default · ' + fallback.name
+                : s.discovering
+                  ? 'Checking models…'
+                  : 'No models available'}
+            </option>
+            {saved && !current && (
+              <option value={saved} disabled>
+                {saved} · Unavailable
+              </option>
+            )}
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {current && <Route r={developmentRoute(s.settings)} />}
+        {saved && !current && !s.discovering && (
+          <small className="warn">Choose a new model before sending.</small>
+        )}
+        {agent?.issue && <small className="warn">{agent.issue}</small>}
+      </div>
+    </div>
+  )
+}
 export function Settings() {
   const { s, pop } = useLab(),
     policy = s.policy
@@ -863,25 +945,14 @@ export function Settings() {
               ))}
             </div>
           </div>
-          <label className="row">
-            <b>Default development agent</b>
-            <select
-              aria-label="Default agent"
-              disabled={!policy.providers.length}
-              value={s.settings.preferred}
-              onChange={(e) => call('settings', { preferred: e.target.value as Provider })}
-            >
-              {providers.map((id) => (
-                <option disabled={!policy.providers.includes(id)} value={id} key={id}>
-                  {names[id]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <DevelopmentPicker />
           <div className="row">
             <div className="grow">
-              <b>Default for installed apps</b>
-              <small>Independent of Studio. Each app can override this.</small>
+              <b>AI inside installed apps</b>
+              <small>
+                Separate from the development agent. Only connections that support runtime AI appear
+                here.
+              </small>
             </div>
             <RuntimePicker />
           </div>

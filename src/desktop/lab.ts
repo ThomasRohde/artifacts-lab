@@ -21,7 +21,7 @@ import { requireOption, requireProvider, checkExchange, exchangeFolder } from '.
 import { Vault } from './vault'
 import { StudioService, agentSchema } from '../core/studio'
 import { archive, unpack } from '../core/build'
-import { providers, type Provider } from '../shared/agent'
+import { developmentRoute, providers, type Provider } from '../shared/agent'
 import { starter } from '../shared/project'
 import type { Policy } from '../shared/profile'
 import type { ActionMap, ShellEvent, Snapshot, Settings, Project } from '../shared/types'
@@ -53,6 +53,7 @@ const settingsSchema = z
   .object({
     theme: z.enum(['System', 'Light', 'Dark']),
     preferred: z.enum(providers),
+    developmentModels: z.partialRecord(z.enum(providers), z.string().max(120)),
     runtime: agentSchema.optional(),
     notifications: z.boolean(),
     desktop: z.boolean(),
@@ -479,11 +480,7 @@ export class Lab {
   }
   async importSource(source: ReturnType<typeof unpack>) {
     requireOption(this.policy, 'localPackages')
-    const p = this.db.add(
-      source.manifest.description,
-      { provider: this.db.settings().preferred },
-      'import',
-    )
+    const p = this.db.add(source.manifest.description, developmentRoute(this.db.settings()), 'import')
     try {
       await this.studio.manual(p.id, source)
       return p.id
@@ -577,6 +574,21 @@ export class Lab {
         next.runtime = this.agents.route(v.runtime)
       }
       if (v.preferred) requireProvider(this.policy, next.preferred)
+      if (v.developmentModels) {
+        const models = { ...this.db.settings().developmentModels }
+        for (const provider of providers) {
+          const id = next.developmentModels?.[provider]
+          if (id === undefined) continue
+          requireProvider(this.policy, provider)
+          if (!id) delete models[provider]
+          else {
+            if (!this.agents.agents.get(provider)?.models.some((model) => model.id === id))
+              throw Error('Choose a model listed for this development agent.')
+            models[provider] = id
+          }
+        }
+        next.developmentModels = models
+      }
       this.db.saveSettings(next)
       if (v.theme) this.windows.publishTheme()
       this.changed()

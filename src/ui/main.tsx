@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { type Snapshot, emptyDraft, type ShellEvent } from '../shared/types'
-import type { AgentSettings } from '../shared/agent'
+import { developmentRoute, type AgentSettings } from '../shared/agent'
 import { Context, Art, Glyph, call, available, changed, Spin, type Page, type Panel } from './common'
 import { Library } from './Library'
 import { Studio } from './Studio'
@@ -45,6 +45,12 @@ function App() {
     serial = useRef(0)
   const [input, write] = useState(emptyDraft),
     [route, routeTo] = useState<AgentSettings>()
+  const defaultAgent = s?.settings.preferred
+  const defaultModel = defaultAgent && s?.settings.developmentModels?.[defaultAgent]
+  useEffect(() => {
+    // Leave an in-progress brief on its explicitly selected billing route.
+    if (!input.text && !input.media.length) routeTo(undefined)
+  }, [defaultAgent, defaultModel])
   const toast = useCallback((text: string) => {
     notify(text)
     clearTimeout(timer.current)
@@ -265,7 +271,7 @@ function App() {
             <Library
               input={input}
               write={write}
-              route={route || { provider: s.settings.preferred }}
+              route={route || developmentRoute(s.settings)}
               routeTo={routeTo}
             />
           )}

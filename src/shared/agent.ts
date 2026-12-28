@@ -17,6 +17,7 @@ export type Agent = {
   available: boolean
   runtime: boolean
   models: Model[]
+  status?: 'Quota exhausted' | 'Access paused'
   issue?: string
   detail: string
 }
@@ -30,10 +31,30 @@ export type AgentSettings = {
   effort?: string
   review?: boolean
 }
+export type DevelopmentDefaults = {
+  preferred: Provider
+  developmentModels?: Partial<Record<Provider, string>>
+}
+export function developmentRoute(
+  settings: DevelopmentDefaults,
+  provider = settings.preferred,
+  review = false,
+): AgentSettings {
+  return { provider, model: settings.developmentModels?.[provider] || undefined, review }
+}
+export function selectedModel(agent: Agent | undefined, id?: string) {
+  const models = agent?.models || []
+  return id ? models.find((m) => m.id === id) : models.find((m) => m.default) || models[0]
+}
 export type Billing = { agent: string; provider: string; model: string; identity: string; cost: string }
-export function describe(settings: AgentSettings, agents: Agent[], key?: KeyRecord, work = false): Billing {
+export function describe(
+  settings: AgentSettings,
+  agents: Agent[],
+  key?: KeyRecord,
+  work = false,
+): Billing {
   const a = agents.find((x) => x.id === settings.provider)
-  const model = settings.model || a?.models.find((x) => x.default)?.id || a?.models[0]?.id || 'Unknown model'
+  const model = settings.model || selectedModel(a)?.id || 'Unknown model'
   const agent = names[settings.provider]
   if (settings.keyId)
     return {

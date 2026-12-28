@@ -637,6 +637,19 @@ header {
   align-items: center;
   overflow-wrap: anywhere;
 }
+.route .modelLink {
+  color: var(--blueText);
+  font: inherit;
+  font-weight: 550;
+  padding: 0 2px;
+  min-height: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.route .modelLink:hover {
+  text-decoration: underline;
+}
+.route > .modelLink + span:before,
 .route > span + span:before,
 .route > b + span:before {
   content: '·';
@@ -957,7 +970,7 @@ input[type='checkbox'],
   border-radius: 9px;
 }
 .idea .agentPicker {
-  width: 181px;
+  width: 200px;
 }
 /* Native Windows controls own the last part of the header. */
 .workspace > header,
