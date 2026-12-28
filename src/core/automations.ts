@@ -68,7 +68,7 @@ export class Automations {
             s.state = 'Interrupted'
           }
         this.db.put('execution', r)
-        this.pause(r.flow, r.issue)
+        this.pause(r.flow, r.issue, r)
       }
   }
   get inProgress() {
@@ -182,6 +182,7 @@ export class Automations {
     this.check(f)
     if (existing && existing.key !== key) this.clearGrants(existing)
     this.db.put('flow', f)
+    this.db.activity.resolve(f.appId, ['flow'], f.id)
     this.hooks.changed()
     return f
   }
@@ -189,12 +190,24 @@ export class Automations {
     for (const g of this.db.all('grant', f.appId))
       if (g.workflow === f.key) this.db.delete('grant', g.id)
   }
-  private pause(id: string, issue?: string) {
+  private pause(id: string, issue?: string, run?: Execution) {
     const f = this.db.get('flow', id)
     if (!f) return
     f.enabled = false
     f.issue = issue
     this.db.put('flow', f)
+    if (issue) {
+      const prefix = issue.split(' · ')[0]
+      const code =
+        run?.state === 'Interrupted'
+          ? 'INTERRUPTED'
+          : Object.hasOwn(recovery, prefix)
+            ? (prefix as keyof typeof recovery)
+            : undefined
+      this.db.log('error', 'Automation paused', code || '', f.appId, {
+        facts: { source: 'flow', flow: id, run: run?.id, dispatched: run?.dispatched, code },
+      })
+    }
     this.active.get(id)?.controller.abort(new CapabilityError('CANCELLED'))
     this.hooks.changed()
   }
@@ -214,6 +227,7 @@ export class Automations {
         this.pause(f.id)
         this.clearGrants(f)
         this.db.delete('flow', f.id)
+        this.db.activity.resolve(f.appId, ['flow'], f.id)
       } else if (f.enabled) {
         try {
           this.check(f)
@@ -254,12 +268,14 @@ export class Automations {
       if (this.busy(id)) stop('CONFLICT', 'Cancel this run first.')
       this.clearGrants(f)
       this.db.delete('flow', id)
+      this.db.activity.resolve(f.appId, ['flow'], id)
     } else if (action === 'resume') {
       this.check(f)
       if (this.busy(id)) stop('CONFLICT')
       const next = nextTime(f.trigger)
       if (f.trigger.type === 'once' && !next) stop('INVALID', 'Choose a new time or run manually.')
       this.db.put('flow', { ...f, enabled: true, next, issue: undefined })
+      this.db.activity.resolve(f.appId, ['flow'], id)
     } else stop('INVALID')
     this.hooks.changed()
   }
@@ -299,7 +315,6 @@ export class Automations {
         if (f.trigger.type === 'once') f.enabled = false
       }
       f.last = at
-      f.issue = undefined
       this.db.put('flow', f)
       this.db.put('execution', run)
     })
@@ -398,7 +413,6 @@ export class Automations {
             onReview: () => {
               trace.state = r.state = 'Waiting'
               this.record(r)
-              this.hooks.attention('Approval requested', f.name + ' needs your review in Activity.')
             },
             onDispatch: (paid) => {
               signal.throwIfAborted()
@@ -500,15 +514,16 @@ export class Automations {
         this.record(r)
         const current = this.find(f.id)
         if (r.state === 'Completed' || r.state === 'Skipped') {
-          if (cursor) this.db.put('flow', { ...current, cursor })
-        } else if (r.state !== 'Cancelled') this.pause(f.id, r.issue)
-        if (r.state !== 'Skipped')
-          this.db.log(
-            r.state === 'Completed' ? 'done' : 'error',
-            f.name + ' · ' + r.state,
-            r.issue || r.steps.length + ' steps',
-            f.appId,
-          )
+          if (cursor || (r.state === 'Completed' && current.issue)) {
+            if (cursor) current.cursor = cursor
+            if (r.state === 'Completed') delete current.issue
+            this.db.put('flow', current)
+          }
+        } else if (r.state !== 'Cancelled') this.pause(f.id, r.issue, r)
+        if (r.state === 'Completed' || r.state === 'Cancelled')
+          this.db.log(r.state === 'Completed' ? 'done' : 'info', 'Automation run', '', f.appId, {
+            facts: { source: 'flow', flow: f.id, run: r.id, stopped: r.state === 'Cancelled' },
+          })
         this.db.db
           .prepare(
             "DELETE FROM records WHERE kind='execution' AND app=? AND id NOT IN (SELECT id FROM records WHERE kind='execution' AND app=? ORDER BY at DESC LIMIT 300)",

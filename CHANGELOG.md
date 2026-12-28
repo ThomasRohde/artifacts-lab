@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.0) · 28 December 2026
+
+* Select a warning in the Library, an app’s window or a Windows alert to open the corresponding issue. Cancellations are neutral. A successful retry clears only the matching issue.
+* Review approvals, stop running work and filter recent history. Expand grouped checks or open Diagnostics for individual events and safe copies.
+* Keep obsolete schedules paused in Settings, where they can be removed with confirmation.
+* Add [`lab.app.attention`](docs/sdk.md#reporting-an-issue) for app-reported problems with fixed reasons, scoped consent and a recovery signal.
+
 ## [2.1.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.1.1) · 28 December 2026
 
 * Give the Windows Start shortcut and taskbar window a consistent Artifacts Lab name, icon and identity from installation onward.

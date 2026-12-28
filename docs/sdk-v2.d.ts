@@ -495,6 +495,8 @@ interface Lab {
 interface Lab_app {
  /** Application details · app.info v1 */
  info(options?: LabOptions): Promise<{ id: string; name: string; version: number; profile: string; theme: "light" | "dark"; preview: boolean }>
+ /** Report an app issue · app.attention v1 */
+ attention(input: { reason: "sync" | "device" | "files" | "review"; active: boolean }, options?: LabOptions): Promise<null>
  /** Close this window · app.close v1 */
  close(options?: LabOptions): Promise<null>
 }

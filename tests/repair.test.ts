@@ -23,7 +23,6 @@ function harness(t: TestContext, capture: () => Promise<undefined> = async () =>
     dir: resolve('src/sdk'),
     check: async () => ['fixture mount'],
     changed: noop,
-    attention: noop,
     stream: noop,
     capture,
     refresh: async () => {},

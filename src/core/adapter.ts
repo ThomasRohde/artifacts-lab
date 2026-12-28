@@ -53,7 +53,6 @@ export type Hooks = {
   startAtLogin?: () => boolean
   simulated?: (method: string) => void
   changed: () => void
-  attention: (title: string, body: string) => void
   approvals: () => void
   storage: (appId: string, scope: Scope, key: string) => void
   accessChanged?: (appId?: string) => void
@@ -71,6 +70,8 @@ export type Request = {
   key: number
   connection?: Connection
   // Trusted preflight state, never copied from guest input.
+  task?: string
+  declined?: boolean
   endpoint?: string
   volume?: import('../devices/windows').Volume
   action?: string

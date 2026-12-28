@@ -592,9 +592,9 @@ function Run({ r }: { r: Execution }) {
     </details>
   )
 }
-export function Automations() {
+export function Automations({ initial }: { initial?: string }) {
   const { s, go } = useLab(),
-    [selected, pick] = useState(''),
+    [selected, pick] = useState(initial || ''),
     [editing, edit] = useState(false),
     [remove, ask] = useState('')
   const f = s.flows.find((x) => x.id === selected) || (selected === 'new' ? undefined : s.flows[0])
@@ -604,6 +604,7 @@ export function Automations() {
     busy = running(runs[0]),
     allowed = s.policy.background
   const proposals = s.approvals.filter((a) => a.job === f?.id && a.background)
+  const incident = f && s.issues.find((i) => i.flow === f.id && i.severity !== 'approval')
   return (
     <main className="scroll">
       <div className="page manage automation">
@@ -690,7 +691,11 @@ export function Automations() {
                         <b>{x.name}</b>
                         <small>{x.enabled ? describeTrigger(x.trigger) : 'Paused'}</small>
                       </div>
-                      <i className={x.issue ? 'warning' : x.enabled ? 'on' : ''} />
+                      <i
+                        className={
+                          s.issues.find((i) => i.flow === x.id)?.severity ?? (x.enabled ? 'on' : '')
+                        }
+                      />
                     </button>
                   ))}
                 </div>
@@ -739,7 +744,17 @@ export function Automations() {
                           </button>
                         </div>
                       )}
-                      {f.issue && <p className="warn">{f.issue}</p>}
+                      {incident && (
+                        <p className="warn">
+                          {incident.impact} {incident.next}{' '}
+                          <button
+                            className="link"
+                            onClick={() => go('Activity', f.appId, 'issue:' + incident.id)}
+                          >
+                            View issue
+                          </button>
+                        </p>
+                      )}
                       <div className="flowPath">
                         <div className="pathRow">
                           <span className="node">

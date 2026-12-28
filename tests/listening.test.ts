@@ -148,6 +148,18 @@ function media(overrides: Partial<MediaHost> = {}): MediaHost {
     ...overrides,
   }
 }
+test('an empty audio picker leaves a cancellation record without raising an issue', async (t) => {
+  const x = platform('Personal', undefined, { media: media(), native: async () => [] })
+  t.after(x.close)
+  const v = x.view(x.install(fields))
+  assert.deepEqual(await v.request('audio.pick'), [])
+  assert.deepEqual(x.db.activity.current(), [])
+  assert.equal(
+    x.db.activity.page({ view: 'diagnostics', outcome: 'Cancelled' }).items[0].capability,
+    'audio.pick',
+  )
+})
+
 test('player seeks require a paused current item, same window, exact position and fresh confirmation', async (t) => {
   let moved = 0
   const host = media({

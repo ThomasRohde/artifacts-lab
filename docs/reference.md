@@ -13,7 +13,7 @@ Examples show input shape. Use real IDs from discovery, current dates and handle
 - [Intelligence](#intelligence) (18)
 - [Productivity](#productivity) (11)
 - [Files and documents](#files-and-documents) (11)
-- [This computer](#this-computer) (24)
+- [This computer](#this-computer) (25)
 - [Online services](#online-services) (6)
 - [Connected devices](#connected-devices) (3)
 - [Application data](#application-data) (25)
@@ -733,6 +733,7 @@ await lab.files.removable()
 | Operation | Method | Access | Effect | Billing |
 | --- | --- | --- | --- | --- |
 | [Application details](#labappinfo) | `lab.app.info` | App scope | read | none |
+| [Report an app issue](#labappattention) | `lab.app.attention` | Review | local | none |
 | [Device resources](#labsystemresources) | `lab.system.resources` | Everyday access | read | none |
 | [Show a notification](#labnotificationsshow) | `lab.notifications.show` | Everyday access | local | none |
 | [Window state](#labwindowstate) | `lab.window.state` | Everyday access | read | none |
@@ -771,6 +772,21 @@ await lab.app.info()
 - Lab · Local profile
 - App scope · This app · private data
 - Isolated app state · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.app.attention
+
+**Report an app issue** · `app.attention` revision 1 · Declare in the manifest
+
+Raise or resolve an app-specific warning. Use only for problems Lab cannot detect. Set active to false on recovery. Lab supplies the wording and opens this app for review.
+
+```ts
+await lab.app.attention({ reason: 'sync', active: true })
+```
+
+- Offline option · Foreground only
+- Lab · Local profile
+- Review · This app · sensitive data
+- Simulated unless explicitly reviewed · One per reason. Up to six new reports per minute. Installed app only.
 
 ### lab.system.resources
 

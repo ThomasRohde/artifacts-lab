@@ -1,3 +1,4 @@
+import { reportReasons } from '../shared/activity'
 import { define as cap } from './definition'
 import {
   obj,
@@ -134,6 +135,20 @@ export const basics = [
     empty,
     obj({ id, name: str, version: count, profile: str, theme: one('light', 'dark'), preview: bool }),
     {},
+  ),
+  cap(
+    'app.attention',
+    'Report an app issue',
+    'Raise or resolve an app-specific warning. Use only for problems Lab cannot detect. Set active to false on recovery. Lab supplies the wording and opens this app for review.',
+    obj({ reason: one(...reportReasons), active: bool }),
+    nothing,
+    { reason: 'sync', active: true },
+    {
+      access: 'review',
+      effect: 'local',
+      limits: 'One per reason. Up to six new reports per minute. Installed app only.',
+      fixture: null,
+    },
   ),
   cap(
     'capabilities.list',

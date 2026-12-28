@@ -19,12 +19,13 @@ import {
   FlaskConical,
   X,
 } from 'lucide-react'
-import { needsAttention, type Snapshot, emptyDraft, type ShellEvent } from '../shared/types'
+import { type Snapshot, emptyDraft, type ShellEvent } from '../shared/types'
 import { developmentRoute, type AgentSettings } from '../shared/agent'
 import { Context, Art, Glyph, call, available, changed, Spin, type Page, type Panel } from './common'
 import { Library } from './Library'
 import { Studio } from './Studio'
-import { Connections, Activity, Settings } from './Manage'
+import { Connections, Settings } from './Manage'
+import { Activity } from './Activity'
 import { Frame } from './Frame'
 import { Dialogs } from './Dialogs'
 import './base.css'
@@ -41,6 +42,7 @@ const nav = {
 function App() {
   const [s, set] = useState<Snapshot>(),
     [page, setPage] = useState<Page>('Library'),
+    [focus, focusOn] = useState<{ target?: string; key: number }>({ key: 0 }),
     [services, showServices] = useState(false),
     [permissions, showPermissions] = useState(false),
     [current, pick] = useState(''),
@@ -89,7 +91,10 @@ function App() {
         next === 'Connections' && (dialog === 'permissions' || dialog === 'permissionsList'),
       )
       showServices(next === 'Connections' && dialog === 'services')
-      pop(dialog === 'permissionsList' || dialog === 'services' ? undefined : dialog, id)
+      const link =
+        dialog?.startsWith('issue:') || dialog?.startsWith('flow:') || dialog?.startsWith('history:')
+      focusOn((x) => ({ target: link ? dialog : undefined, key: x.key + 1 }))
+      pop(link || dialog === 'permissionsList' || dialog === 'services' ? undefined : dialog, id)
     },
     [pop],
   )
@@ -160,13 +165,8 @@ function App() {
         <Spin />
       </div>
     )
-  const attention =
-    s.activity.some((x) =>
-      needsAttention(
-        x,
-        s.projects.find((p) => p.id === x.appId),
-      ),
-    ) || s.approvals.length > 0
+  const attention = s.issues.length,
+    firstIssue = s.issues[0]
   const profile = s.policy.profile
   function navButton(label: Page) {
     const Icon = nav[label]
@@ -175,7 +175,10 @@ function App() {
         key={label}
         aria-current={label === page ? 'page' : undefined}
         aria-label={label}
-        title={label}
+        title={label === 'Activity' && attention ? 'Activity · ' + attention + ' to review' : label}
+        aria-description={
+          label === 'Activity' && attention ? attention + ' to review, ' + firstIssue.title : undefined
+        }
         className={label === page ? 'selected' : ''}
         onClick={() => {
           if (label === 'Studio' && !apps.length) {
@@ -186,7 +189,11 @@ function App() {
       >
         <Icon size={20} />
         {expanded && <span>{label}</span>}
-        {label === 'Activity' && attention && <i className="dot" />}
+        {label === 'Activity' && attention > 0 && (
+          <span aria-hidden="true" className={'attentionCount ' + firstIssue.severity}>
+            {attention > 99 ? '99+' : attention}
+          </span>
+        )}
         {label === 'Studio' && apps.some((x) => x.active) && <i className="dot blue" />}
       </button>
     )
@@ -306,9 +313,9 @@ function App() {
               services={services}
             />
           ) : page === 'Automations' ? (
-            <Automations />
+            <Automations key={focus.key} initial={focus.target?.slice(5)} />
           ) : page === 'Activity' ? (
-            <Activity key="activity" />
+            <Activity key={focus.key} target={focus.target} />
           ) : page === 'Settings' ? (
             <Settings key="settings" />
           ) : (

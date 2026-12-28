@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot\ui-automation.ps1"
 $repo=Split-Path $PSScriptRoot -Parent
 $build=Get-Content -LiteralPath "$repo\out\build.json" -Raw | ConvertFrom-Json
-$previous='2.1.0'
+$previous='2.1.1'
 if($build.version -eq $previous -or !$build.githubRelease){throw 'Build a GitHub patch first.'}
 $fixture=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-patch-$([guid]::NewGuid().ToString('N'))")
 $priorEnv=$env:ARTIFACTS_LAB_TEST_ROOT

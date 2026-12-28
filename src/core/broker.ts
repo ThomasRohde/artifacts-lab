@@ -1,3 +1,4 @@
+import type { ActivityFacts, RunningAction } from '../shared/activity'
 import { canReviewInPreview, playgroundId } from '../shared/explore'
 import { serviceIds } from '../contracts/services'
 import { Services } from './services'
@@ -38,18 +39,50 @@ import type {
   Dependency,
 } from './adapter'
 export type { Caller }
+
+// Native pickers have existing nullable return contracts. Preserve those
+// values for the guest while recording a neutral cancellation in the host.
+function cancelledPicker(id: string, output: unknown) {
+  switch (id) {
+    case 'files.pick':
+    case 'files.folder.pick':
+      return output === null
+    case 'files.save':
+      return output === false
+    case 'audio.pick':
+      return Array.isArray(output) && output.length === 0
+    default:
+      return false
+  }
+}
 type Pending = {
   record: Approval
   caller: Caller
   current: () => void
   finish: (approved: boolean) => void
 }
-type Flight = { abort: AbortController; app: string; dependencies: Dependency[]; window: number }
+type Flight = {
+  visible?: RunningAction
+  abort: AbortController
+  app: string
+  dependencies: Dependency[]
+  window: number
+}
 export class Broker {
   private pending = new Map<string, Pending>()
   private temporary = new Map<number, string>()
   private running = new Map<string, Flight>()
-  private readingLog = new Map<string, number>()
+  operations() {
+    return [...this.running.values()].flatMap((f) => (f.visible ? [f.visible] : []))
+  }
+  stopOperation(id: string) {
+    for (const f of this.running.values())
+      if (f.visible?.id === id) {
+        f.abort.abort(new CapabilityError('CANCELLED'))
+        return
+      }
+    throw Error('This operation has already finished.')
+  }
   private adapters = new Map<string, Adapter>()
   private reviewing?: { id: string; signal: AbortSignal }
   private scenarios = new Map<string, string>()
@@ -290,6 +323,10 @@ export class Broker {
   revoke(id: string, preserveAccount = false) {
     const g = this.db.require('grant', id)
     this.db.delete('grant', id)
+    if (g.capability === 'app.attention') this.db.activity.clearReport(g.appId, g.resource)
+    this.db.log('info', 'Access revoked', '', g.appId, {
+      facts: { source: 'permission', capability: g.capability },
+    })
     if (!preserveAccount && g.connection && g.capability)
       this.db.db
         .prepare('DELETE FROM settings WHERE id=? AND value=?')
@@ -349,8 +386,9 @@ export class Broker {
           : choice === 'yolo'
             ? 'YOLO enabled for this window'
             : 'Permission saved',
-      a.summary,
+      a.capability || '',
       a.appId,
+      { facts: { source: 'permission', capability: a.capability, preview: a.preview } },
     )
     this.hooks.changed()
   }
@@ -615,6 +653,9 @@ export class Broker {
       id = c.appId
     if (d.access === 'private' && !p.confirm && !a.metered) return
     if (d.id === 'documents.extract' && !r.input.handle) return
+    // Clearing a fixed report can only update this caller’s app-report slot.
+    // It never touches host incidents or an approval, even with no saved grant.
+    if (d.id === 'app.attention' && r.input.active === false && c.target === 'installed') return
     if (!c.ifGranted && p.trustedPicker && c.target === 'installed' && c.focused() && c.activated?.())
       return
     const project = id === playgroundId ? undefined : this.db.require('project', id)
@@ -664,7 +705,10 @@ export class Broker {
       if (!a.background) this.hooks.approvals()
     })
     c.signal.throwIfAborted()
-    if (!ok) stop('DENIED')
+    if (!ok) {
+      r.declined = true
+      stop('DENIED')
+    }
   }
   private resolve(r: Request, adapter: Adapter) {
     if (
@@ -683,7 +727,25 @@ export class Broker {
     if (!adapter) stop('UNSUPPORTED')
     if (c.ifGranted && (d.effect !== 'read' || d.access === 'choose' || d.id === 'connections.connect'))
       stop('INVALID', 'Quiet checks only support reads without pickers.')
-    const manifest = this.check(c, d)
+    let manifest: Manifest
+    try {
+      manifest = this.check(c, d)
+    } catch (e) {
+      if (
+        c.target === 'installed' &&
+        e instanceof CapabilityError &&
+        (e.code === 'DENIED' || e.code === 'POLICY') &&
+        this.db.get('project', c.appId)
+      ) {
+        // An undeclared or policy-blocked call is an audit event. Retrying
+        // inside the app cannot change this policy.
+        this.db.log('error', d.name, d.id + ' · ' + e.code, c.appId, {
+          facts: { source: 'capability', capability: id, code: e.code, nested: true },
+        })
+        this.hooks.changed()
+      }
+      throw e
+    }
     try {
       safeJSON(input)
       validate(d.input, input, 'lab.' + d.path)
@@ -719,7 +781,71 @@ export class Broker {
         for (const dep of f.dependencies) dep.current()
       },
     }
-    let audited = false
+    let audited = false,
+      requested: string | undefined
+    let visibleTimer: ReturnType<typeof setTimeout> | undefined
+    // Keep an early selection failure separate from a failure *after*
+    // binding to a specific physical endpoint, file grant or account.
+    const trace = (code?: ActivityFacts['code']) => {
+      const i = r.input
+      const requestedScope = opaque(
+        c.workflow,
+        requested,
+        i.device,
+        i.action,
+        i.connection,
+        i.source,
+        i.route,
+        i.handle,
+        i.folder,
+        i.path,
+        i.url,
+        i.drive,
+        i.session,
+        i.capability,
+        i.dataset,
+        i.provider,
+        i.collection,
+        i.repository,
+        i.resource,
+        i.id,
+        i.key,
+        d.effect !== 'read' ? i.input?.action : undefined,
+      )
+      const operation = opaque(requestedScope, r.action || r.connection?.id, r.endpoint)
+      const facts: ActivityFacts = {
+        source: 'capability',
+        capability: id,
+        code,
+        preview: scope === 'preview',
+        nested: !!(
+          c.workflow ||
+          c.chain?.length ||
+          c.appId === playgroundId ||
+          id === 'app.attention' ||
+          (id === 'notifications.show' && code === 'DENIED' && !this.db.settings().notifications)
+        ),
+        quiet: c.ifGranted,
+        flow: c.job,
+        scope: audited ? operation : requestedScope,
+        task: r.task,
+        dispatched:
+          audited &&
+          (d.effect === 'external' ||
+            d.effect === 'transfer' ||
+            d.effect === 'destructive' ||
+            d.billing === 'metered'),
+      }
+      if (!code) facts.selection = requestedScope
+      this.db.log(
+        !code ? 'done' : code === 'CANCELLED' ? 'info' : 'error',
+        d.name,
+        d.id + (code ? ' · ' + code : ''),
+        c.appId,
+        { facts },
+      )
+      this.hooks.changed()
+    }
     try {
       let value: unknown
       const external =
@@ -750,19 +876,13 @@ export class Broker {
           this.hooks.changed()
         }
         if (adapter.connections && !id.endsWith('.sources')) {
-          r.connection = await this.select(
-            caller,
-            d,
-            this.offers(d, c.appId),
+          requested =
             id === 'devices.command' || id === 'devices.read'
               ? r.input.device
               : id === 'services.invoke'
                 ? r.input.action
-                : r.input.connection ||
-                  r.input.source ||
-                  r.input.route ||
-                  adapter.defaultConnection?.(r),
-          )
+                : r.input.connection || r.input.source || r.input.route || adapter.defaultConnection?.(r)
+          r.connection = await this.select(caller, d, this.offers(d, c.appId), requested)
         }
         if (adapter.prepare) {
           await adapter.prepare(r)
@@ -787,7 +907,23 @@ export class Broker {
         if (this.permission(r, this.resolve(r, adapter)).action !== approval.action) stop('CHANGED')
         c.retain?.(dependency)
         caller.onDispatch?.(!!approval.metered)
-        audited = external
+        audited = external && id !== 'app.attention'
+        if (
+          external &&
+          !c.workflow &&
+          !c.chain?.length &&
+          scope === 'installed' &&
+          d.effect === 'read' &&
+          !approval.metered
+        ) {
+          const at = Date.now()
+          visibleTimer = setTimeout(() => {
+            if (!signal.aborted) {
+              f.visible = { id: randomUUID(), appId: c.appId, at, title: d.name }
+              this.hooks.changed()
+            }
+          }, 1500)
+        }
         value = await adapter.execute(r)
         this.check(caller, d)
       }
@@ -796,21 +932,7 @@ export class Broker {
         const output = JSON.parse(JSON.stringify(value === undefined ? null : value))
         safeJSON(output, 4500000)
         validate(d.output, output, 'Response')
-        if (audited && id === 'devices.read' && c.ifGranted) {
-          // A live display can sample every few seconds. Keep successes visible without
-          // inserting an unbounded activity stream. Failures are always recorded.
-          const k = r.action || ''
-          const now = Date.now()
-          if ((this.readingLog.get(k) || 0) > now - 60000) audited = false
-          else {
-            if (this.readingLog.size >= 256) this.readingLog.clear()
-            this.readingLog.set(k, now)
-          }
-        }
-        if (audited) {
-          this.db.log('done', d.name, d.id, c.appId)
-          this.hooks.changed()
-        }
+        if (audited) trace(cancelledPicker(id, output) ? 'CANCELLED' : undefined)
         return output
       } catch (e) {
         stop('BAD_RESPONSE', redact(e))
@@ -818,13 +940,17 @@ export class Broker {
     } catch (error) {
       const e = signal.aborted ? signal.reason : error
       const fault = errorOf(e, redact(e))
-      if (audited && (c.appId === playgroundId || this.db.get('project', c.appId))) {
-        this.db.log('error', d.name, d.id + ' · ' + fault.code, c.appId)
-        this.hooks.changed()
-      }
+      if (
+        !r.declined &&
+        (audited || (scope === 'installed' && d.access !== 'private')) &&
+        (c.appId === playgroundId || this.db.get('project', c.appId))
+      )
+        trace(fault.code)
       throw fault
     } finally {
+      clearTimeout(visibleTimer)
       this.running.delete(tag)
+      if (f.visible) this.hooks.changed()
     }
   }
   async call(c: Caller, method: string, args: unknown[]): Promise<any> {
@@ -852,6 +978,8 @@ export class Broker {
   }
   manage(id: string, action: 'cancel' | 'toggle' | 'run' | 'remove') {
     if (action !== 'remove') stop('VERSION', 'Review and recreate this legacy schedule.')
+    const job = this.db.require('job', id)
+    if (job.busy || job.enabled) stop('DENIED', 'Only a paused previous schedule can be removed.')
     this.db.delete('job', id)
     this.hooks.changed()
   }

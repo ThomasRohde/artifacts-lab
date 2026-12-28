@@ -1,27 +1,21 @@
 import { ServiceHub } from './ServiceHub'
-import { RuntimeActivity } from './Accounts'
 import { Published, FileAccess } from './Published'
 import { useState } from 'react'
 import {
-  ArrowUpRight,
-  Check,
   LockKeyhole,
-  Square,
   Plus,
   RefreshCw,
   ShieldCheck,
   Trash2,
-  X,
   KeyRound,
   Clock3,
   Power,
-  Activity as Pulse,
   ArchiveRestore,
   Server,
   ExternalLink,
 } from 'lucide-react'
 import { developmentRoute, selectedModel, names, providers, type Provider } from '../shared/agent'
-import { needsAttention, type Project, type Activity as Entry, type Job } from '../shared/types'
+import type { Project, Job } from '../shared/types'
 import {
   actionName,
   useLab,
@@ -41,7 +35,6 @@ import {
 } from './common'
 import { everyday } from '../shared/capabilities'
 import { LocalSettings, AppAccess } from './Access'
-import { Approve } from './Dialogs'
 import './manage.css'
 function Secret() {
   const { s } = useLab(),
@@ -531,169 +524,40 @@ export function Connections({ permissions, services }: { permissions: boolean; s
     </main>
   )
 }
-function JobRow({ j }: { j: Job }) {
-  const { s, go } = useLab(),
-    app = s.projects.find((p) => p.id === j.appId)
-  const run = (action: 'run' | 'cancel' | 'toggle' | 'remove') => call('job', { id: j.id, action })
+function PreviousSchedule({ j }: { j: Job }) {
+  const { s, toast } = useLab(),
+    [confirm, ask] = useState(false)
+  const p = s.projects.find((x) => x.id === j.appId)
   return (
     <div className="row">
-      <Clock3 size={18} />
+      <Clock3 size={17} />
       <div className="grow">
-        <b>{j.name}</b>{' '}
-        <span className="tag">
-          {j.blocked ? 'Needs approval' : j.busy ? 'Running' : j.enabled ? 'Enabled' : 'Paused'}
-        </span>
-        <small>
-          {app?.manifest.name} · {actionName('tool/' + j.server + '/' + j.tool)} ·{' '}
-          {j.trigger === 'interval' ? 'Every ' + j.minutes + ' min' : j.trigger}
-          {j.last ? ' · Last ' + date(j.last) : ''}
-        </small>
-        {j.error && <p className="errorText">{j.error}</p>}
-      </div>
-      <div className="actions">
-        <Glyph label="Open Studio" icon={ArrowUpRight} onClick={() => go('Studio', j.appId)} />
-        <Glyph icon={Trash2} label="Remove job" onClick={() => run('remove')} />
-      </div>
-    </div>
-  )
-}
-function EventRow({ x }: { x: Entry }) {
-  const { s, go, refresh } = useLab(),
-    p = available(s).find((p) => p.id === x.appId)
-  const active = x.kind === 'running',
-    failed = needsAttention(x, p)
-  const retry = async () => {
-    if (!p) return
-    if (x.job && s.jobs.some((j) => j.id === x.job)) {
-      await call('job', { id: x.job, action: 'run' })
-      return
-    }
-    if (x.turn) {
-      await call('reviewTurn', { id: p.id, session: p.sessionId, turn: x.turn })
-      await refresh()
-    }
-    go('Studio', p.id)
-  }
-  return (
-    <div className="row event">
-      {active ? <Spin /> : p ? <Art m={display(p)} size={33} /> : <Pulse size={18} />}
-      <div className="grow">
-        <b>{x.title}</b>
-        <small>
-          {date(x.at)} {p ? ' · ' + p.manifest.name : ''}
-        </small>
-        {!!x.detail && (
-          <details open={failed}>
-            <summary>Details</summary>
-            <pre className="log">{x.detail}</pre>
-          </details>
+        <b>{j.name}</b>
+        <small>{p ? display(p).name : 'Application'} · Paused</small>
+        {confirm && (
+          <p>Remove this schedule permanently? The app and its saved data will stay in place.</p>
         )}
       </div>
-      {p && (
+      {confirm ? (
         <div className="actions">
-          {active && x.turn && (
-            <button className="secondary" onClick={() => call('cancel', p.id)}>
-              <Square />
-              Stop
-            </button>
-          )}
-          {failed && (x.turn || x.job) && (
-            <button className="secondary" onClick={retry}>
-              {x.job ? 'Retry' : 'Review & retry'}
-            </button>
-          )}
-          <Glyph icon={ArrowUpRight} label="Open in Studio" onClick={() => go('Studio', p.id)} />
+          <button onClick={() => ask(false)}>Cancel</button>
+          <button
+            className="danger"
+            onClick={async () => {
+              await call('job', { id: j.id, action: 'remove' })
+              toast('Schedule removed.')
+            }}
+          >
+            Remove permanently
+          </button>
         </div>
+      ) : (
+        <button className="secondary" onClick={() => ask(true)}>
+          <Trash2 />
+          Remove schedule
+        </button>
       )}
-      {failed && <Glyph icon={X} label="Dismiss failure" onClick={() => call('dismiss', x.id)} />}
     </div>
-  )
-}
-export function Activity() {
-  const { s, go } = useLab()
-  const failures = s.activity.filter((x) =>
-      needsAttention(
-        x,
-        s.projects.find((p) => p.id === x.appId),
-      ),
-    ),
-    active = s.activity.filter((x) => x.kind === 'running'),
-    rest = s.activity.filter((x) => x.kind !== 'running' && !failures.includes(x))
-  return (
-    <main className="scroll">
-      <div className="page manage">
-        <Heading title="Activity">
-          <small>
-            {s.policy.profile} · {active.length + s.executions.filter((e) => !e.end).length} running
-          </small>
-        </Heading>
-        {!!s.approvals.length && (
-          <section className="group">
-            <h2>Approvals</h2>
-            {s.approvals.map((a) => (
-              <Approve key={a.id} a={a} />
-            ))}
-          </section>
-        )}
-        <RuntimeActivity />
-        {!!failures.length && (
-          <section className="group">
-            <h2>Needs attention</h2>
-            {failures.map((x) => (
-              <EventRow key={x.id} x={x} />
-            ))}
-          </section>
-        )}
-        {!!active.length && (
-          <section className="group">
-            <h2>Running</h2>
-            {active.map((x) => (
-              <EventRow key={x.id} x={x} />
-            ))}
-          </section>
-        )}
-        {!!s.flows.length && (
-          <section className="group">
-            <div className="row">
-              <div className="grow">
-                <h2>Automations</h2>
-                <small>
-                  {s.flows.filter((x) => x.enabled).length} enabled ·{' '}
-                  {s.executions.filter((x) => !x.end).length} running
-                </small>
-              </div>
-              <button className="secondary" onClick={() => go('Automations')}>
-                View runs
-              </button>
-            </div>
-          </section>
-        )}
-        {!!s.jobs.length && (
-          <section className="group">
-            <h2>Previous schedules · paused for migration</h2>
-            {s.jobs.map((j) => (
-              <JobRow key={j.id} j={j} />
-            ))}
-          </section>
-        )}
-        {rest.length ? (
-          <section className="group">
-            <h2>Recent activity</h2>
-            {rest.map((x) => (
-              <EventRow key={x.id} x={x} />
-            ))}
-          </section>
-        ) : !s.approvals.length &&
-          !active.length &&
-          !failures.length &&
-          !s.flows.length &&
-          !s.jobs.length ? (
-          <Empty icon={Check} title="All caught up">
-            Requests, approvals and background jobs appear here.
-          </Empty>
-        ) : null}
-      </div>
-    </main>
   )
 }
 function Updates() {
@@ -885,7 +749,10 @@ export function Settings() {
             />
           </label>
           <label className="row">
-            <b>Notify on failure or approval</b>
+            <div className="grow">
+              <b>Windows notifications</b>
+              <small>New issues, approvals and permitted app notifications</small>
+            </div>
             <input
               type="checkbox"
               checked={s.settings.notifications}
@@ -894,6 +761,17 @@ export function Settings() {
           </label>
         </section>
         <LocalSettings />
+        {s.jobs.some((j) => !j.enabled && !j.busy) && (
+          <details className="group previousSchedules">
+            <summary>Previous schedules</summary>
+            <small>These schedules are paused. To run one again, recreate it in Automations.</small>
+            {s.jobs
+              .filter((j) => !j.enabled && !j.busy)
+              .map((j) => (
+                <PreviousSchedule key={j.id} j={j} />
+              ))}
+          </details>
+        )}
         {!!archived.length && (
           <section className="group">
             <h2>Archived apps</h2>

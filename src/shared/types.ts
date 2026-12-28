@@ -171,19 +171,9 @@ export type Activity = {
   title: string
   detail: string
   kind: 'done' | 'error' | 'running' | 'info'
+  facts?: import('./activity').ActivityFacts
   job?: string
   turn?: string
-}
-// Previous versions' errors remain in history, but a successful install resolves
-// those badges. Job failures have their own lifetime, independent of an install.
-export function needsAttention(event: Activity, project?: Project) {
-  return (
-    event.kind === 'error' &&
-    (!!event.job ||
-      !project?.installed ||
-      event.appId !== project.id ||
-      event.at >= project.installed.at)
-  )
 }
 export type Retention = { historyDays: 30 | 60 | 90 | 365; previewDays: 7 | 14 | 30 | 90 }
 export const defaults: Retention = { historyDays: 30, previewDays: 7 }
@@ -210,7 +200,7 @@ export type Settings = {
 export type Snapshot = {
   services: ServiceState
   credentials: Credential[]
-  tasks: RuntimeTask[]
+  tasks: Pick<RuntimeTask, 'id' | 'at' | 'appId' | 'end' | 'status' | 'calls' | 'images'>[]
   publications: Array<{
     owner: string
     app: string
@@ -249,6 +239,10 @@ export type Snapshot = {
   login: { available: boolean; enabled: boolean }
   approvals: Approval[]
   activity: Activity[]
+  issues: import('./activity').Issue[]
+  activityRevision: number
+  operations: import('./activity').RunningAction[]
+  builds: (import('./activity').RunningAction & { steps: number })[]
   scenarios: Record<string, string>
   realPreview?: string
   openIds: string[]
@@ -361,7 +355,11 @@ export type ActionMap = {
     },
     void,
   ]
+  history: [import('./activity').ActivityQuery, import('./activity').ActivityPage]
+  acknowledge: [string, void]
   dismiss: [string, void]
+  restoreIssue: [string, void]
+  stopOperation: [string, void]
   copy: [string, void]
   providerHelp: [Provider, void]
   rememberWindow: [{ id: string; enabled: boolean }, void]

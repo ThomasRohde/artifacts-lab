@@ -28,7 +28,6 @@ export function platform(
   const noop = () => {}
   const broker = new Broker(db, mcp, gateway, {
     changed: noop,
-    attention: noop,
     approvals: noop,
     storage: noop,
     native: async () => null,

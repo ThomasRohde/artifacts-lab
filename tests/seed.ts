@@ -51,7 +51,6 @@ if (process.argv[2] === 'create') {
   const broker = new Broker(db, mcp, new Gateway(join(root, 'testing'), db.policy), {
     storage: noop,
     changed: noop,
-    attention: noop,
     approvals: noop,
     native: async () => null,
   })

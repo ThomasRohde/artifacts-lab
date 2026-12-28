@@ -111,6 +111,12 @@
 .flowList i.on {
   background: var(--green);
 }
+.flowList i.error {
+  background: var(--red);
+}
+.flowList i.approval {
+  background: var(--blueText);
+}
 .flowList i.warning {
   background: var(--orange);
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { KeyRound, Trash2, Plus, ShieldCheck, Square, CircleDot, ImagePlus } from 'lucide-react'
-import { Modal, useLab, call, Glyph, date, display } from './common'
+import { KeyRound, Trash2, Plus, ShieldCheck, ImagePlus } from 'lucide-react'
+import { Modal, useLab, call, Glyph } from './common'
 import { serviceNames, type ServiceType, type Credential } from '../shared/credentials'
 const hints: Record<ServiceType, string> = {
   media:
@@ -144,44 +144,6 @@ export function AccountGroup({ kind }: { kind: ServiceType }) {
           </form>
         </Modal>
       )}
-    </section>
-  )
-}
-export function RuntimeActivity() {
-  const { s } = useLab()
-  if (!s.tasks.length) return null
-  return (
-    <section className="group">
-      <h2>Runtime AI</h2>
-      {s.tasks.slice(0, 30).map((task) => {
-        const p = s.projects.find((x) => x.id === task.appId)
-        return (
-          <details className="past" key={task.id}>
-            <summary>
-              <span className={'runTag ' + (task.status === 'Complete' ? 'Completed' : task.status)}>
-                {task.status}
-              </span>{' '}
-              {p ? display(p).name : 'Application'} · {date(task.at)} · {task.calls}{' '}
-              {task.calls === 1 ? 'request' : 'requests'}
-            </summary>
-            <p>{task.route}</p>
-            {task.timeline.map((item, k) => (
-              <div key={k} className="trace">
-                <CircleDot />
-                {item.event}
-                <small>{new Date(item.at).toLocaleTimeString()}</small>
-              </div>
-            ))}
-            {task.issue && <p className="warn">{task.issue}</p>}
-            {!task.end && (
-              <button onClick={() => call('cancelTask', task.id)}>
-                <Square />
-                Stop task
-              </button>
-            )}
-          </details>
-        )
-      })}
     </section>
   )
 }

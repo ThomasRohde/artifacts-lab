@@ -1,3 +1,4 @@
+import { reportTitles, type ReportReason } from '../shared/activity'
 import type { Adapter, Environment } from './adapter'
 import { basics } from '../contracts/basics'
 import { publicEndpoint, readPublic } from './public-data'
@@ -5,10 +6,24 @@ import { stop } from '../contracts/errors'
 import { redact } from '../agents/process'
 export function basicAdapter({ db, hooks, mcp }: Environment): Adapter {
   const times = new Map<string, number[]>()
+  const reports = new Map<string, number[]>()
   return {
     name: 'Workspace',
     ids: basics.map((d) => d.id).filter((k) => !k.startsWith('ai.usage.')),
     plan: ({ contract, input }) => {
+      if (contract.id === 'app.attention') {
+        const title = reportTitles[input.reason as ReportReason]
+        return {
+          binding: input.reason,
+          resource: input.reason,
+          label: title,
+          noYolo: true,
+          detail:
+            'Show “' +
+            title +
+            '” in Activity and on this app. Lab may send a Windows notification. The app can clear its own report on recovery.',
+        }
+      }
       if (contract.id.startsWith('web.')) {
         const url = publicEndpoint(input.url)
         return {
@@ -60,6 +75,22 @@ export function basicAdapter({ db, hooks, mcp }: Environment): Adapter {
             theme: hooks.theme?.() || 'light',
             preview: scope === 'preview',
           }
+        case 'app.attention': {
+          if (caller.target !== 'installed') stop('DENIED')
+          const reason = input.reason as ReportReason
+          if (db.activity.reportActive(id, reason) === input.active) return null
+          if (input.active) {
+            const now = Date.now(),
+              recent = (reports.get(id) || []).filter((at) => now - at < 60000)
+            if (recent.length >= 6) stop('LIMIT')
+            reports.set(id, [...recent, now])
+          }
+          db.log(input.active ? 'info' : 'done', 'App report', '', id, {
+            facts: { source: 'report', report: reason, capability: method },
+          })
+          hooks.changed()
+          return null
+        }
         case 'capabilities.list':
           return host.list(r)
         case 'capabilities.describe':

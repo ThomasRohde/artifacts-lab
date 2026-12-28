@@ -1,3 +1,4 @@
+import { ActivityLog } from './activity'
 import type { RuntimeTask } from '../shared/credentials'
 import type { Flow, Execution } from '../shared/workflow'
 import { initCollections, clearCollections, dumpData, restoreData } from './collections'
@@ -53,6 +54,7 @@ type Kinds = {
 export type Scope = 'preview' | 'installed'
 export class Registry {
   db: DatabaseSync
+  activity: ActivityLog
   constructor(public policy: Policy) {
     mkdirSync(policy.storage, { recursive: true })
     this.db = new DatabaseSync(join(policy.storage, 'library.sqlite'))
@@ -63,6 +65,27 @@ export class Registry {
    CREATE TABLE IF NOT EXISTS storage(app TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(app,scope,key));
    CREATE TABLE IF NOT EXISTS settings(id TEXT PRIMARY KEY,value TEXT NOT NULL);`)
     initCollections(this.db)
+    this.activity = new ActivityLog(this.db)
+    this.atomic(() => {
+      if (!this.activity.migrate()) return
+      // Only a current v2 flow with an outstanding failure is actionable.
+      // Previous-generation jobs and manually paused schedules stay quiet.
+      for (const f of this.all('flow')) {
+        if (f.enabled || !f.issue) continue
+        const app = this.get('project', f.appId)
+        if (!app || app.archived || app.installed?.manifest.sdkVersion !== 2) continue
+        const run = this.all('execution', f.appId).find((x) => x.flow === f.id)
+        this.put('activity', {
+          id: randomUUID(),
+          appId: f.appId,
+          at: run?.end || f.last || f.at,
+          kind: 'error',
+          title: 'Automation paused',
+          detail: '',
+          facts: { source: 'flow', flow: f.id, run: run?.id, dispatched: run?.dispatched },
+        })
+      }
+    })
     if (policy.profile === 'Personal') {
       const limits = this.settings().limits
       for (const key of switches) if (typeof limits?.[key] === 'boolean') policy[key] = limits[key]!
@@ -113,12 +136,13 @@ export class Registry {
         job.error = 'Execution interrupted. Review before retrying.'
         this.put('job', job)
       }
-    for (const item of this.all('activity'))
-      if (item.kind === 'running') {
-        item.kind = 'error'
-        item.detail = 'Interrupted. Review before retrying.'
-        this.put('activity', item)
-      }
+    for (const row of this.db.prepare("SELECT id FROM timeline WHERE outcome='Running'").all()) {
+      const item = this.require('activity', String(row.id))
+      item.kind = 'error'
+      item.detail = 'Interrupted. Review before retrying.'
+      item.facts = { source: item.turn ? 'studio' : 'host', ...item.facts, code: 'INTERRUPTED' }
+      this.put('activity', item)
+    }
     this.purge()
   }
   close() {
@@ -144,11 +168,13 @@ export class Registry {
     if (!result) throw Error('No matching ' + kind + ' in this profile.')
     return result
   }
-  put<K extends keyof Kinds>(kind: K, record: Kinds[K]) {
+  put<K extends keyof Kinds>(kind: K, record: Kinds[K]): Kinds[K] {
+    if (kind === 'activity' && !this.db.isTransaction) return this.atomic(() => this.put(kind, record))
     const app = 'appId' in record ? record.appId : kind === 'project' ? record.id : null
     this.db
       .prepare('INSERT OR REPLACE INTO records(kind,id,app,at,value) VALUES(?,?,?,?,?)')
       .run(kind, record.id, app || null, 'at' in record ? record.at : Date.now(), JSON.stringify(record))
+    if (kind === 'activity') this.activity.record(record as Activity)
     return record
   }
   delete(kind: keyof Kinds, id: string) {
@@ -253,7 +279,7 @@ export class Registry {
     title: string,
     detail = '',
     appId?: string,
-    ref?: { job?: string; turn?: string },
+    ref?: Pick<Activity, 'job' | 'turn' | 'facts'>,
   ) {
     return this.put('activity', { id: randomUUID(), kind, at: Date.now(), appId, title, detail, ...ref })
   }
@@ -457,6 +483,7 @@ export class Registry {
       this.clearData(id, 'preview')
       for (const grant of this.all('grant', id)) this.delete('grant', grant.id)
       for (const flow of this.all('flow', id)) this.delete('flow', flow.id)
+      this.activity.resolve(id, ['flow', 'capability', 'report', 'app', 'launch', 'runtime', 'overflow'])
       p.draftHash = u.source
       p.installed = u.installed
       p.manifest = old.manifest
@@ -676,6 +703,7 @@ export class Registry {
         for (const obj of this.all(kind, id)) this.delete(kind, obj.id)
       for (const share of this.all('share'))
         if (share.owner === id || share.target === id) this.delete('share', share.id)
+      this.activity.forget(id)
       if (erase) {
         this.saveWindowState(id, undefined)
         this.clearData(id, 'installed')
@@ -695,6 +723,7 @@ export class Registry {
     }
   }
   purge(now = Date.now()) {
+    this.activity.prune(now)
     const { historyDays, previewDays } = this.retention()
     for (const p of this.all('project')) {
       let newest = true

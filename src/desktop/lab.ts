@@ -1,3 +1,5 @@
+import { Notices } from '../core/notices'
+import type { Issue } from '../shared/activity'
 import { OpenSwim } from '../devices/open-swim'
 import { WindowsDevices } from '../devices/windows'
 import { WindowsMedia, nativeBinary } from '../devices/media'
@@ -91,6 +93,8 @@ export class Lab {
   private pending?: Navigate
   private dirty = false
   private started = false
+  readonly notices: Notices
+  onIssues?: (issues: Issue[]) => void
   private fileUrl = 'lab-shell://ui/index.html'
   private dist = __dirname
   private compiler = app.isPackaged
@@ -102,6 +106,7 @@ export class Lab {
     private testRoot?: string,
   ) {
     const db = (this.db = new Registry(policy))
+    this.notices = new Notices(db.activity.current())
     this.credentials = new ServiceVault(policy)
     this.vault = new Vault(policy)
     this.agents = new Gateway(join(policy.storage, 'Sessions'), policy, this.vault)
@@ -120,7 +125,6 @@ export class Lab {
           if (c.appId === id && c.target === scope && !c.wc.isDestroyed()) c.wc.send('lab:event', event)
         }),
       changed: this.changed,
-      attention: this.attention,
       simulated: (action) =>
         this.send({ kind: 'toast', text: 'Simulated ' + action + ' in preview · Windows unchanged' }),
       approvals: () => this.windows.approvals(),
@@ -162,7 +166,6 @@ export class Lab {
       check: (id, b) => this.windows.guests.check(id, b, this.theme()),
       changed: this.changed,
       stream: (m) => this.send({ kind: 'message', message: m }),
-      attention: this.attention,
       capture: (id) => this.windows.capture(id),
       refresh: (id) => this.windows.refresh(id),
     })
@@ -299,7 +302,17 @@ export class Lab {
     scenarios: this.broker.previewScenarios,
     services: this.broker.services.state(),
     credentials: this.credentials.list(),
-    tasks: this.db.all('task', undefined, 100),
+    tasks: this.db
+      .all('task', undefined, 100)
+      .map(({ id, appId, at, end, status, calls, images }) => ({
+        id,
+        appId,
+        at,
+        end,
+        status,
+        calls,
+        images,
+      })),
     settings: this.db.settings(),
     projects: this.db.all('project'),
     agents: [...this.agents.agents.values()],
@@ -315,7 +328,14 @@ export class Lab {
     executions: this.db.all('execution', undefined, 150),
     login: this.login,
     approvals: this.broker.approvals(),
-    activity: this.db.all('activity', undefined, 250),
+    activity: this.db.activity.latest(),
+    issues: this.issues(),
+    activityRevision: this.db.activity.revision,
+    operations: this.broker.operations(),
+    builds: this.studio.active.flatMap((appId) => {
+      const m = this.studio.current(appId)
+      return m ? [{ id: m.id, appId, at: m.at, title: 'Working in Studio', steps: m.events.length }] : []
+    }),
     realPreview: this.broker.realPreview,
     yolo: this.broker.yolo(),
     openIds: this.windows.openIds,
@@ -323,9 +343,9 @@ export class Lab {
     version: app.getVersion(),
     build: app.isPackaged ? 'Windows' : 'Development',
   })
-  private failure = (id: string, error: string) => {
+  private failure = (id: string, error: string, preview = false) => {
     if (!this.closing) {
-      this.db.log('error', 'Application error', redact(error), id)
+      this.db.log('error', 'Application error', redact(error), id, { facts: { source: 'app', preview } })
       this.changed()
     }
   }
@@ -338,18 +358,43 @@ export class Lab {
       setTimeout(() => {
         this.dirty = false
         if (this.closing) return
+        if (this.started) this.publishIssues()
         this.windows?.syncWindows()
         this.send({ kind: 'change' })
       }, 30)
     }
   }
-  private attention = (title: string, body: string) => {
-    if (this.closing || !this.db.settings().notifications || this.testRoot) return
-    this.notify(
-      'Artifacts Lab · ' + this.policy.profile + ' · ' + title,
-      this.policy.profile === 'Work' ? 'Review in Activity' : redact(body).slice(0, 160),
-      () => this.open({ kind: 'navigate', page: 'Activity' }),
-    )
+  issues = () => this.db.activity.current(this.broker.approvals())
+  openIssue = (id?: string) => {
+    if (this.closing) return
+    const issue = id ? this.issues().find((x) => x.id === id) : undefined
+    this.open({
+      kind: 'navigate',
+      page: 'Activity',
+      appId: issue?.appId,
+      panel: issue ? 'issue:' + issue.id : undefined,
+    })
+  }
+  private publishIssues() {
+    const issues = this.issues()
+    this.onIssues?.(issues)
+    const profile = this.policy.profile
+    this.notices.update(issues, this.db.settings().notifications, (x) => {
+      const appName =
+        x.appId && profile === 'Personal'
+          ? this.db.get('project', x.appId)?.installed?.manifest.name
+          : undefined
+      try {
+        return this.notify(
+          'Artifacts Lab · ' + profile,
+          [appName, x.title].filter(Boolean).join(' · '),
+          () => this.openIssue(x.id),
+          true,
+        )
+      } catch {
+        // The centre and tray still work when Windows doesn't accept a toast.
+      }
+    })
   }
   private setHostIdentity(window: BrowserWindow) {
     const profile = this.policy.profile
@@ -401,13 +446,18 @@ export class Lab {
     })
     void win
       .loadURL('lab-shell://guide/index.html?profile=' + this.policy.profile + '&theme=' + this.theme())
+      .then(() => {
+        if (
+          !this.closing &&
+          this.db.activity.recover(undefined, { source: 'host' }, 'Lab Guide could not open')
+        )
+          this.changed()
+      })
       .catch(() => {
         if (win.isDestroyed()) return
         win.destroy()
-        this.attention(
-          'Lab Guide could not open',
-          'Reinstall Artifacts Lab to restore the bundled guide.',
-        )
+        this.db.log('error', 'Lab Guide could not open')
+        this.changed()
       })
   }
   open = (where?: Navigate) => {
@@ -461,9 +511,14 @@ export class Lab {
       if (this.closing || host.isDestroyed() || d.reason === 'clean-exit') return
       this.db.log('error', 'Lab window interrupted', d.reason)
       host.destroy()
-      this.attention('Lab window interrupted', 'Reopen from the tray. Your saved drafts are safe.')
+      this.changed()
     })
     host.webContents.on('did-finish-load', () => {
+      if (
+        !this.closing &&
+        this.db.activity.recover(undefined, { source: 'host' }, 'Lab window interrupted')
+      )
+        this.changed()
       if (this.pending) {
         const p = this.pending
         this.pending = undefined
@@ -483,7 +538,17 @@ export class Lab {
     this.studio.pauseAll()
     const args = [...(app.isPackaged ? [] : [app.getAppPath()]), '--lab-profile=' + profile]
     const proc = spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: false })
-    proc.on('error', (e) => this.attention('Could not open ' + profile, redact(e)))
+    proc.on('spawn', () => {
+      if (
+        !this.closing &&
+        this.db.activity.recover(undefined, { source: 'host' }, 'Profile could not open')
+      )
+        this.changed()
+    })
+    proc.on('error', () => {
+      this.db.log('error', 'Profile could not open')
+      this.changed()
+    })
     proc.unref()
     this.host?.hide()
   }
@@ -976,12 +1041,20 @@ export class Lab {
       }
       this.changed()
     },
-    dismiss: (id) => {
-      const a = this.db.require('activity', id)
-      a.kind = 'info'
-      this.db.put('activity', a)
+    history: (q) => this.db.activity.page(q),
+    acknowledge: (id) => {
+      this.db.activity.change(id, 'seen')
       this.changed()
     },
+    dismiss: (id) => {
+      this.db.activity.change(id, 'dismissed')
+      this.changed()
+    },
+    restoreIssue: (id) => {
+      this.db.activity.change(id, 'open')
+      this.changed()
+    },
+    stopOperation: (id) => this.broker.stopOperation(z.string().uuid().parse(id)),
     copy: async (text) => {
       requireOption(this.policy, 'clipboard')
       await clipboard.writeText(text.slice(0, 500000))

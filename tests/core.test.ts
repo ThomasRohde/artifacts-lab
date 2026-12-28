@@ -106,8 +106,7 @@ test('preview isolated, seven-day expiry, 30-day releases and auto checkpoints, 
 })
 // Shared snapshot grants and revocation now live in composition.test.ts.
 test('real in-memory device adapter, permission denial, preview one-shot, temporary YOLO and a paused background workflow', async (t) => {
-  let attention = 0
-  const x = platform('Personal', undefined, { attention: () => attention++ })
+  const x = platform()
   t.after(x.close)
   await x.mcp.start()
   const cap = 'system.resources.read',
@@ -146,7 +145,7 @@ test('real in-memory device adapter, permission denial, preview one-shot, tempor
   a.abort.abort()
   assert.equal(x.broker.yolo().length, 0)
   await x.broker.flows.drain()
-  assert.equal(attention, 1)
+  assert.equal(x.db.activity.current(x.broker.approvals()).length, 0)
   assert.equal(x.db.all('execution', app).length, 1)
   assert.ok(x.db.read(app, 'installed', 'stats').cores > 0)
   x.broker.revoke(app + ':' + approval.action)

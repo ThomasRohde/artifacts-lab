@@ -1,6 +1,9 @@
 import { useState, useRef, type KeyboardEvent } from 'react'
 import {
   ArrowUp,
+  TriangleAlert,
+  CircleAlert,
+  ShieldCheck,
   Search,
   Sparkles,
   Ellipsis,
@@ -15,7 +18,8 @@ import {
   Crosshair,
   FileText,
 } from 'lucide-react'
-import { needsAttention, emptyDraft, type Media, type Project, type RequestDraft } from '../shared/types'
+import { issueLabel } from '../shared/activity'
+import { emptyDraft, type Media, type Project, type RequestDraft } from '../shared/types'
 import type { AgentSettings } from '../shared/agent'
 import {
   useLab,
@@ -125,31 +129,34 @@ export function Attachments({
 export function Tile({ p, draft = false }: { p: Project; draft?: boolean }) {
   const { go, s, pop } = useLab()
   const m = draft ? p.manifest : display(p)
-  const alert =
-    s.approvals.some((x) => x.appId === p.id) ||
-    s.activity.some((x) => x.appId === p.id && needsAttention(x, p))
+  const issues = s.issues.filter((x) => x.appId === p.id)
+  const alert = issues[0]
+  const Icon =
+    alert?.severity === 'approval'
+      ? ShieldCheck
+      : alert?.severity === 'error'
+        ? CircleAlert
+        : TriangleAlert
   const label =
     p.upgrade && !p.upgrade.accepted
       ? p.manifest.sdkVersion === 2
         ? 'Preview ready'
         : 'Update needed'
-      : alert
-        ? 'Needs attention'
-        : p.active
-          ? 'Working'
-          : changed(p)
-            ? 'Update ready'
-            : draft
-              ? p.draftHash
-                ? 'In Studio'
-                : 'Brief'
-              : s.openIds.includes(p.id)
-                ? 'Open'
-                : ''
+      : p.active
+        ? 'Working'
+        : changed(p)
+          ? 'Update ready'
+          : draft
+            ? p.draftHash
+              ? 'In Studio'
+              : 'Brief'
+            : s.openIds.includes(p.id)
+              ? 'Open'
+              : ''
   const menu = () => pop('menu', p.id)
   return (
     <div
-      className="tile"
+      className={alert ? 'tile affected' : 'tile'}
       onContextMenu={(e) => {
         e.preventDefault()
         menu()
@@ -168,16 +175,36 @@ export function Tile({ p, draft = false }: { p: Project; draft?: boolean }) {
       >
         <div className="tileImage">
           <Art m={m} size={64} />
-          {(alert || changed(p)) && <i className={'dot ' + (alert ? '' : 'blue')} />}
+          {!alert && changed(p) && <i className="dot blue" />}
         </div>
         <span>{m.name}</span>
-        {label && (
-          <small className={alert ? 'errorText' : ''}>
+        {!alert && label && (
+          <small>
             {p.active && <Spin />}
             {label}
           </small>
         )}
       </button>
+      {alert && (
+        <>
+          <button
+            className={'tileIssue ' + alert.severity}
+            aria-label={'Review ' + m.name + ' · ' + issueLabel(issues)}
+            aria-describedby={'why-' + p.id}
+            onClick={() => go('Activity', p.id, 'issue:' + alert.id)}
+          >
+            <span className="tileMarker">
+              <Icon size={14} strokeWidth={2.5} />
+            </span>
+            <span className="tileReason">{alert.title}</span>
+            {issues.length > 1 && <b>+{issues.length - 1}</b>}
+          </button>
+          <span className="whyIssue" role="tooltip" id={'why-' + p.id}>
+            <b>{issueLabel(issues)}</b>
+            {alert.impact} {alert.next}
+          </span>
+        </>
+      )}
       <Glyph icon={Ellipsis} label={'Manage ' + m.name} className="more" onClick={menu} />
     </div>
   )

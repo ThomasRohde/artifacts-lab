@@ -45,8 +45,14 @@ function launch(id?: string) {
   }
   if (!lab.agents.agents.size) void lab.discover()
   void lab.windows.launch(id).catch((e) => {
-    lab.db.log('error', 'Could not open application', redact(e))
-    lab.open({ kind: 'navigate', page: 'Activity' })
+    const issue = lab.db.log(
+      'error',
+      'Could not open application',
+      redact(e),
+      lab.db.get('project', id) ? id : undefined,
+    )
+    lab.changed()
+    lab.openIssue(issue.id)
   })
 }
 if (!app.requestSingleInstanceLock({ profile, id: queued || '', version: app.getVersion() })) app.quit()
@@ -74,6 +80,7 @@ else {
   app.on('before-quit', () => {
     if (lab) {
       lab.closing = true
+      lab.notices.close()
       lab.broker.flows.shutdown()
       lab.studio.pauseAll()
       for (const id of lab.studio.active) lab.studio.cancel(id)
@@ -167,18 +174,38 @@ else {
       }
       tray = new Tray(join(__dirname, 'icons', 'lab.ico'))
       lab = new Lab(policy, notifier(tray, profile, !!testRoot), isolatedRoot)
-      tray.setToolTip('Artifacts Lab · ' + profile)
       tray.on('click', () => lab.open())
-      tray.setContextMenu(
-        Menu.buildFromTemplate([
-          { label: 'Artifacts Lab · ' + profile, enabled: false },
-          { label: 'Show Library', click: () => lab.open({ kind: 'navigate', page: 'Library' }) },
-          { label: 'Activity', click: () => lab.open({ kind: 'navigate', page: 'Activity' }) },
-          { type: 'separator' },
-          { label: 'Lab Guide', click: () => lab.guide() },
-          { label: 'Quit ' + profile, click: () => app.quit() },
-        ]),
-      )
+      let signature = ''
+      lab.onIssues = (issues) => {
+        const key = JSON.stringify(issues.map((x) => [x.id, x.seen, x.severity, x.title]))
+        if (key === signature || !tray) return
+        signature = key
+        const caption = 'Artifacts Lab · ' + profile,
+          count = issues.length
+        const status = count ? ' · ' + count + ' to review' : ''
+        tray.setToolTip(caption + status + (count ? '\n' + issues[0].title : ''))
+        tray.setContextMenu(
+          Menu.buildFromTemplate([
+            { label: caption, enabled: false },
+            { label: 'Show Library', click: () => lab.open({ kind: 'navigate', page: 'Library' }) },
+            { label: 'Activity' + status, click: () => lab.openIssue() },
+            ...issues.slice(0, 4).map((x) => {
+              const name =
+                profile === 'Personal' && x.appId
+                  ? lab.db.get('project', x.appId)?.installed?.manifest.name
+                  : undefined
+              return {
+                label: [name?.slice(0, 28), x.title].filter(Boolean).join(' · ').replaceAll('&', '&&'),
+                click: () => lab.openIssue(x.id),
+              }
+            }),
+            { type: 'separator' },
+            { label: 'Lab Guide', click: () => lab.guide() },
+            { label: 'Quit ' + profile, click: () => app.quit() },
+          ]),
+        )
+      }
+      lab.onIssues(lab.issues())
       await lab.start()
       if (!process.argv.includes('--lab-background') || queued) launch(queued)
       else void lab.discover()

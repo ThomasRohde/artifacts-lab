@@ -1,5 +1,11 @@
 # Windows verification
 
+## 2.2.0 Activity and attention
+
+Run `npm run build`, `npm test` and `npm run test:attention`. The [host tests](../tests/attention.test.ts) exercise cancellation, endpoint matching, escalation, recovery, transaction rollback, legacy reconciliation, notice limits, report permissions, 12,200 history entries and isolation. The [desktop journey](../tests/attention.mjs) creates fresh profiles and covers 100%, 125% and 150% display scaling, light and dark themes, keyboard and mouse review, native app chrome, history filters, expansion, a workflow approval, cancellation, restart, successful recovery, schedule retirement, app-reported warnings and cross-profile denial. Captures stay in `.local/attention` by default. Windows notices are intercepted inside the isolated process. The test drives their callbacks without registering a test executable in Start.
+
+For a release, put the 2.1.1 public assets under `release\2.1.1`, build and sign the candidate, then run `npm run test:release` and `pwsh -NoProfile -File tests/patch-setup.ps1`. The selector and verifier used by the former come from the shipping 2.1.1 commit. The latter runs the installers against isolated Windows roots.
+
 ## 2.1.1 Windows Start and taskbar
 
 Run `npm run build`, `npm test`, `npm run apps` and `npm run test:platform` on Windows. The [identity tests](../tests/launch-links.test.ts) cover distinct profiles, development roots and test directories. The desktop [recovery test](../tests/recovery.mjs) delivers two approved test notifications across a restart. It compares the real Electron and Lab shortcut hashes before and after the test without changing them.

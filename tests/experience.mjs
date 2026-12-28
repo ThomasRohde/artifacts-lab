@@ -249,7 +249,7 @@ try {
   assert.equal(await running.locator('img').count(), 0)
   await native('markdown-running')
   await click('Settings')
-  await toggle('Device vitals').click()
+  await toggle('Devices').click()
   await until(async () => !(await state()).tools.some((t) => t.server === 'lab-device'))
   await app.close()
   d = await desktop(root)

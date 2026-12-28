@@ -176,6 +176,9 @@ export class Intelligence {
         t.status = 'Interrupted'
         t.issue = 'Check the last request before restarting. No automatic retry.'
         env.db.put('task', t)
+        env.db.log('error', 'AI task interrupted', '', t.appId, {
+          facts: { source: 'runtime', code: 'INTERRUPTED', task: t.id },
+        })
       }
   }
   private offline(app: string) {
@@ -347,6 +350,7 @@ export class Intelligence {
       images: input.images?.length || (input.image ? 1 : 0),
       timeline: [],
     }
+    r.task = job.id
     const abort = new AbortController()
     this.active.set(job.id, { abort, appId: app, scope: r.scope })
     const signal = AbortSignal.any([r.caller.signal, abort.signal])

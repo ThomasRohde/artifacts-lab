@@ -588,9 +588,8 @@ function Photo({ m, before }: { m: Media; before?: Media }) {
   )
 }
 function Diagnostics({ p }: { p: Project }) {
-  const { s, pop } = useLab(),
-    d = useData(p.id)
-  const logs = s.activity.filter((a) => a.appId === p.id)
+  const { s, pop, go } = useLab()
+  const logs = s.activity.filter((a) => a.appId === p.id).slice(0, 5)
   return (
     <Modal title="Diagnostics" wide>
       <section className="form">
@@ -603,15 +602,12 @@ function Diagnostics({ p }: { p: Project }) {
             Source
           </button>
         </div>
-        {p.failed && <pre className="log errorText">{p.failed}</pre>}
-        <h3>Latest agent request</h3>
-        {d?.messages.at(-1)?.events.map((e, i) => (
-          <div key={i}>
-            <b className={e.error ? 'errorText' : ''}>{e.title}</b>
-            {e.detail && <pre className="log">{e.detail}</pre>}
-          </div>
-        ))}
-        <h3>App log</h3>
+        <div className="line">
+          <h3 className="grow">App activity</h3>
+          <button className="secondary" onClick={() => go('Activity', p.id, 'history:' + p.id)}>
+            All diagnostics
+          </button>
+        </div>
         {logs.map((x) => (
           <div key={x.id}>
             <small>

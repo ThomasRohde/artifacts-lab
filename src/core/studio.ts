@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { opaque } from './meter'
 import { z } from 'zod'
 import type { Gateway } from '../agents'
 import { redact, rejectCredential } from '../agents/process'
@@ -60,7 +61,6 @@ type APIs = {
   stream: (m: Message) => void
   capture: (id: string) => Promise<Media | undefined>
   refresh: (id: string) => Promise<void>
-  attention: (title: string, msg: string) => void
 }
 export class StudioService {
   private controllers = new Map<string, AbortController>()
@@ -216,6 +216,8 @@ export class StudioService {
       if (!p.queue.length) p.paused = false
     }
     this.db.put('project', p)
+    if (!p.queue.length)
+      this.db.activity.recover(p.id, { source: 'queue', session: p.sessionId ?? p.id })
     this.api.changed()
     this.pump(q.id)
   }
@@ -253,10 +255,9 @@ export class StudioService {
     if (p.queue[0].media.length && !this.db.policy.attachments) {
       p.paused = true
       this.db.put('project', p)
-      this.api.attention(
-        'Queue paused',
-        'Attachments are disabled. Re-enable them or remove the queued prompt.',
-      )
+      this.db.log('error', 'Queue paused', '', id, {
+        facts: { source: 'queue', session: p.sessionId ?? id, code: 'POLICY' },
+      })
       this.api.changed()
       return
     }
@@ -264,14 +265,17 @@ export class StudioService {
     if (pending.keyId || accountReview(pending, this.gateway.agents.get(pending.provider))) {
       try {
         this.gateway.validate(pending)
-      } catch (error) {
+      } catch {
         p.paused = true
         this.db.put('project', p)
-        this.api.attention('Queue paused', redact(error))
+        this.db.log('error', 'Queue paused', '', id, {
+          facts: { source: 'queue', session: p.sessionId ?? id, code: 'CHANGED' },
+        })
         this.api.changed()
         return
       }
     }
+    this.db.activity.recover(id, { source: 'queue', session: p.sessionId ?? id })
     const request = p.queue.shift()!
     const route = request.route || p.settings
     const ctrl = new AbortController()
@@ -296,8 +300,12 @@ export class StudioService {
       this.db.put('project', p)
     })
     this.api.changed()
-    void this.execute({ ...p, settings: route }, m, ctrl).catch((e) => {
-      this.api.attention('Studio stopped', redact(e))
+    void this.execute({ ...p, settings: route }, m, ctrl).catch(() => {
+      this.db.log('error', 'Studio stopped', '', id, {
+        turn: m.id,
+        facts: { source: 'studio', scope: opaque(m.sessionId || id) },
+      })
+      this.api.changed()
     })
   }
   private context(p: Project, m: Message, current: Source) {
@@ -396,6 +404,7 @@ export class StudioService {
       id,
       {
         turn: m.id,
+        facts: { source: 'studio', scope: opaque(m.sessionId || id) },
       },
     )
     try {
@@ -534,13 +543,15 @@ export class StudioService {
         current.failed = reason
         this.db.put('project', current)
       }
-      if (!signal.aborted) this.api.attention('Studio needs attention', reason)
+      if (signal.aborted) activity.facts!.stopped = true
     } finally {
       m.finished = Date.now()
+      activity.at = m.finished
       const current = this.db.require('project', id)
       delete current.active
       if (m.stage !== 'complete' && current.queue.length) current.paused = true
       this.db.atomic(() => {
+        if (m.stage === 'complete' && m.hash) this.db.activity.resolve(id, ['build'])
         this.db.put('activity', activity)
         this.db.put('message', m)
         this.db.put('project', current)

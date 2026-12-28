@@ -2,6 +2,10 @@
 
 An app describes a capability such as reading calendar events. The host chooses how to implement it in the current profile. A contract describes the operation. A connection identifies a particular source or destination. A grant authorizes a particular use. These are three separate decisions.
 
+## Activity and attention
+
+The [broker](../src/core/broker.ts) supplies trusted operation metadata to the [classifier](../src/core/classify.ts). The profile’s [activity store](../src/core/activity.ts) indexes the sanitized event and updates current issues in the same SQLite transaction. A history query reads a bounded page in the host. Pending approvals join current issues from the broker at read time. No approval is reconstructed from history. [Notice delivery](../src/core/notices.ts) consumes the same list and can withdraw a notice without changing the underlying event. [Activity and diagnostics](activity.md) describes the user actions, correlation, retention and limits.
+
 ## Process and trust boundaries
 
 ```mermaid

@@ -1,7 +1,7 @@
 {
   "name": "artifacts-lab",
   "productName": "Artifacts Lab",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Build, preview and install local Windows apps with your choice of coding agent.",
   "private": true,
   "license": "MIT",
@@ -19,6 +19,7 @@
     "package:github": "npm run package -- --github",
     "docs": "node --import tsx scripts/reference.ts && node --import tsx scripts/handbook.ts",
     "docs:check": "node --import tsx scripts/reference.ts && node --import tsx scripts/handbook.ts --check",
+    "test:attention": "node --import tsx tests/attention.mjs",
     "test:platform": "node --import tsx tests/explorer.mjs && node --import tsx tests/service-desktop.mjs && node --import tsx tests/document-desktop.mjs && node --import tsx tests/automation.mjs && node --import tsx tests/recovery.mjs",
     "test:flagships": "npm run apps && node --import tsx tests/dashboard.mjs",
     "test:migration": "node tests/legacy-host.mjs && node --import tsx tests/migration.mjs",

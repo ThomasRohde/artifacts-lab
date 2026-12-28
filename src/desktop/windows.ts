@@ -64,7 +64,7 @@ type Hooks = {
   changed: () => void
   send: (event: ShellEvent) => void
   open: (e: Extract<ShellEvent, { kind: 'navigate' }>) => void
-  failure: (appId: string, detail: string) => void
+  failure: (appId: string, detail: string, preview?: boolean) => void
 }
 export class Windows {
   readonly guests: Guests
@@ -94,7 +94,17 @@ export class Windows {
           delete live.frameKey
           this.sync(live)
         } else if (command.kind === 'menu' && !live.request) this.popup(live)
-        else if (command.kind === 'permissions' && !live.request && live.owner.isFocused())
+        else if (command.kind === 'attention' && !live.request && live.owner.isFocused()) {
+          const id = live.ctx.appId
+          const issue = this.db.activity.current(this.broker.approvals()).find((x) => x.appId === id)
+          if (issue)
+            this.hooks.open({
+              kind: 'navigate',
+              page: 'Activity',
+              appId: id,
+              panel: 'issue:' + issue.id,
+            })
+        } else if (command.kind === 'permissions' && !live.request && live.owner.isFocused())
           this.hooks.open({
             kind: 'navigate',
             page: 'Connections',
@@ -121,7 +131,7 @@ export class Windows {
         if (live?.ctx === c) void this.paint(live)
       },
       error: (c, error) => {
-        if (c.target !== 'check') hooks.failure(c.appId, error)
+        if (c.target !== 'check') hooks.failure(c.appId, error, c.target === 'preview')
       },
     })
   }
@@ -390,7 +400,15 @@ export class Windows {
       this.layoutApp(live, true)
       if (owner.isFocused()) ctx.wc.focus()
     }
+    const issues = this.db.activity.current(this.broker.approvals()).filter((x) => x.appId === id)
+    const first = issues[0]
     const state: FrameState = {
+      attention: first && {
+        id: first.id,
+        count: issues.length,
+        title: first.title,
+        severity: first.severity,
+      },
       manifest: installed.manifest,
       theme: this.hooks.theme(),
       style: live.style || chrome(this.hooks.theme()),
@@ -410,6 +428,7 @@ export class Windows {
       state.grants,
       yolo,
       approval?.id,
+      state.attention,
       !!live.backdrop,
     ])
     if (key === live.frameKey) return
@@ -580,6 +599,7 @@ export class Windows {
       this.hooks.open({ kind: 'navigate', page: 'Library', appId: id, panel: 'openUpgrade' })
       return
     }
+    const openingAt = Date.now()
     const b = this.db.bundle(p.installed.hash),
       icon = this.icon(p)
     const placement = windowPlacement(this.db, id)
@@ -679,6 +699,8 @@ export class Windows {
         void this.paint(item)
       }, 240)
       if (!item.request) item.ctx.wc.focus()
+      this.db.activity.resolve(id, ['launch'])
+      this.db.activity.recover(id, { source: 'app' }, undefined, openingAt - 1)
       this.hooks.changed()
     } catch (e) {
       if (!owner.isDestroyed()) owner.destroy()
@@ -809,7 +831,8 @@ export class Windows {
     }
     const ref = id + ':' + p.draftHash
     if (this.opening === ref && !force && !spec.restart && !spec.reset) return
-    const serial = ++this.serial
+    const serial = ++this.serial,
+      openingAt = Date.now()
     this.opening = ref
     try {
       if (live && live.ctx.appId !== id) live.view.setVisible(false)
@@ -861,6 +884,8 @@ export class Windows {
         await delay(180)
         if (!ctx.wc.isDestroyed()) ctx.wc.send('lab:restore', memory)
       }
+      if (this.db.activity.recover(id, { source: 'app', preview: true }, undefined, openingAt - 1))
+        this.hooks.changed()
       this.hooks.send({ kind: 'preview', appId: id, state: 'ready' })
     } catch (e) {
       this.hooks.send({ kind: 'preview', appId: id, state: redact(e) })

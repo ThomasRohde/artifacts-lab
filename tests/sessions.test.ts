@@ -13,7 +13,7 @@ import { accountReview, type AgentSettings, type Turn } from '../src/shared/agen
 import { hashSource } from '../src/core/build'
 import { automaticPreview, privateUpdate, type MigrationPlan } from '../src/shared/migration'
 import { starter } from '../src/shared/project'
-import { emptyDraft, needsAttention, type Activity, type Message } from '../src/shared/types'
+import { emptyDraft, type Message } from '../src/shared/types'
 
 const prior = 'ChatGPT · 1234abcd'
 const full = prior + ' · 123456abcdef'
@@ -51,7 +51,6 @@ function harness(t: TestContext) {
     dir: resolve('src/sdk'),
     check: async () => [],
     changed: noop,
-    attention: noop,
     stream: noop,
     capture: async () => undefined,
     refresh: async () => {},
@@ -134,6 +133,27 @@ test('An older Codex label needs the displayed workspace. A fresh chat carries n
   assert.equal(get().input.text, text)
   assert.equal(calls.length, 1)
 })
+test('a successful turn in another session cannot close a paused queue or send its prompts', async (t) => {
+  const { db, studio, get, id, calls, start, idle } = harness(t)
+  const item = { id: randomUUID(), text: 'Review me', media: [], route: saved }
+  db.put('project', { ...get(), paused: true, queue: [item] })
+  studio.queue({ id, action: 'resume' })
+  const incident = db.activity.current()[0]
+  assert.equal(incident.session, id)
+  assert.equal(incident.action, 'Review queue')
+  start(full)
+  const fresh = get().sessionId!
+  studio.send(id, { text: 'New request', media: [] }, fresh)
+  await idle()
+  assert.deepEqual(db.activity.current(), [incident])
+  studio.changeSession({ id, action: 'resume', from: fresh, session: incident.session })
+  assert.equal(get().paused, true)
+  assert.equal(calls.length, 1)
+  studio.queue({ id, session: id, action: 'remove', item: item.id })
+  assert.deepEqual(db.activity.current(), [])
+  assert.equal(calls.length, 1)
+})
+
 test('Switching conversations preserves paused items, scoped attachments and history across restarts', async (t) => {
   const { db, studio, get, id, dir, calls, start, idle } = harness(t)
   const file = db.attach({
@@ -279,23 +299,17 @@ test('Only an unchanged private Personal app can prepare a preview automatically
   )
 })
 
-test('Old app errors move to history without hiding current, unrelated or job problems', (t) => {
-  const { get, id } = harness(t)
-  const p = get()
-  const error: Activity = {
-    id: 'prior',
-    appId: id,
-    at: p.installed!.at - 1,
-    kind: 'error',
-    title: 'Failed',
-    detail: '',
-  }
-  assert.equal(needsAttention(error, p), false)
-  assert.equal(needsAttention({ ...error, kind: 'done' }, p), false)
-  assert.equal(needsAttention({ ...error, at: p.installed!.at }, p), true)
-  assert.equal(needsAttention({ ...error, appId: 'other' }, p), true)
-  assert.equal(needsAttention({ ...error, job: 'job' }, p), true)
-  assert.equal(needsAttention(error), true)
+test('installing a successful build resolves build errors and leaves automation issues intact', (t) => {
+  const { db, id, hash } = harness(t)
+  const prior = db.log('error', 'Local build failed', '', id)
+  const run = db.log('error', 'Automation paused', '', id, { facts: { source: 'flow', flow: 'job' } })
+  assert.equal(db.activity.current().length, 2)
+  db.release(id, hash)
+  assert.deepEqual(
+    db.activity.current().map((x) => x.id),
+    [run.id],
+  )
+  assert.equal(db.require('activity', prior.id).kind, 'error')
 })
 
 test('Update & open rejects stale work and restores both pointers if installation fails', (t) => {

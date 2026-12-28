@@ -4,7 +4,7 @@ The editor supplies React, hooks, UI components and the typed global `lab`. Star
 
 | Look up | Reference |
 | --- | --- |
-| Operations, access, effects, billing, examples and recovery | [126 capabilities](reference.md) |
+| Operations, access, effects, billing, examples and recovery | [127 capabilities](reference.md) |
 | Signatures including option bags, types, hooks, helpers and UI props | [SDK declarations](sdk-v2.d.ts) |
 | Exact schemas, versions, bounds and availability requirements | [Catalogue JSON](catalog.json) |
 | Interactive examples | **Explorer → Components** and the [47 component recipes](components.md) |
@@ -143,6 +143,18 @@ Connection, policy, declaration, permission and successful execution are separat
 Methods return promises. Use a final `LabOptions` argument for `signal`, `timeoutMs`, `onDelta` for streaming operations and `ifGranted` for quiet, already-authorized reads. If input is optional, pass an empty object before the options. Use the final result as authoritative. Aborting stops delivery and requests cancellation. A server may already have accepted an effect. Inspect Activity before repeating it.
 
 Branch on a stable `LabError.code` and show `recovery`. Common cases are `NO_ACCOUNT`, `SIGN_IN`, `DENIED`, `POLICY`, `CHANGED`, `QUOTA`, `BUDGET`, `OFFLINE` and `CANCELLED`. Preserve unsaved input. A user cancelling a file dialog can also return null or false. See the [complete list](reference.md#errors-and-recovery).
+
+## Reporting an issue
+
+Lab tracks failed operations, approvals and recovery automatically. For a problem the host cannot observe, such as a partial sync identified by comparing two local records, declare `app.attention` in the manifest. Call it when the state changes.
+
+```ts
+await lab.app.attention({ reason: 'sync', active: true })
+// The app has verified that all records match again.
+await lab.app.attention({ reason: 'sync', active: false })
+```
+
+The fixed reasons are `sync`, `files`, `device` and `review`. Each has one slot per installed app. Raising a warning requires consent. The action opens the reporting app. Give the user a way to resolve the problem there. Clearing the app’s own slot requires no new grant. A dismissed report stays hidden until the condition clears. Previews simulate the call. Custom text, app IDs, links, approval requests and severity overrides are unavailable. Handle a declined request in the app and avoid prompting again in a loop. [Activity and notifications](activity.md) explains the limits.
 
 ## Simulation and live checks
 

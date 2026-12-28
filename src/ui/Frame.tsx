@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
-import { ChevronDown, X, ShieldCheck } from 'lucide-react'
+import { ChevronDown, X, ShieldCheck, CircleAlert, TriangleAlert } from 'lucide-react'
 import type { FrameState, FrameApi } from '../shared/frame'
 import { Art } from './common'
 import { ApprovalTitle, Permission } from './Permission'
@@ -61,6 +61,24 @@ export function Frame() {
             onClick={() => window.frame.send({ kind: 'stopPick' })}
           >
             Select an element <X size={12} />
+          </button>
+        )}
+        {!!s.attention && !approval && (
+          <button
+            className={'frameAttention ' + s.attention.severity}
+            aria-label={'Review ' + s.attention.title + ' · ' + s.attention.count + ' in Activity'}
+            title={s.attention.title + ' · Open Activity'}
+            onClick={() => window.frame.send({ kind: 'attention' })}
+          >
+            {s.attention.severity === 'approval' ? (
+              <ShieldCheck />
+            ) : s.attention.severity === 'error' ? (
+              <CircleAlert />
+            ) : (
+              <TriangleAlert />
+            )}
+            <span>{s.attention.title}</span>
+            {s.attention.count > 1 && <strong>{s.attention.count}</strong>}
           </button>
         )}
         <button

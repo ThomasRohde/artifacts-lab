@@ -109,6 +109,91 @@
       "preview": "Isolated app state"
     },
     {
+      "id": "app.attention",
+      "domain": "This computer",
+      "name": "Report an app issue",
+      "description": "Raise or resolve an app-specific warning. Use only for problems Lab cannot detect. Set active to false on recovery. Lab supplies the wording and opens this app for review.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "sync",
+              "device",
+              "files",
+              "review"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason",
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "null"
+      },
+      "example": {
+        "reason": "sync",
+        "active": true
+      },
+      "access": "review",
+      "effect": "local",
+      "path": "app.attention",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Lab"
+      ],
+      "authentication": "Local profile",
+      "scope": "This app",
+      "stream": false,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "One per reason. Up to six new reports per minute. Installed app only.",
+      "fixture": null,
+      "generic": false,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
       "id": "capabilities.list",
       "domain": "My applications",
       "name": "Browse capabilities",
