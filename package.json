@@ -17,7 +17,7 @@
     "test": "tsx --test tests/*.test.ts",
     "package": "npm run build && install-electron && node scripts/package.mjs",
     "package:github": "npm run package -- --github",
-    "package:npm": "node --import tsx scripts/package-npm.mjs",
+    "package:npm": "node scripts/package-npm.mjs",
     "docs": "node --import tsx scripts/reference.ts && node --import tsx scripts/handbook.ts",
     "docs:check": "node --import tsx scripts/reference.ts && node --import tsx scripts/handbook.ts --check",
     "test:attention": "node --import tsx tests/attention.mjs",

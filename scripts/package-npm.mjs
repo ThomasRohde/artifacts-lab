@@ -2,75 +2,63 @@
 // No installer, build tree, user configuration or credentials enter this staging directory.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { verify } from 'node:crypto'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { pkg, sha, version, root, release, temp, payload } from './assemble.mjs'
-import { updateKey } from '../src/core/update-key.ts'
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { signedAsset } from '../packaging/download.cjs'
+import {
+  checkTrigger,
+  publicationPlan,
+  releasedFiles,
+  repository,
+  runtimeFiles,
+  sha,
+  signedRelease,
+  stable,
+} from './npm-release.mjs'
 
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const { version } = pkg
 assert.equal(pkg.private, true, 'Keep the Electron source package private')
 assert.equal(pkg.name, 'artifacts-lab')
-assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
-const {
-  files,
-  build,
-  githubRelease,
-  version: localVersion,
-} = JSON.parse(readFileSync(join(temp, 'build.json'), 'utf8'))
-assert.equal(version, localVersion)
-assert.equal(githubRelease, true, 'Only ship a GitHub build')
-assert.equal(build, version + '-' + sha(JSON.stringify(files)).slice(0, 12))
-for (const name of ['Artifacts Lab.exe', 'resources/app.asar']) assert.ok(Object.hasOwn(files, name))
-for (const [file, hash] of Object.entries(files)) {
-  assert.match(file, /^[\w. -]+(?:\/[\w. -]+)*$/)
-  assert.ok(!file.includes('..'))
-  assert.match(hash, /^[a-f0-9]{64}$/)
-  assert.equal(sha(readFileSync(join(payload, file))), hash, file)
+assert.match(version, stable)
+const release = join(root, 'release', version)
+const temp = join(root, 'out')
+const fromGitHub = process.argv.includes('--from-github')
+if (process.env.GITHUB_ACTIONS) {
+  assert.ok(fromGitHub)
+  assert.equal(process.env.GITHUB_REPOSITORY, 'ThomasRohde/artifacts-lab')
+  if (process.env.GITHUB_EVENT_NAME === 'release') {
+    checkTrigger(
+      version,
+      process.env.GITHUB_REF,
+      JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')),
+    )
+  } else assert.equal(process.env.GITHUB_EVENT_NAME, 'workflow_dispatch')
 }
-
-const setup = 'Artifacts-Lab-' + version + '-Setup-x64.exe'
-const sums = readFileSync(join(release, 'SHA256SUMS.txt'))
-const signature = readFileSync(join(release, 'SHA256SUMS.txt.sig'))
-assert.ok(verify('sha256', sums, updateKey, signature), 'Expected a signed release checksum')
-const file = join(release, setup)
-const size = statSync(file).size
-const sha256 = sha(readFileSync(file))
-assert.deepEqual(sums, Buffer.from(sha256 + '  ' + setup + '\n'))
-const manifest = {
-  version,
-  build,
-  files,
-  sha256,
-  download: { size, signature: signature.toString('base64'), publicKey: updateKey },
+const metadata = await signedRelease(version, fromGitHub ? undefined : release)
+const files = fromGitHub ? await releasedFiles(metadata) : runtimeFiles(join(release, 'Windows'))
+const build = version + '-' + sha(JSON.stringify(files)).slice(0, 12)
+if (!fromGitHub) {
+  const local = JSON.parse(readFileSync(join(temp, 'build.json'), 'utf8'))
+  assert.deepEqual(
+    local,
+    { version, build, files, githubRelease: true },
+    'Expected the signed GitHub build',
+  )
 }
-const repository = 'https://github.com/ThomasRohde/artifacts-lab'
-const asset = repository + '/releases/download/v' + version + '/' + setup
-assert.equal(signedAsset(manifest), asset)
-// An npm release must refer to the exact public file, never a draft or local rebuild.
-const response = await fetch(
-  'https://api.github.com/repos/ThomasRohde/artifacts-lab/releases/tags/v' + version,
-  {
-    redirect: 'error',
-    signal: AbortSignal.timeout(30000),
-    headers: { 'User-Agent': 'Artifacts-Lab-Packager' },
-  },
-)
-assert.equal(response.status, 200, 'Could not verify the public release')
-const remote = await response.json()
-assert.equal(remote.tag_name, 'v' + version)
-assert.equal(remote.draft, false)
-assert.equal(remote.prerelease, false)
-for (const name of [setup, 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig']) {
-  const local = join(release, name)
-  const matches = remote.assets.filter((entry) => entry.name === name)
-  assert.equal(matches.length, 1)
-  const [entry] = matches
-  assert.equal(entry.state, 'uploaded')
-  assert.equal(entry.size, statSync(local).size)
-  assert.equal(entry.browser_download_url, repository + '/releases/download/v' + version + '/' + name)
-  assert.equal(entry.digest, 'sha256:' + (name === setup ? sha256 : sha(readFileSync(local))))
-}
+const { sha256, download } = metadata
+const manifest = { version, build, files, sha256, download }
+const asset = signedAsset(manifest)
+mkdirSync(temp, { recursive: true })
 
 const meta = {
   name: pkg.name,
@@ -106,7 +94,9 @@ const staging = mkdtempSync(join(temp, 'registry-'))
 const output = mkdtempSync(join(base, 'candidate-'))
 writeFileSync(join(staging, 'package.json'), JSON.stringify(meta, null, 2) + '\n')
 writeFileSync(join(staging, 'release.json'), JSON.stringify(manifest, null, 2) + '\n')
-copyFileSync(join(root, 'LICENSE'), join(staging, 'LICENSE'))
+// The original Windows package had a final CRLF in LICENSE. Git stores LF.
+const license = readFileSync(join(root, 'LICENSE'), 'utf8').replaceAll('\r\n', '\n').trimEnd()
+writeFileSync(join(staging, 'LICENSE'), license + '\r\n')
 const readme = readFileSync(join(root, 'packaging', 'README.md'), 'utf8').replaceAll(
   '{{version}}',
   version,
@@ -145,3 +135,26 @@ const receipt = {
 }
 writeFileSync(join(output, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n')
 console.log({ ...receipt, tarball })
+
+if (fromGitHub) {
+  const response = await fetch('https://registry.npmjs.org/artifacts-lab', {
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+    headers: { 'Cache-Control': 'no-cache' },
+  })
+  assert.equal(response.status, 200, 'Could not verify the npm registry')
+  const plan = publicationPlan(version, pack.integrity, await response.json())
+  console.log(plan.publish ? 'Eligible for ' + plan.tag : 'Already published with identical integrity')
+  if (process.env.GITHUB_ACTIONS) {
+    const outputs = {
+      ...plan,
+      version,
+      integrity: pack.integrity,
+      archive: relative(root, tarball).replaceAll('\\', '/'),
+    }
+    for (const [key, value] of Object.entries(outputs)) {
+      assert.doesNotMatch(String(value), /[\r\n]/)
+      appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n')
+    }
+  }
+}

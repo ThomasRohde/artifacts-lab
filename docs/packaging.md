@@ -112,21 +112,25 @@ For developer builds with the GitHub updater disabled use `npm run package` inst
 
 ## Preparing the public npm launcher
 
-Keep the repository root and the large offline archive private on npm. Publish the Windows release on GitHub first. From the checkout with the corresponding signed files and `out/build.json`, run `npm run package:npm`. The [packaging script](../scripts/package-npm.mjs) checks the build, signed checksum and public GitHub asset digests, then writes a separate six-file tarball and receipt under `release\2.2.0\npm\candidate-*`. It never publishes or rebuilds the Windows executable.
+Publishing a stable Windows release starts [Publish npm launcher](../.github/workflows/publish-npm.yml). Create the release from a commit containing this workflow. Give it a stable `vX.Y.Z` tag matching `package.json`, attach the installer and both checksum files to the draft, then publish it on GitHub. A tag push, pull request, draft or prerelease cannot publish to npm. Use a maintainer account for the release. GitHub suppresses follow-on events from releases created with the default Actions `GITHUB_TOKEN`.
 
-Use the printed candidate folder name for the commands below. Inspect the dry run for the package name, version, files, public visibility and integrity. The first Windows test uses the local archive and downloads the public installer. The second uses a blank npm configuration and runs the unqualified public command after checking that the registry’s latest integrity matches the receipt. Both use temporary profiles and new npm caches.
+The Windows packaging job checks the public asset URLs, sizes, digests and publisher signature. It uses 7-Zip to extract the verified installer without executing it, hashes the runtime files and checks them against the embedded verifier. It builds and inspects a six-file package. The source project and offline archive stay private. The Windows signing key stays on the build PC.
+
+The [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `artifacts-lab` is GitHub Actions, owner `ThomasRohde`, repository `artifacts-lab`, workflow **`publish-npm.yml`**, environment **`npm`**, with direct `npm publish` enabled. Keep the environment restricted to version tags (`v*.*.*`). Only the registry job has OIDC access. It checks the transferred archive, publishes with provenance and verifies the registry integrity and tag. It needs no stored npm token. Never add an account token to this workflow.
+
+New stable versions advance `latest`. A backport below `latest` uses `maintenance` so it cannot downgrade npx. Repeated notifications with identical package integrity are safe. A conflicting archive stops the run. After a temporary failure, rerun **all jobs** on the original release event. Check [the Actions history](https://github.com/ThomasRohde/artifacts-lab/actions/workflows/publish-npm.yml) and the registry before announcing the release.
+
+### Rehearsal and local checks
+
+**Run workflow** is a rehearsal only. On a branch it reconstructs the package for the version in the checkout and compares it with npm. On a permitted tag with an identical published package it also tests the OIDC exchange using npm's dry run. The workflow never publishes on manual dispatch.
+
+On Windows with Node 26.15.1, npm 11.21.3 and 7-Zip, use `npm run package:npm -- --from-github` for the same reconstruction from public assets. A release developer with the original signed files, runtime directory and `out/build.json` can instead use `npm run package:npm`. Both commands only write a candidate and receipt under `release\2.2.0\npm\candidate-*` for version 2.2.0.
+
+For the full desktop checks on the original build machine, use the printed candidate folder name. The first Windows test uses the local archive and downloads the public installer. The second uses a blank npm configuration and runs the unqualified public command after checking that the registry’s latest integrity matches the receipt. Both use temporary profiles and new npm caches.
 
 ```powershell
 $candidate = 'candidate-REPLACE_WITH_PRINTED_SUFFIX'
-$archive = (Resolve-Path ".\release\2.2.0\npm\$candidate\artifacts-lab-2.2.0.tgz").Path
-npm publish "$archive" --dry-run --ignore-scripts --access public --tag latest --registry=https://registry.npmjs.org/
 pwsh -NoProfile -File tests/package-switch.ps1 -NpmCandidate $candidate
-```
-
-After reviewing and testing the candidate, publish that exact archive from an authorized npm account.
-
-```powershell
-npm publish "$archive" --ignore-scripts --access public --tag latest --registry=https://registry.npmjs.org/
 npm view artifacts-lab@latest version dist.integrity --registry=https://registry.npmjs.org/
 pwsh -NoProfile -File tests/package-switch.ps1 -NpmCandidate $candidate -Registry
 ```

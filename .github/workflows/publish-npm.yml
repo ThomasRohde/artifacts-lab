@@ -1,0 +1,124 @@
+name: Publish npm launcher
+run-name: ${{ github.event_name == 'release' && 'Publish' || 'Rehearse' }} npm · ${{ github.ref_name }}
+
+on:
+  release:
+    types: [published, released]
+  # Manual runs only verify. They never perform a registry write.
+  workflow_dispatch:
+
+permissions: {}
+
+# Serialize both a release's notifications and late maintenance releases.
+concurrency:
+  group: artifacts-lab-npm
+  queue: max
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'ThomasRohde/artifacts-lab' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.release.draft == false && github.event.release.prerelease == false &&
+         github.ref_type == 'tag' && startsWith(github.ref_name, 'v')))
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+      tag: ${{ steps.pack.outputs.tag }}
+      publish: ${{ steps.pack.outputs.publish }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - run: node --test tests/npm-release.test.mjs
+      - name: Verify the signed Windows release and pack only the launcher
+        id: pack
+        run: npm run package:npm --ignore-scripts -- --from-github
+      - name: Transfer the checked tarball
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launcher-${{ github.run_attempt }}
+          path: ${{ steps.pack.outputs.archive }}
+          if-no-files-found: error
+          retention-days: 7
+
+  registry:
+    needs: prepare
+    if: >-
+      github.ref_type == 'tag' &&
+      ((github.event_name == 'release' && needs.prepare.outputs.publish == 'true') ||
+       (github.event_name == 'workflow_dispatch' && needs.prepare.outputs.publish == 'false'))
+    environment: npm
+    runs-on: windows-latest
+    timeout-minutes: 12
+    permissions:
+      id-token: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      INTEGRITY: ${{ needs.prepare.outputs.integrity }}
+      DIST_TAG: ${{ needs.prepare.outputs.tag }}
+      ARCHIVE: artifacts-lab-${{ needs.prepare.outputs.version }}.tgz
+    steps:
+      # No source checkout, install hooks, repository scripts or stored npm credentials here.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          merge-multiple: true
+      - name: Verify the transfer and package identity
+        shell: pwsh
+        run: |
+          if ($env:VERSION -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          $hash = (Get-FileHash -LiteralPath $env:ARCHIVE -Algorithm SHA512).Hash
+          $actual = 'sha512-' + [Convert]::ToBase64String([Convert]::FromHexString($hash))
+          if ($actual -cne $env:INTEGRITY) { throw 'Archive integrity mismatch' }
+          $pkg = tar.exe -xOf $env:ARCHIVE package/package.json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $pkg.name -cne 'artifacts-lab' -or $pkg.version -cne $env:VERSION -or $pkg.scripts -or $pkg.private) { throw 'Unexpected package' }
+          if ($env:NODE_AUTH_TOKEN -or $env:NPM_TOKEN -or !$env:ACTIONS_ID_TOKEN_REQUEST_URL) { throw 'Expected GitHub OIDC' }
+      - name: Exercise npm trust without publishing an existing version
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          # npm performs the OIDC exchange before rejecting an already published version,
+          # even on a dry run. Never print verbose auth output or ignore other errors.
+          $log = npm publish "./$env:ARCHIVE" --dry-run --loglevel=verbose --ignore-scripts --access public --registry=https://registry.npmjs.org/ 2>&1 | Out-String
+          if ($log -notmatch 'oidc Successfully retrieved and set token') { throw 'npm did not confirm the GitHub OIDC exchange' }
+          if ($LASTEXITCODE -ne 0 -and $log -notmatch 'cannot publish over the previously published versions') { throw 'Unexpected npm dry-run error' }
+          Write-Host 'npm accepted the GitHub identity. Dry run only.'
+          exit 0
+      - name: Publish the verified launcher with provenance
+        if: github.event_name == 'release' && needs.prepare.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -cne "refs/tags/v$env:VERSION" -or $env:DIST_TAG -cnotin @('latest','maintenance')) { throw 'Release mismatch' }
+          npm publish "./$env:ARCHIVE" --ignore-scripts --access public --provenance --tag $env:DIST_TAG --registry=https://registry.npmjs.org/
+          if ($LASTEXITCODE -ne 0) { throw 'npm publish failed' }
+      - name: Confirm the public version, integrity and distribution tag
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          for ($i = 1; $i -le 24; $i++) {
+            try {
+              $data = Invoke-RestMethod 'https://registry.npmjs.org/artifacts-lab' -Headers @{'Cache-Control'='no-cache'} -TimeoutSec 10
+              $published = $data.versions.($env:VERSION)
+              if ($published -and $published.dist.integrity -ceq $env:INTEGRITY -and $data.'dist-tags'.($env:DIST_TAG) -ceq $env:VERSION) {
+                Write-Host "Verified artifacts-lab@$env:VERSION on npm ($env:DIST_TAG)."
+                exit 0
+              }
+            } catch { Write-Host 'Waiting for npm registry metadata.' }
+            Start-Sleep -Seconds 10
+          }
+          throw 'Public registry verification timed out'
