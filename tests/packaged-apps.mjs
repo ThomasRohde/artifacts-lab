@@ -14,7 +14,14 @@ const compiler = resolve('release', build.version, 'Windows', 'resources', 'esbu
 const db = new Registry(policyFor('Personal', root))
 try {
   assert.equal(db.all('project').length, 0)
-  for (const name of ['Morning Brief', 'Document Intelligence', 'Personal Dashboard', 'Quota']) {
+  for (const name of [
+    'Morning Brief',
+    'Document Intelligence',
+    'Personal Dashboard',
+    'Quota',
+    'Developer Pulse',
+    'Build Journal',
+  ]) {
     const source = unpack(readFileSync('release/Applications/' + name + '.artifact.json', 'utf8'))
     assert.equal(source.manifest.name, name)
     const compiled = await compile(source, compiler, root)

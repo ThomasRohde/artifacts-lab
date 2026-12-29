@@ -32,12 +32,12 @@ The public packer verifies the signatures, extracts the NSIS archive with 7-Zip,
 Run the following checks, substituting the candidate name printed by the packer. Keep the evaluation desktop separate from real accounts. The loopback harness always creates its own npm user and global settings, home, caches, app profiles and program folders.
 
 ```powershell
-pwsh -NoProfile -File tests/registry/check.ps1 -Candidate release\2.3.2\npm\candidate-B -Baseline out\previous-npm -Fixtures out\registry-fixtures
+pwsh -NoProfile -File tests/registry/check.ps1 -Candidate release\3.0.0\npm\candidate-B -Baseline out\previous-npm -Fixtures out\registry-fixtures
 pwsh -NoProfile -File tests/patch-setup.ps1
 pwsh -NoProfile -File tests/package-switch.ps1
 ```
 
-Push the reviewed commit and verify Windows checks. Create a **draft** for the exact commit and stable tag. Upload only `Artifacts-Lab-2.3.2-Setup-x64.exe`, `SHA256SUMS.txt`, `SHA256SUMS.txt.sig` and `npm-runtime.sig`. Dispatch [Test registry-only Windows deployment](../.github/workflows/registry-check.yml) on main with the draft’s numeric ID. Verify both archive digests against the local receipt before publication. A failing job or mismatched digest stops the release. Repeat for changed artifacts.
+Push the reviewed commit and verify Windows checks. Create a **draft** for the exact commit and stable tag. Upload only `Artifacts-Lab-3.0.0-Setup-x64.exe`, `SHA256SUMS.txt`, `SHA256SUMS.txt.sig` and `npm-runtime.sig`. Dispatch [Test registry-only Windows deployment](../.github/workflows/registry-check.yml) on main with the draft’s numeric ID. Verify both archive digests against the local receipt before publication. A failing job or mismatched digest stops the release. Repeat for changed artifacts.
 
 The hosted workflow stages the packages and synthetic data before testing. Its separate disposable Windows job has no checkout and no publish credential. It uses a loopback-only read-only npm mirror with an internal-style path. Windows outbound default deny leaves only the Actions control plane and DNS infrastructure. Positive TCP connections before the test and failed connections to the same IPs during and after it cover GitHub web, API, raw files, codeload, objects, release assets and public npm. Windows Filtering Platform denials and connection events provide independent evidence. A file-access canary checks Personal isolation. The test stops the mirror for the offline phase. Network configuration changes are guarded by hosted-runner checks. Never run the hosted network mode on a workstation.
 

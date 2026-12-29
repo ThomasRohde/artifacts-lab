@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.0.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.0.0)
+
+* Connect a selected repository to Developer Pulse. Explore sessions, failed tests, retries, tool timings and activity by day and hour. Start in practice mode or install your own copy.
+* Give installed SDK 2 apps versioned queries, actions, events, resources and subscriptions. Lab runs declared operations without an open app window and stores events in that profile.
+* Use the same scoped approvals for the Windows helper, npx, MCP over stdio, optional loopback HTTP and app-to-app access. Work starts closed.
+* Try a synthetic event or a denied request in Studio. Follow another app with Build Journal. The offline guide adds a narrated lesson.
+* Keep the independent registry install path. Setup users on earlier 2.x builds can update through 2.3.2.
+
 ## [2.3.2](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.2)
 
 * Let Windows Setup installations offer the SDK-compatible 3.x release through Settings. You still decide when to download and install.

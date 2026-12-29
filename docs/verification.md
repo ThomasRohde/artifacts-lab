@@ -1,5 +1,63 @@
 # Windows verification
 
+## 3.0.0 · Programmable apps
+
+Windows x64, Node 25.9.0, Electron 45.8.2, 29 December 2026. All public examples and the README image use fictional data. Keep hook captures, agent configuration, per-profile databases, test logs and actual observations out of the release.
+
+| Journey | Verification |
+| --- | --- |
+| Studio to CLI | From Examples, create Build Journal in Studio. In a separate preview send a synthetic failure, try invalid input, denial, a note and a topic replay. Install, approve four operations, check the installed state starts empty, add a note and record a build with the Windows helper. The installed UI shows both changes. An unapproved query fails. |
+| Real Codex observer | In a dedicated Git repository on Windows, install observers from Pulse. Review the project-scoped definitions. The signed-in CLI inspected files, ran a controlled failing Node test, applied a patch, passed the rerun and built. Pulse changed live. See [actual hook coverage](developer-pulse.md#coverage-by-client) for which phases and fields were present. |
+| Closed app | Close Pulse, run a separate build with the Desktop-bundled Codex engine, reopen and inspect history. No app renderer was needed to receive events. This tests that engine outside the interactive Desktop UI. |
+| Agent and transports | A real external Codex client discovered approved MCP tools and queried tool categories and session failures. Compare with the recorded results. The native CLI and signed local HTTP read from the same broker. The official MCP client loses access on revocation. |
+| Two apps | Approve a summary read and completion subscription separately. Build Journal follows Developer Pulse, including catch-up after reopening the consumer with a saved cursor. |
+| Isolation | Concurrent synthetic Personal and Work profiles with identical app titles use separate Windows pipes and loopback endpoints. Wrong-profile credentials, unlisted operations, expired access and disallowed transports fail. No corporate account or machine policy was changed. |
+| Recovery | Stop the isolated pipe, emit the same minimized hook twice, restore service and check one stored event and one duplicate. Check queue pressure, revocation and automatic recovery in Activity. |
+| Removal | Remove the observer through Pulse, run a further development task and verify that history is unchanged. Check pre-existing hook bytes, nested checkouts and a renamed repository in disposable Windows fixtures. |
+| Distribution | Verify a signed Setup against the previous 2.3.2 update code, pin the same desktop in both registry packages and test with disposable profiles. See [distribution checks](npm-release.md) and [Gateway tests](#reproduce-the-gateway-tests). |
+
+### Reproduce the Gateway tests
+
+From an x64 Windows checkout with dependencies installed, build before starting the renderer tests. Use an interactive desktop. Run each desktop workflow separately. These tests use temporary inputs and do not send model prompts.
+
+```powershell
+npm run check
+npm run lint
+npm test
+npm run build
+npm run docs:check
+npm run apps
+npm run test:gateway
+node --import tsx tests/gateway-studio.mjs
+node --import tsx tests/pulse-share.mjs
+node --import tsx tests/gateway-benchmark.mjs
+node --import tsx tests/gateway-history.mjs --large
+npm run test:guide
+```
+
+The opt-in `node --import tsx tests/gateway-plugin.mjs` check needs a compatible installed Codex CLI. It uses a temporary plugin directory and a local MCP client. For a live session, follow [Connect a repository](developer-pulse.md#connect-a-repository) in a disposable checkout, inspect the generated hook file, then review the project and hook definitions in Codex. Use your own authorized account. Ask the agent to read the project, run a red test, fix it, rerun the tests and build. Repeat a read with the window closed. Remove the integration and repeat once more. Never commit the generated hook file.
+
+After staging a matching release in `release\3.0.0`, repeat the history test with `--large --packaged`. This also reads the large stream through a real native client against the ASAR build. To check a signed candidate pair locally, use `pwsh -NoProfile -File tests/gateway-distribution.ps1 -Candidate <absolute-candidate-folder>`. The test stops its private registry after provisioning, checks CLI, HTTP and MCP over offline npx, switches to Setup and tests opt-in tray wake. Network isolation with outbound traffic denied is a separate disposable hosted VM check. Never apply that network test to a user's workstation.
+
+### Scale and trade-offs
+
+These are observations from one Windows machine. The synthetic ingestion benchmark includes authentication, a rate-limited burst, four producers and four subscribers. The history seed uses direct store batches without outgoing fan-out so that 100,000 retained observations fit in the app budget.
+
+| Measurement | Result |
+| --- | --- |
+| Native observer startup through local delivery, 40 processes | Median 211 ms, p95 285 ms. Includes process startup. Most Codex observations run asynchronously. |
+| 10,000 observations plus 10,000 notifications | 18.7 s including backoff. Each of four subscribers, including a delayed consumer, received 10,000 changes. One aggregate Activity entry. |
+| Accepted 100-event batches, 100 samples | Median 32 ms, p95 90 ms. Event-loop delay p95 26 ms. |
+| Cold request with Setup tray wake enabled | 2.22 s for the native CLI to return the persisted value and close both pipes. A separate offline npx MCP launch left a reusable background process. |
+| Windows x64 Work launch from the local test registry | 22.8 s initial provisioning, 2.82 s repeat, 3.83 s with a fresh cache, 4.02 s with a primed cache and the registry offline. |
+| Retaining 100,000 observations | 45,289,600 logical bytes excluding indexes. Median 150 ms and p95 237 ms per 1,000-row seed batch. |
+| Packaged desktop on that history | Open to populated summary in 2.77 s. Repository drill-down in 586 ms. An authorized client read the same 100,000 observations through the packaged service. |
+| First summary on that history | 708 ms cold. Median 1.17 ms across one cold and four warm reads. Nine overview requests with a primed summary took 398 ms, event-loop delay p95 16 ms. |
+
+The large-history reader runs in a bounded read-only worker that retires after 45 seconds of inactivity. The host checks authorization again before returning the result. The cold Windows renderer can be considerably slower when another process is compressing a release. These numbers measure software operations on synthetic events. They are not productivity scores or service guarantees.
+
+**Limits.** SDK 2 services use [declarative operations](programmable-apps.md) so a query cannot run privileged app code. Only approved metadata observers have an offline spool. Delivery is bounded and may repeat. Scripts should use explicit request IDs and resume streams by cursor. Same-account Windows software is inside the local trust boundary. See [access and recovery](gateway.md). Live model verification covers Codex. ChatGPT Desktop eligibility, employer approval and other clients’ interactive hook behavior remain environment-dependent.
+
 ## Registry-only deployment from 2.3.0
 
 Follow [the distribution checks](npm-release.md) for a signed pair. Run [the real npx and desktop harness](../tests/registry/check.ps1) once against the draft and once against verified public tarballs. Local loopback tests establish registry behavior. Only the separate hosted Windows test establishes external network isolation. It uploads registry, operating-system audit, timing and negative-control evidence. The online preparation job checks the previous release against [pinned archive digests](../tests/previous-npm.json) before passing it into the network-restricted VM. It runs the upgrade against the prior public package, preserving synthetic per-profile app data and permissions.

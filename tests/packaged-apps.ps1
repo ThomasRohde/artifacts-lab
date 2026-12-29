@@ -23,6 +23,8 @@ $tests=@(
  @('Document Intelligence','Document Intelligence','Search library'),
  @('Personal Dashboard','Personal Dashboard','Customize'),
  @('Quota','Quota','Compare'),
+ @('Developer Pulse','Developer Pulse','Integrations'),
+ @('Build Journal','Build Journal','Find sources'),
  @('Lab Guide','Lab Guide · Personal','Lessons')
 )
 $results=[ordered]@{build=$build.build;opened=@()}
@@ -51,7 +53,7 @@ try {
   $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
   Start-Sleep -Milliseconds 400
  }
- $results | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\shipped-2.json"
+ $results | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\shipped-$($build.version).json"
 } finally {
  if(!$hostProcess.HasExited){
    $hostProcess.Refresh()

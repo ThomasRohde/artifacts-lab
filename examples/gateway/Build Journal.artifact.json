@@ -1,0 +1,162 @@
+{
+  "format": "artifacts-lab/2",
+  "hash": "073de796c5d123931129fc50ee715be4aca3578c5594c984a0e20e5e73843242",
+  "source": {
+    "manifest": {
+      "name": "Build Journal",
+      "description": "A shared build log and release notebook. Follow a tool stream from another installed app with your permission.",
+      "icon": "notebook",
+      "tone": "copper",
+      "dataVersion": 1,
+      "checks": [
+        ".journal",
+        "main",
+        "header"
+      ],
+      "sdkVersion": 2,
+      "capabilities": {
+        "required": [
+          "gateway.query",
+          "gateway.action"
+        ],
+        "optional": [
+          "gateway.discover",
+          "gateway.consume",
+          "gateway.unfollow"
+        ]
+      },
+      "gateway": {
+        "version": 1,
+        "background": true,
+        "retentionDays": 90,
+        "maxEvents": 10000,
+        "capabilities": [
+          {
+            "name": "build.finished",
+            "version": 1,
+            "title": "Record build",
+            "description": "Receive a build label and its outcome.",
+            "kind": "event",
+            "sensitivity": "private",
+            "discoverable": true,
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "outcome": {
+                  "type": "string",
+                  "enum": [
+                    "success",
+                    "failure"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "outcome"
+              ],
+              "additionalProperties": false
+            },
+            "handler": "append",
+            "notify": [
+              {
+                "topic": "build.changed"
+              }
+            ]
+          },
+          {
+            "name": "build.changed",
+            "version": 1,
+            "title": "New build",
+            "description": "Receive a pointer when a new build is saved.",
+            "kind": "topic",
+            "sensitivity": "private",
+            "discoverable": true,
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "source",
+                "sequence"
+              ],
+              "additionalProperties": false
+            },
+            "handler": "publish"
+          },
+          {
+            "name": "build.summary",
+            "version": 1,
+            "title": "Build summary",
+            "description": "Count builds and reported outcomes.",
+            "kind": "query",
+            "sensitivity": "private",
+            "discoverable": true,
+            "handler": "summary",
+            "source": "build.finished"
+          },
+          {
+            "name": "build.list",
+            "version": 1,
+            "title": "Recent builds",
+            "description": "List recent build labels and outcomes.",
+            "kind": "query",
+            "sensitivity": "private",
+            "discoverable": true,
+            "handler": "list",
+            "source": "build.finished"
+          },
+          {
+            "name": "notes.create",
+            "version": 1,
+            "title": "Add a note",
+            "description": "Save a short note for a future release.",
+            "kind": "action",
+            "sensitivity": "private",
+            "discoverable": true,
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 320
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            "handler": "append"
+          },
+          {
+            "name": "notes.list",
+            "version": 1,
+            "title": "Release notes",
+            "description": "Read the latest notes in this journal.",
+            "kind": "query",
+            "sensitivity": "sensitive",
+            "discoverable": true,
+            "handler": "list",
+            "source": "notes.create"
+          }
+        ]
+      }
+    },
+    "tsx": "type Note = { sequence: number; at: number; data: { text: string } }\ntype Report = { sequence: number; at: number; data: { label: string; outcome: string } }\ntype Totals = { count: number; success: number; failure: number; tools: number }\ntype Discovery = Awaited<ReturnType<typeof lab.gateway.discover>>\ntype Page = { items: { sequence: number }[]; cursor: number; gap: boolean }\nconst stamp = (t: number) =>\n  new Date(t).toLocaleString(undefined, {\n    month: 'short',\n    day: 'numeric',\n    hour: '2-digit',\n    minute: '2-digit',\n    second: '2-digit',\n  })\nfunction App() {\n  const [items, set] = useState<Note[]>([]),\n    [builds, list] = useState<Report[]>([]),\n    [summary, stats] = useState<Totals>()\n  const [draft, type] = useState(''),\n    [providers, found] = useState<Discovery>([]),\n    [app, choose] = useState('')\n  const [headline, change] = useState<Totals>(),\n    [cursor, mark] = useState(0),\n    [watching, watch] = useState(false),\n    [issue, tell] = useState(''),\n    [busy, wait] = useState(false)\n  const locked = useRef(false)\n  async function load() {\n    try {\n      const [notes, recent, summary] = await Promise.all([\n        lab.gateway.query<{ items: Note[] }>({ name: 'notes.list', input: { limit: 30 } }),\n        lab.gateway.query<{ items: Report[] }>({ name: 'build.list', input: { limit: 20 } }),\n        lab.gateway.query<Totals>({ name: 'build.summary' }),\n      ])\n      set(notes.items || [])\n      list(recent.items || [])\n      stats(summary)\n    } catch (e) {\n      tell(String(e))\n    }\n  }\n  async function add() {\n    if (!draft.trim() || busy) return\n    wait(true)\n    try {\n      await lab.gateway.action({ name: 'notes.create', input: { text: draft.trim() } })\n      type('')\n      tell('')\n      await load()\n    } catch (e) {\n      tell(String(e))\n    } finally {\n      wait(false)\n    }\n  }\n  async function discover() {\n    try {\n      const all = await lab.gateway.discover()\n      const compatible = all.filter(\n        (p) =>\n          p.capabilities.some(\n            (c) => c.name === 'development.summary' && c.kind === 'query' && c.version === 1,\n          ) &&\n          p.capabilities.some(\n            (c) => c.name === 'tool.completed' && c.kind === 'topic' && c.version === 1,\n          ),\n      )\n      found(compatible)\n      choose(compatible[0]?.id || '')\n      tell(\n        compatible.length\n          ? ''\n          : lab.env.preview\n            ? 'Install the app to choose another live service.'\n            : 'Install Developer Pulse and enable Gateway in Connections first.',\n      )\n    } catch (e) {\n      tell(String(e))\n    }\n  }\n  async function connect(quiet = false) {\n    if (!app || locked.current) return\n    locked.current = true\n    wait(true)\n    try {\n      // Subscribe first so a completion between the two reads can trigger a catch-up.\n      let page = await lab.gateway.consume<Page>(\n        { provider: app, name: 'tool.completed', version: 1, op: 'subscribe', cursor },\n        { ifGranted: quiet },\n      )\n      for (let n = 0; n < 6 && page.items.length >= 100; n++) {\n        const more = await lab.gateway.consume<Page>(\n          { provider: app, name: 'tool.completed', version: 1, op: 'subscribe', cursor: page.cursor },\n          { ifGranted: true },\n        )\n        page = { ...more, gap: more.gap || page.gap }\n      }\n      const total = await lab.gateway.consume<Totals>(\n        { provider: app, name: 'development.summary', version: 1, op: 'query' },\n        { ifGranted: quiet },\n      )\n      change(total)\n      mark(page.cursor || cursor)\n      watch(true)\n      if (!quiet) await lab.settings.set('pulseSource', app)\n      await lab.settings.set('pulseCursor', { app, sequence: page.cursor })\n      tell(page.gap ? 'Some earlier changes expired. Totals were read again.' : '')\n    } catch (e) {\n      watch(false)\n      change(undefined)\n      tell(quiet ? 'Review access to the selected source to resume.' : String(e))\n    } finally {\n      locked.current = false\n      wait(false)\n    }\n  }\n  useEffect(() => {\n    void load()\n    if (!lab.env.preview)\n      void Promise.all([\n        lab.settings.get<string>('pulseSource'),\n        lab.settings.get<{ app: string; sequence: number }>('pulseCursor'),\n      ]).then(\n        ([source, saved]) => {\n          if (source) {\n            choose(source)\n            mark(saved?.app === source ? saved.sequence : 0)\n            watch(true)\n          }\n        },\n        () => {},\n      )\n    return lab.events.subscribe((v) => {\n      if (v === 'gateway') void load()\n    })\n  }, [])\n  useEffect(() => {\n    if (!watching || !app) return\n    let timer: ReturnType<typeof setTimeout> | undefined\n    const update = () => {\n      clearTimeout(timer)\n      timer = setTimeout(() => {\n        if (locked.current) update()\n        else void connect(true)\n      }, 160)\n    }\n    const off = lab.events.subscribe((e) => {\n      if (e === 'gateway:tool.completed') update()\n    })\n    const access = lab.connections.watchAccess(update)\n    if (!headline) update()\n    return () => {\n      clearTimeout(timer)\n      off()\n      access()\n    }\n  }, [app, watching, cursor, headline])\n  return (\n    <main className=\"journal\">\n      <header>\n        <span>Release notebook</span>\n        <h1>Build Journal</h1>\n        <p>\n          {lab.env.preview\n            ? 'Studio · isolated test records'\n            : 'Local history · ' +\n              (summary?.count || 0) +\n              ' builds · ' +\n              (summary?.failure || 0) +\n              ' failed'}\n        </p>\n      </header>\n      {issue && <aside role=\"status\">{issue}</aside>}\n      <section className=\"source\">\n        <div>\n          <h2>{headline ? 'Developer Pulse' : 'Bring in a live summary'}</h2>\n          {headline ? (\n            <p data-summary>\n              {headline.tools} tool calls · {headline.failure} failed · Last change #{cursor}\n            </p>\n          ) : (\n            <p>With approval, this journal can read development totals and follow tool completions.</p>\n          )}\n        </div>\n        {watching ? (\n          <button\n            disabled={busy}\n            onClick={() => {\n              void lab.gateway.unfollow({ provider: app, name: 'tool.completed' })\n              watch(false)\n              change(undefined)\n              mark(0)\n              choose('')\n              found([])\n              void lab.settings.remove('pulseSource')\n            }}\n          >\n            Stop following\n          </button>\n        ) : providers.length ? (\n          <div>\n            <select\n              aria-label=\"Source app\"\n              value={app}\n              onChange={(e) => {\n                choose(e.target.value)\n                mark(0)\n              }}\n            >\n              {providers.map((p) => (\n                <option value={p.id} key={p.id}>\n                  {p.name} · {p.id.slice(0, 8)}\n                </option>\n              ))}\n            </select>\n            <button disabled={busy} onClick={() => void connect()}>\n              Connect\n            </button>\n          </div>\n        ) : (\n          <button onClick={discover}>Find sources</button>\n        )}\n      </section>\n      <div className=\"columns\">\n        <section>\n          <h2>Release notes</h2>\n          <form\n            onSubmit={(e) => {\n              e.preventDefault()\n              void add()\n            }}\n          >\n            <input\n              aria-label=\"Release note\"\n              placeholder=\"What changed?\"\n              maxLength={320}\n              value={draft}\n              onChange={(e) => type(e.target.value)}\n            />\n            <button className=\"primary\" disabled={!draft.trim() || busy}>\n              Add note\n            </button>\n          </form>\n          {items.map((item) => (\n            <article key={item.sequence}>\n              <time>{stamp(item.at)}</time>\n              <p>{item.data.text}</p>\n            </article>\n          ))}\n          {!items.length && <p>No notes yet. Add one here or use the approved notes.create action.</p>}\n        </section>\n        <section>\n          <h2>Recent builds</h2>\n          {builds.map((item) => (\n            <article key={item.sequence}>\n              <time>{stamp(item.at)}</time>\n              <p>\n                <b data-result={item.data.outcome}>\n                  {item.data.outcome === 'success' ? 'Passed' : 'Failed'}\n                </b>{' '}\n                {item.data.label}\n              </p>\n            </article>\n          ))}\n          {!builds.length && (\n            <p>\n              Send a build.finished event with a label and outcome. This list will update on its own.\n            </p>\n          )}\n        </section>\n      </div>\n    </main>\n  )\n}\n",
+    "css": ":root {\n  --accent: #a94922;\n  --tint: #fff0df;\n  --lab-titlebar: var(--bg);\n}\n:root[data-theme='dark'] {\n  --accent: #ffba8f;\n  --tint: #392d29;\n}\n.journal {\n  margin: auto;\n  max-width: 1072px;\n  padding: clamp(18px, 4vw, 47px);\n  overflow-wrap: anywhere;\n  font-size: 14px;\n}\n.journal header span {\n  font-size: 11px;\n  text-transform: uppercase;\n  letter-spacing: 0.13em;\n  color: var(--accent);\n  font-weight: 640;\n}\n.journal h1 {\n  font:\n    600 clamp(28px, 5vw, 46px) Georgia,\n    serif;\n  letter-spacing: -0.04em;\n  margin: 4px 0;\n}\n.journal h2 {\n  font-size: 17px;\n}\n.journal p,\n.journal time {\n  color: var(--muted);\n  margin: 7px 0;\n}\n.journal .source,\n.journal form,\n.source > div + div {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n.journal .source {\n  background: var(--tint);\n  padding: 16px 21px;\n  border-radius: 12px;\n  border-left: 3px solid var(--accent);\n  margin: 24px 0;\n}\n.source p {\n  margin: 4px 0;\n}\n.journal .columns {\n  display: grid;\n  grid-template-columns: 1.25fr 1fr;\n  gap: 35px;\n}\n.journal form {\n  margin: 12px 0 19px;\n}\n.journal input {\n  flex: 1;\n}\n.journal button,\n.journal select {\n  max-width: 100%;\n  font-size: 13px;\n}\n.journal button.primary {\n  background: #a94922;\n}\n.journal article {\n  padding: 10px 0;\n  border-top: 1px solid var(--line);\n  margin-top: 12px;\n}\n.journal time {\n  font:\n    12px Consolas,\n    monospace;\n}\n.journal article p {\n  margin: 2px 0;\n  color: var(--ink);\n}\n.journal b {\n  color: #16876b;\n  margin-right: 6px;\n}\n.journal b[data-result='failure'],\n.journal aside {\n  color: var(--accent);\n}\n@media (max-width: 690px) {\n  .journal .columns {\n    grid-template-columns: 1fr;\n  }\n}\n"
+  }
+}

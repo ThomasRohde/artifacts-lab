@@ -72,6 +72,11 @@ try {
   await shot('gw-service')
   const st = await d.call('gatewayStatus')
   assert(st.enabled && !st.port)
+  await page
+    .getByText(/^Capabilities and schemas ·/)
+    .first()
+    .click()
+  await page.getByText(app, { exact: true }).first().waitFor()
   const helper = st.helper
   function run(op, name, input) {
     return new Promise((ok, reject) => {

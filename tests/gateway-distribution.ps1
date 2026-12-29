@@ -38,6 +38,8 @@ try{
  $env:npm_config_offline='true'
  Test-DistributionProtocols
  Stop-LabTest $w
+ Invoke-DistributionFixture no-wake
+ if(Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object Path -EQ $exe){throw 'npm host woke after Quit'}
  $x=Start-Process -FilePath $setup -ArgumentList '/S' -WorkingDirectory $state -PassThru -WindowStyle Hidden
  if(!$x.WaitForExit(240000) -or $x.ExitCode){throw 'Setup failed in the isolated root'}
  if(($wsh.CreateShortcut($labLink)).TargetPath -ne $exe){throw 'Setup shortcut mismatch'}
@@ -47,13 +49,16 @@ try{
  Test-DistributionQuery 'Setup'
  Test-DistributionProtocols
  Stop-LabTest $w
- Test-DistributionQuery 'Opted-in wake'
- $running=@(Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue|Where-Object Path -EQ $exe)
- if(!$running.Count -or ($running|Where-Object MainWindowTitle)){throw 'Expected only a tray host'}
- Start-Process -FilePath $labLink -WindowStyle Hidden
- $w=Get-Desktop Personal
- if($w.Id -notin $running.Id){throw 'Opening Lab did not reuse the background host'}
- Stop-LabTest $w
+ foreach($step in @('wake','mcp')){
+   Invoke-DistributionFixture $step
+   $running=@(Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue|Where-Object Path -EQ $exe)
+   if(!$running.Count -or ($running|Where-Object MainWindowTitle)){throw 'Expected only a tray host'}
+   Start-Process -FilePath $labLink -WindowStyle Hidden
+   $w=Get-Desktop Personal
+   if($w.Id -notin $running.Id){throw 'Opening Lab did not reuse the background host'}
+   Stop-LabTest $w
+   Write-Check "$step activated a tray host, reused it from Start, then quit."
+ }
  Write-Check 'PASS Stable helper, offline npx, query, HTTP, MCP, profile continuity, Setup, background wake and single instance'
 }finally{
  Stop-Registry

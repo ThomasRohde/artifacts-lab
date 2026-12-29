@@ -12,7 +12,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Web.Script.Serialization;
-using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Map = System.Collections.Generic.Dictionary<string, object>;
 
 static partial class LabGateway
@@ -116,6 +116,34 @@ static partial class LabGateway
             throw new InvalidDataException();
         key = ProtectedData.Unprotect(Convert.FromBase64String(Get(registration, "credential")), Bytes(profile + "|" + client), DataProtectionScope.CurrentUser);
     }
+    // A Framework Process.Start can leak the caller's redirected pipe handles
+    // into the long-lived tray process. Even a completed CLI or MCP invocation
+    // then keeps its caller waiting for EOF. Start with zero inherited handles.
+    [StructLayout(LayoutKind.Sequential)]
+    struct StartupInfo
+    {
+        public uint Size;
+        public IntPtr Reserved, Desktop, Title;
+        public uint X, Y, Width, Height, ConsoleWidth, ConsoleHeight, Fill, Flags;
+        public ushort ShowWindow, ReservedSize;
+        public IntPtr ReservedBytes, Input, Output, Error;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ProcessInfo
+    {
+        public IntPtr Process, Thread;
+        public uint ProcessId, ThreadId;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    static extern bool CreateProcessW(string application, StringBuilder command, IntPtr processAttributes,
+        IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment,
+        string directory, ref StartupInfo startup, out ProcessInfo created);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    static extern bool CloseHandle(IntPtr handle);
+
     // Wake is an installer-only, per-profile opt-in. The executable contains
     // Electron's integrity record for app.asar. Only a fixed version directory,
     // executable name and command line may be launched, never a client-supplied path.
@@ -143,15 +171,15 @@ static partial class LabGateway
         {
             if (!Equal(sha, BitConverter.ToString(digest.ComputeHash(fileStream)).Replace("-", "").ToLowerInvariant()))
                 return false;
-            using (var p = Process.Start(new ProcessStartInfo(exe, "--lab-profile=" + profile + " --lab-background --lab-gateway-wake")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = dir
-            }))
-            {
-                return p != null;
-            }
+            var command = new StringBuilder("\"" + exe + "\" --lab-profile=" + profile + " --lab-background --lab-gateway-wake");
+            var startup = new StartupInfo { Size = (uint)Marshal.SizeOf(typeof(StartupInfo)) };
+            ProcessInfo created;
+            const uint NoConsole = 0x08000000;
+            if (!CreateProcessW(exe, command, IntPtr.Zero, IntPtr.Zero, false, NoConsole, IntPtr.Zero, dir, ref startup, out created))
+                return false;
+            CloseHandle(created.Thread);
+            CloseHandle(created.Process);
+            return true;
         }
     }
     sealed class Channel : IDisposable

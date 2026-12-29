@@ -2,30 +2,45 @@
 
 Build a Windows app by describing it. Try it in Studio, install it with its own window and Start shortcut, then let other apps use the pieces you choose to share.
 
-[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.3.2/Artifacts-Lab-2.3.2-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.2) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
+[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v3.0.0/Artifacts-Lab-3.0.0-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.0.0) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
 
 ![The compact Library with four installed apps and a prompt for the next one](docs/images/library-2.png)
 
 ## Install on Windows
 
-Run the [2.3.2 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.3.2/Artifacts-Lab-2.3.2-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run one of these commands on Windows x64.
+Run the [3.0.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v3.0.0/Artifacts-Lab-3.0.0-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run one of these commands on Windows x64.
 
 ```powershell
 npx artifacts-lab                       # Personal by default
 npx artifacts-lab --profile work
 npx artifacts-lab --profile personal
-npx artifacts-lab@2.3.2 --profile work
+npx artifacts-lab@3.0.0 --profile work
 ```
 
 npm resolves [artifacts-lab](https://www.npmjs.com/package/artifacts-lab) and [@trohde/artifacts-lab-win32-x64](https://www.npmjs.com/package/@trohde/artifacts-lab-win32-x64) at the same exact version from your configured registry. The Windows package includes the entire desktop, about 140 MB compressed. Installation works with lifecycle scripts disabled and requires no GitHub connection. Start shortcuts and profile data live outside the npm cache.
 
 For an npm update, quit the profile from the tray and use `npx artifacts-lab@latest --profile work` or `--profile personal`. Your registry controls what is available. You can reopen a cached installation with `npx --offline artifacts-lab --profile work` or use the **Artifacts Lab · Work (npm)** Start shortcut. See [enterprise deployment, offline prerequisites and troubleshooting](docs/enterprise.md).
 
-**Moving from 1.x?** Back up your library and read the [migration guide](docs/migration.md) before running setup. Version 2 requires a manual installation and app conversion.
+**Moving from 1.x?** Back up your library and read the [migration guide](docs/migration.md) before running setup. Apps from 1.x need a manual installation and conversion.
 
-For installer launches on **2.0.1 and later in 2.x**, go to **Settings → Check for updates → Update & restart**. On **2.0.0**, choose **Download update → Quit & open setup → Update → Open Lab** instead.
+**Updating from 2.x?** SDK 2 apps keep working. Choose **Settings → Check for updates → Update & restart**. On older builds, accept **2.3.2** first, then check again for **3.0**. On **2.0.0**, choose **Download update → Quit & open setup → Update → Open Lab**. You can also run the [3.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.0.0) directly after quitting Lab.
 
 When you open an older app from Library or Start, Lab checks it on this PC. Choose **Update & open** if offered to keep using your app with the same data and settings. Choose **Preview first** to try it in Studio. Apps that need a new connection or a manual change offer **Review in Studio**.
+
+## See a development session as it happens
+
+Open **Library → Examples → Developer Pulse**. Try the practice workspace without connecting a repository. For a live session, exit practice and choose **Integrations → Connect repository → Codex**. Review the fields and select one Git checkout. Use Codex’s own hook review before starting a new session. Pulse pairs tool calls, shows gaps and records a failing test and its recovery when the runner reports both.
+
+![Developer Pulse in practice mode with fictional repositories and a timeline of tool calls](docs/images/developer-pulse-practice.png)
+
+The **Gateway** lets each installed app offer selected queries, actions, events and resources to other apps and tools. Choose **Connections → Gateway** to approve a client. Give a command-line client just the summary, then try this in PowerShell.
+
+```powershell
+$lab = Join-Path $env:LOCALAPPDATA 'Artifacts Lab\Profiles\Personal\Gateway\LabGateway.exe'
+& $lab query developer-pulse development.summary --json
+```
+
+An approved observer can keep working when you close the dashboard and leave Lab in the tray. No repository connects on installation. You can pause, inspect and remove each integration. See the [Pulse walkthrough](docs/developer-pulse.md), [client setup](docs/gateway.md) and [Studio recipe](docs/programmable-apps.md) and [downloadable app files](examples/gateway). **Build Journal** in Examples can follow a Pulse topic and read its summary with separate permissions.
 
 ## When an app needs you
 
@@ -72,19 +87,20 @@ $env:ARTIFACTS_LAB_TEST_ROOT = Join-Path ([IO.Path]::GetTempPath()) ("ArtifactsL
 npm start
 ```
 
-Keep the same environment variable to reopen that library. The four importable application packages are in `release\Applications`. The [installation guide](docs/packaging.md) also covers a portable copy, the per-user installer and offline npx testing. For normal installations, quitting a window leaves the profile running in the tray. Use **Quit** to stop its apps and automations.
+Keep the same environment variable to reopen that library. The importable application packages are in `release\Applications`. The [installation guide](docs/packaging.md) also covers a portable copy, the per-user installer and offline npx testing. For normal installations, quitting a window leaves the profile running in the tray. Use **Quit** to stop its apps and automations.
 
 ## Learn more
 
 | Task | Read |
 | --- | --- |
+| Give an app a local API or a Codex feed | [Programmable apps](docs/programmable-apps.md), [Gateway](docs/gateway.md), [Developer Pulse](docs/developer-pulse.md) |
 | Connect an account, choose a model, understand the bill | [Agents and AI](docs/providers.md) and [services](docs/services.md) |
 | Approve an operation or manage a Work profile | [Profiles and permissions](docs/profiles.md) and [security](SECURITY.md) |
 | Connect a headset, prepare MP3s or match a player position | [Devices and media](docs/media.md) |
 | Build, check and package an app | [Developer guide](docs/sdk.md), [capabilities](docs/reference.md), [types](docs/sdk-v2.d.ts), [gallery](docs/components.md) |
 | Use private data, publish a view or run on a schedule | [Data and composition](docs/data.md) and [automations](docs/automation.md) |
 | Understand and extend the host | [Architecture and adapters](docs/architecture.md) and [machine-readable contracts](docs/catalog.json) |
-| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-2.3.2.md) and [changelog](CHANGELOG.md) |
+| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-3.0.0.md) and [changelog](CHANGELOG.md) |
 
 ## Privacy and licence
 

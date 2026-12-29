@@ -7,6 +7,7 @@ import { performance } from 'node:perf_hooks'
 import { relative, resolve } from 'node:path'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { guardVersion } from '../src/core/host-version.ts'
 import { Registry } from '../src/core/registry.ts'
 import { policyFor } from '../src/core/policy.ts'
 import { Router } from '../src/gateway/router.ts'
@@ -116,21 +117,29 @@ if (process.argv.includes('--packaged')) {
   const version =
     process.env.npm_package_version ||
     JSON.parse((await import('node:fs')).readFileSync('package.json', 'utf8')).version
+  // In development the isolated Playwright host skips the production marker.
+  // This fresh SDK 2 fixture is created by the current checkout, not a 1.x user.
+  assert.match(relative(tmpdir(), root), /^ArtifactsLab-test-history-[\w-]+$/i)
+  guardVersion(policyFor('Personal', root).storage, version)
   const exe = resolve('release', version, 'Windows', 'Artifacts Lab.exe')
   const env = { ...process.env, ARTIFACTS_LAB_TEST_ROOT: root, ARTIFACTS_LAB_AUTOMATED: '1' }
   for (const k of Object.keys(env))
     if (/TOKEN|SECRET|API.?KEY|PASSWORD|PRIVATE_KEY|ELECTRON_RUN_AS_NODE/i.test(k)) delete env[k]
   const child = execFile(exe, ['--lab-background'], { env, windowsHide: true, timeout: 48000 })
   try {
-    let response
+    let response, failure
     await until(async () => {
+      if (child.exitCode !== null) throw Error('Packaged desktop exited ' + child.exitCode)
       try {
         response = await query()
         return true
-      } catch {
+      } catch (e) {
+        failure = e
         return false
       }
-    }, 25000)
+    }, 25000).catch((e) => {
+      throw failure || e
+    })
     assert.equal(response.count, count)
     assert.equal(response.success, count * 0.9)
     console.log('PASS packaged ASAR reader and approved client', response.count)

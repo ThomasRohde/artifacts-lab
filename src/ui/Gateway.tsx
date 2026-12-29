@@ -979,6 +979,9 @@ function ServicePanel({
         </div>
         <details>
           <summary>Capabilities and schemas · {service.capabilities.length}</summary>
+          <p>
+            Installation ID · <code>{service.id}</code>
+          </p>
           {service.capabilities.map((c) => (
             <details key={c.name} className="gw-rule">
               <summary>

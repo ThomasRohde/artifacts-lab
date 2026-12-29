@@ -25,6 +25,8 @@ test-results/
 !/examples/Margin.artifact.json
 !/examples/Surprise.artifact.json
 !/examples/v2/*.artifact.json
+!/examples/gateway/Build Journal.artifact.json
+!/examples/gateway/Developer Pulse.artifact.json
 *.tgz
 *.zip
 *.exe

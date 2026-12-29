@@ -11,7 +11,7 @@ Open an empty directory in your usual approved npm environment. Choose one comma
 | Open your default Personal library | `npx artifacts-lab` |
 | Start directly in Work | `npx artifacts-lab --profile work` |
 | Choose Personal explicitly | `npx artifacts-lab --profile personal` |
-| Pin a version and select Work | `npx artifacts-lab@2.3.2 --profile=work` |
+| Pin a version and select Work | `npx artifacts-lab@3.0.0 --profile=work` |
 | Check the registry’s default version | `npm view artifacts-lab version` |
 | Upgrade Work to that version | `npx artifacts-lab@latest --profile work` |
 | Reopen a cached copy offline | `npx --offline artifacts-lab --profile work` |
@@ -26,27 +26,27 @@ Approve the normal npm installation prompt if permitted. Options for npx itself 
 
 Approve or mirror both package names at the same exact version. Preserve the original tarballs and the signed runtime inventory.
 
-| Package | Compressed bytes for 2.3.2 | Contents |
+| Package | Compressed bytes for 3.0.0 | Contents |
 | --- | ---: | --- |
-| `artifacts-lab@2.3.2` | 7,051 | Node launcher, publisher public key, package metadata, licence and README |
-| `@trohde/artifacts-lab-win32-x64@2.3.2` | 139,963,776 | Windows x64 setup payload, signed runtime inventory, package metadata, licence and README |
+| `artifacts-lab@3.0.0` | 7,384 | Node launcher, publisher public key, package metadata, licence and README |
+| `@trohde/artifacts-lab-win32-x64@3.0.0` | 140,349,008 | Windows x64 setup payload, signed runtime inventory, package metadata, licence and README |
 
 Compare the `dist.integrity` values served by your mirror with the release SHA-512 digests below.
 
-| 2.3.2 archive | npm integrity |
+| 3.0.0 archive | npm integrity |
 | --- | --- |
-| Launcher | `sha512-Ui1CISFtjqFLysKR9oW8lCjdeSuk/pGBEvp5RK/s+u8JGyYm0DFtf0pCV+pLmDkilZxL9C+VWmEgtR060Usgng==` |
-| Windows x64 | `sha512-zoJa23784fSEyE/7ie5wpFbMXXe1w8ik0QhoqU1pIlXHkSF8bTC3CdXeLcp0IzQ41AuYUZyNCfvDsiYXZmaQEA==` |
+| Launcher | `sha512-W1NbzGcLsgBMzwHZJV2C8xNGtAHLzrCszi1bTxZhiejLpIhUSbVC9DRAkSN6Ck8zr42Bixq58aJHAy76tin4QA==` |
+| Windows x64 | `sha512-Dd0vK36cJFXVr7xKViUxOUeYEVTlL2h2F64/zBns380PmCLIzdnlnmO+KhjkROr8J1m13Jh3S6rKrZFXT+eskQ==` |
 
-Where supported by your registry, use `npm audit signatures` in a clean project with both exact packages installed. Look for an attestation from `ThomasRohde/artifacts-lab`, workflow `publish-npm.yml`, tag `v2.3.2` for each package. A mirror may keep the archives without serving attestations. In that case, verify provenance at intake and compare the mirrored digests after import. The built-in publisher signature remains available offline.
+Where supported by your registry, use `npm audit signatures` in a clean project with both exact packages installed. Look for an attestation from `ThomasRohde/artifacts-lab`, workflow `publish-npm.yml`, tag `v3.0.0` for each package. A mirror may keep the archives without serving attestations. In that case, verify provenance at intake and compare the mirrored digests after import. The built-in publisher signature remains available offline.
 
 The **only** dependency is the exact Windows package. It declares `os: win32` and `cpu: x64`. No optional or native-install fallback, dependency tree, Electron downloader, install hook, Git client, GitHub account or GitHub token is required. npm lifecycle scripts can remain disabled. The repository’s private developer archive is a different, nonpublishable test fixture.
 
 1. Choose a trusted upstream or staging repository. Permit both package names and exact versions, preserve npm integrity metadata and verify the SHA-512 values against the release test receipt. First ingest the Windows archive and verify retrieval through the client-facing URL. Then expose the launcher. Set your internal `latest` tag only after both are available.
-2. Check request, response, scanner and cache limits. Allow more than 140 MB per archive plus registry transport overhead. An internal feed may reject PE files or impose a smaller cap even if the public registry accepts them. The [2.3.0 verification run](https://github.com/ThomasRohde/artifacts-lab/actions/runs/52478745452) used the actual 140,033,442-byte Windows archive from public npm. Check the limit on your internal feed separately.
-3. Check both versions from an end user’s environment. `npm view artifacts-lab@2.3.2 dependencies dist.integrity` must name exactly `@trohde/artifacts-lab-win32-x64` at `2.3.2`. Run `npm view @trohde/artifacts-lab-win32-x64@2.3.2 os cpu dist.integrity`. Make sure metadata, tarball URLs, redirects and authentication endpoints all resolve through approved infrastructure. A mirror returning an external `dist.tarball` URL may still send npm outside the network.
+2. Check request, response, scanner and cache limits. Allow at least 150 MB per archive plus registry transport overhead. An internal feed may reject PE files or impose a smaller cap even if the public registry accepts them. The [2.3.0 verification run](https://github.com/ThomasRohde/artifacts-lab/actions/runs/52478745452) used the actual 140,033,442-byte Windows archive from public npm. Check the limit on your internal feed separately.
+3. Check both versions from an end user’s environment. `npm view artifacts-lab@3.0.0 dependencies dist.integrity` must name exactly `@trohde/artifacts-lab-win32-x64` at `3.0.0`. Run `npm view @trohde/artifacts-lab-win32-x64@3.0.0 os cpu dist.integrity`. Make sure metadata, tarball URLs, redirects and authentication endpoints all resolve through approved infrastructure. A mirror returning an external `dist.tarball` URL may still send npm outside the network.
 4. Use the site’s existing [npm configuration](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/), proxy, CA trust and authentication. The launcher uses the default registry. The Windows package uses the same registry unless the site has mapped `@trohde:registry`. Ensure that any such mapping points to an approved registry that also serves the Windows package. Scoped package metadata requests may encode the slash as `%2f`. Configure credentials only with the registry’s approved mechanism. Avoid secrets in commands, tickets and logs. A project can supply its own registry or local binary. Use an empty, trusted directory with equivalent configuration when checking a clean deployment.
-5. Budget for the 428,144,076-byte installed runtime, compressed archive in npm’s content cache, unpacked setup in npx’s working cache and temporary files. Plan for about **1 GiB free per new version** plus app data, any extra caches and security scanner overhead. During an upgrade the old version remains intact. A 140 MB transfer and two cached copies are different from a second extracted runtime. Verify free space on both the npm cache and application drives.
+5. Budget for the 429,624,122-byte installed runtime, compressed archive in npm’s content cache, unpacked setup in npx’s working cache and temporary files. Plan for about **1 GiB free per new version** plus app data, any extra caches and security scanner overhead. During an upgrade the old version remains intact. A 140 MB transfer and two cached copies are different from a second extracted runtime. Verify free space on both the npm cache and application drives.
 
 ## Offline use and updates
 
@@ -76,6 +76,37 @@ Work starts with provider access, personal keys, handover, background activity a
 | Registered installer updates | `api.github.com`, `github.com` and `release-assets.githubusercontent.com` for release metadata and signed installer assets. These are separate from the npm path. |
 
 These are deployment boundaries and examples. Consult each service’s current allowlist and your identity provider. The isolated test uses a local npm mirror, synthetic profiles and no provider sign-in. It cannot certify a particular company’s proxy, SSO, execution controls, feed, endpoint protection or provider entitlement.
+
+## Local development activity
+
+An approved internal feed can provide both archives and the bundled examples. Once provisioned, the Gateway, hook helper and dashboard work locally without a package download, external AI request, public endpoint or registry sign-in per event. The agent itself can still require an approved network service. Lab does not authorize an agent on behalf of an employer.
+
+The following example permits a local Codex observer on one checkout. Use it only as input to an administrator's [WorkPolicy review](profiles.md). The machine policy is a complete JSON document. Merge the reviewed fields with your existing policy before deployment. An invalid document disables access. The Work installation ID below is fictional. Substitute the actual ID of the approved installed copy shown in **Connections → Gateway → Capabilities and schemas**.
+
+```json
+{
+  "providers": [],
+  "localPackages": true,
+  "background": true,
+  "gateway": {
+    "clients": ["repository"],
+    "repositories": ["C:\\Development\\ApprovedProject"],
+    "capabilities": ["4e18a1d3-d06b-431f-91fd-97a31a678da6/development.event"],
+    "collection": true,
+    "http": false,
+    "mcp": false,
+    "export": false,
+    "retentionDays": 7
+  }
+}
+```
+
+1. Review the effects of `localPackages` and `background` on **all** Work apps. Install Pulse from the Work library with local packages permitted. Use an install-specific capability grant for the next step. A bare operation name applies across apps.
+2. Restart Work after the administrator has applied the policy. Review the checkout, client and collection fields in Pulse. Work allows only the Codex repository adapter, with file references off. No Personal account, key or connector is imported. A client grant and agent-side trust are still required.
+3. For an approved script, add `cli` to `clients` and the scoped `<installation-id>/development.summary` to `capabilities`, then authorize only that operation in Work. Use `--profile work` with the helper in the **Work** profile. Keep external tooling under organizational control. Anyone with full access to the same Windows account can potentially use that account’s local helper.
+4. MCP and loopback HTTP each require the matching client kind, policy flag and user setup. Cross-app access also requires `sharing` and the `artifact` client kind. Work has no Gateway YOLO. A policy export flag cannot override native-file restrictions. Retention uses the shortest applicable limit. Revoke access or remove the observer before retiring a checkout.
+
+See [Gateway](gateway.md) for authentication and [Developer Pulse](developer-pulse.md) for fields and removal. Windows tests use synthetic Work profiles. These checks do not certify a particular enterprise environment.
 
 ## Troubleshooting
 

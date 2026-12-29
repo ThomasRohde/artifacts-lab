@@ -1,7 +1,7 @@
 {
   "name": "artifacts-lab",
   "productName": "Artifacts Lab",
-  "version": "2.3.2",
+  "version": "3.0.0",
   "description": "Build, preview and install local Windows apps with your choice of coding agent.",
   "private": true,
   "license": "MIT",

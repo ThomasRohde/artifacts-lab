@@ -1,12 +1,14 @@
 // Fixture for gateway-distribution.ps1 only. A trusted shell approves scoped,
 // synthetic clients in the same disposable Windows profile used by both channels.
 import { strict as assert } from 'node:assert'
+import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { relative, join, resolve } from 'node:path'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { desktop } from './electron.mjs'
+import { guardVersion } from '../src/core/host-version.ts'
 import { Registry } from '../src/core/registry.ts'
 import { policyFor } from '../src/core/policy.ts'
 import { Router } from '../src/gateway/router.ts'
@@ -27,6 +29,9 @@ if (step === 'seed') {
   } finally {
     await d.app.close()
   }
+  // The isolated dev host does not stamp a production version on the fixture.
+  const current = JSON.parse((await import('node:fs')).readFileSync('package.json', 'utf8'))
+  guardVersion(policyFor('Personal', root).storage, current.version)
   const db = new Registry(policyFor('Personal', root))
   try {
     const r = new Router(db),
@@ -52,6 +57,44 @@ if (step === 'seed') {
     )
   } finally {
     db.close()
+  }
+} else if (step === 'wake' || step === 'no-wake') {
+  // Check EOF as well as process exit. A long-lived GUI must never inherit
+  // the CLI's redirected handles and hang the invoking shell.
+  const exe = join(root, 'Profiles', 'Personal', 'Gateway', 'LabGateway.exe')
+  const start = Date.now()
+  const timer = setTimeout(() => {
+    console.error('The client or a descendant kept its redirected pipe open.')
+    process.exit(1)
+  }, 35000)
+  try {
+    const { code, stdout } = await new Promise((ok, reject) => {
+      const c = spawn(
+        exe,
+        ['query', 'developer-pulse', 'development.summary', '--timeout', '30000', '--json'],
+        { windowsHide: true },
+      )
+      let stdout = ''
+      c.stdout.on('data', (b) => (stdout += b))
+      c.stderr.resume()
+      c.stdin.end()
+      c.on('error', reject)
+      c.on('close', (code) => ok({ code, stdout }))
+    })
+    if (step === 'wake') {
+      assert.equal(code, 0)
+      assert.equal(JSON.parse(stdout).success, 1)
+      console.log(
+        'PASS Cold CLI returned the original value and closed both pipes in',
+        Date.now() - start,
+        'ms.',
+      )
+    } else {
+      assert.notEqual(code, 0)
+      console.log('PASS The npm-only installation did not wake after Quit.')
+    }
+  } finally {
+    clearTimeout(timer)
   }
 } else {
   assert.equal(step, 'mcp')
