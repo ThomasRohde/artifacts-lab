@@ -89,24 +89,24 @@ function Watch-PersonalFolder([string]$Path) {
     $applied=Get-Acl -Audit -LiteralPath $target
     if(!$applied.GetAuditRules($true,$true,[Security.Principal.SecurityIdentifier]).Count){throw 'Missing test SACL'}
   }
-  $script:readStart=Get-Date
-  & $node -e "require('node:fs').readFileSync(process.argv[1])" "$marker"
-  if($LASTEXITCODE){throw 'Cannot exercise synthetic marker'}
+  # Use an event ID boundary, not a second timestamp. Get-WinEvent can
+  # include earlier events from the same second in a StartTime filter.
+  $script:readStart=(Get-Date).AddSeconds(-1)
+  $script:controlEvents=@(Invoke-FileControl)
+  $script:beforeWork=(Get-WinEvent -LogName Security -MaxEvents 1).RecordId
+  Write-Check "Windows file audit confirmed Node opened the synthetic marker. Control records $($controlEvents.record -join ', '), boundary $beforeWork."
+}
+function Invoke-FileControl {
+  $marker=Join-Path $state 'Profiles\Personal\host-version.txt'
+  $controlProcess=& $node -e "require('node:fs').readFileSync(process.argv[1]); console.log(process.pid)" "$marker"
+  if($LASTEXITCODE -or $controlProcess -notmatch '^\d+$'){throw 'Cannot exercise synthetic marker'}
   $deadline=(Get-Date).AddSeconds(12)
   do {
     Start-Sleep -Milliseconds 500
-    $control=@(Get-PersonalReads $readStart | Where-Object { $_.process -ieq 'node.exe' -and $_.marker })
-  } until($control.Count -or (Get-Date) -ge $deadline)
-  if(!$control.Count){
-    $entries=@(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4656;StartTime=$readStart} -ErrorAction SilentlyContinue)
-    $seen=@(foreach($entry in $entries){
-      $fields=Get-EventFields $entry
-      if($fields.ObjectName -like '*ArtifactsLab-test-*'){[IO.Path]::GetFileName($fields.ProcessName)}
-    })
-    throw "File audit missed the canary read. Events $($entries.Count), fixture processes $($seen | Sort-Object -Unique)."
-  }
-  Write-Check "Windows file audit confirmed Node opened the synthetic marker ($($control.Count) events)."
-  $script:readStart=Get-Date
+    $control=@(Get-PersonalReads $readStart | Where-Object { $_.process -ieq 'node.exe' -and $_.marker -and $_.pid -eq [int]$controlProcess })
+  } until(4663 -in $control.event -or (Get-Date) -ge $deadline)
+  if(4663 -notin $control.event){throw "File audit missed the canary read by test PID $controlProcess"}
+  return $control
 }
 function Get-PersonalReads([datetime]$From) {
   $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4656;StartTime=$From} -ErrorAction SilentlyContinue
@@ -116,15 +116,26 @@ function Get-PersonalReads([datetime]$From) {
     $fields=Get-EventFields $entry
     $binary=[IO.Path]::GetFileName($fields.ProcessName)
     if($fields.ObjectName -like "*$suffix*" -and $binary -match '^(node|Artifacts Lab|setup|VerifyRuntime)\.exe$'){
-      [pscustomobject]@{event=$entry.Id;process=$binary;marker=$fields.ObjectName -like '*\host-version.txt'}
+      [pscustomobject]@{
+        record=$entry.RecordId; time=$entry.TimeCreated.ToString('o'); event=$entry.Id
+        process=$binary; pid=[int]$fields.ProcessId; marker=$fields.ObjectName -like '*\host-version.txt'
+        mask=$fields.AccessMask
+      }
     }
   }
 }
 function Confirm-WorkOnly {
   if(!$script:changedFirewall){return}
   Start-Sleep -Seconds 2
-  $reads=@(Get-PersonalReads $readStart)
-  if($reads.Count){throw "Work accessed protected Personal profile resources $($reads.Count) times"}
+  $afterWork=(Get-WinEvent -LogName Security -MaxEvents 1).RecordId
+  $endControl=@(Invoke-FileControl)
+  $all=@(Get-PersonalReads $readStart)
+  $all | ConvertTo-Json | Set-Content -LiteralPath "$reports\file-events.json"
+  if($beforeWork -ge $afterWork -or $endControl[0].record -le $afterWork -or
+      @($controlEvents | Where-Object { $_.record -notin $all.record }).Count){throw 'File audit coverage incomplete'}
+  $reads=@($all | Where-Object { $_.record -gt $beforeWork -and $_.record -le $afterWork })
+  Write-Check "Work launch between security records $beforeWork and $afterWork. Second control records $($endControl.record -join ', ')."
+  if($reads.Count){throw "Work accessed protected Personal profile resources: $($reads | ConvertTo-Json -Compress)"}
   Write-Check 'File audit detected the deliberate Node marker read and zero Personal accesses by Work.'
 }
 function Complete-NetworkAudit {
