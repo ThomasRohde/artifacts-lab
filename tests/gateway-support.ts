@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Registry } from '../src/core/registry'
@@ -43,7 +43,9 @@ export const sample = surface.parse({
 export function fixture(
   profile: 'Personal' | 'Work' = 'Personal',
   policy?: string,
-  base = mkdtempSync(join(tmpdir(), 'Gateway Ø ')),
+  // A hosted Windows TEMP may be an alias. Create an actual physical checkout,
+  // as in the other Windows fixtures. Never normalize a submitted repo for it.
+  base = mkdtempSync(join(realpathSync.native(tmpdir()), 'Gateway Ø ')),
 ) {
   const db = new Registry(policyFor(profile, base, policy))
   function install(name = 'Observatory', spec = sample, id?: string) {

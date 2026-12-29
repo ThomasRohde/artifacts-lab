@@ -1,7 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { mkdirSync, writeFileSync, readFileSync, existsSync, renameSync, readdirSync } from 'node:fs'
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  renameSync,
+  readdirSync,
+  symlinkSync,
+} from 'node:fs'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -251,6 +259,10 @@ test('repository integration preserves existing hooks, minimizes sensitive input
   const original =
     '{\n "hooks": { "Stop": [{ "hooks": [{ "type":"command","command":"unrelated-observer" }] }] }\n}\n'
   writeFileSync(file, original)
+  const alias = join(f.base, 'Redirected checkout')
+  symlinkSync(dir, alias, 'junction')
+  await assert.rejects(links.install(app, 'activity', alias), /without directory links/)
+  assert.equal(readFileSync(file, 'utf8'), original)
   const r = await links.install(app, 'activity', dir)
   assert.equal(links.inspect(r), true)
   await host.probe(r)
