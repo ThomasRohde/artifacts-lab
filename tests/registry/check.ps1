@@ -236,6 +236,7 @@ try {
     $network='GitHub-hosted disposable Windows VM, external egress blocked'
   }
   Write-Check "$network · Windows $([Environment]::OSVersion.Version) · $(& $node --version) · npm $(& $npm --version)"
+  Write-Check "Upgrade baseline $($a.version): $($a.launcher.integrity) $($a.payload.integrity)"
   Write-Check "archived pair: $($b.launcher.integrity) $($b.payload.integrity)"
   if ((Test-Path $program) -or (Test-Path "$state\Profiles") -or (Test-Path "$state\cache main")){throw 'Dirty initial environment'}
   Invoke-Package @('artifacts-lab','--profile','work')

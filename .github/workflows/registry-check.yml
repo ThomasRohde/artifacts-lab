@@ -90,17 +90,7 @@ jobs:
         env:
           PAIR: ${{ steps.pack.outputs.folder }}
         shell: pwsh
-        run: |
-          $receipt=Get-Content "$env:PAIR/receipt.json" -Raw | ConvertFrom-Json
-          foreach($pkg in $receipt.payload,$receipt.launcher){
-            $remoteName=$pkg.name.Split('/')[-1]+"-$($pkg.version).tgz"
-            $url="https://registry.npmjs.org/$($pkg.name)/-/$remoteName"
-            $file="$env:PAIR/$($pkg.filename)"
-            Invoke-WebRequest $url -OutFile $file -MaximumRedirection 0
-            $sri='sha512-'+[Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash $file -Algorithm SHA512).Hash))
-            if($sri -cne $pkg.integrity){throw 'Published package differs from the signed candidate'}
-            Write-Host "$($pkg.name) verified from the public registry $sri"
-          }
+        run: ./scripts/test-registry-pair.ps1 -Candidate $env:PAIR
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:

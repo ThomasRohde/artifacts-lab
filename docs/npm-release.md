@@ -5,7 +5,7 @@ Always release the same version and Windows build on both channels. The desktop 
 ## Prepare and sign
 
 1. Confirm the previous stable tag and the two public package versions. Update the source version, lockfile root, agent client identifiers and previous-updater fixtures. Keep the union of public installers, signatures and checksum files needed by `tests/release.mjs` under the matching `release\<version>` folders.
-2. Run the tests and make a synthetic lower version in a disposable build area. Never use these bytes or the one-use test key for a real release. Save the two printed candidate directories for the local registry check.
+2. Set `tests/previous-npm.json` to the verified receipt for the prior public pair. Compare its SHA-512 entries to the two published archives before committing. `scripts/test-registry-pair.ps1 -Previous` fetches these pinned inputs on the online preparation machine. Only the two archives and their receipt go to the upgrade test.
 3. Build the production payload. Verify the setup file, use `extractFiles` in `scripts/npm-release.mjs` to match its entire inventory to the staged Windows directory and embedded verifier, and review the diff before signing. Sign only on the publisher’s protected machine. Keep the build directory intact until verification finishes.
 
 ```powershell
@@ -14,9 +14,9 @@ npm run check
 npm run lint
 npm test
 node --test tests/npm-release.test.mjs
+npm run build
 node --import tsx tests/registry-seed.ts
-npm run package -- --github --test-baseline
-npm run package:npm -- --test-baseline
+pwsh -NoProfile -File scripts/test-registry-pair.ps1 -Previous
 npm run package:github
 pwsh -NoProfile -File scripts/sign-update.ps1
 npm run test:release
@@ -29,19 +29,19 @@ The public packer verifies the signatures, extracts the NSIS archive with 7-Zip,
 
 ## Before publishing
 
-Run the following checks, substituting the candidate names printed above. Keep the evaluation desktop separate from real accounts. The loopback harness always creates its own npm user and global settings, home, caches, app profiles and program folders.
+Run the following checks, substituting the candidate name printed by the packer. Keep the evaluation desktop separate from real accounts. The loopback harness always creates its own npm user and global settings, home, caches, app profiles and program folders.
 
 ```powershell
-pwsh -NoProfile -File tests/registry/check.ps1 -Candidate release\2.3.0\npm\candidate-B -Baseline release\2.2.999\npm\candidate-A -Fixtures out\registry-fixtures
+pwsh -NoProfile -File tests/registry/check.ps1 -Candidate release\2.3.1\npm\candidate-B -Baseline out\previous-npm -Fixtures out\registry-fixtures
 pwsh -NoProfile -File tests/patch-setup.ps1
 pwsh -NoProfile -File tests/package-switch.ps1
 ```
 
-Push the reviewed commit and verify Windows checks. Create a **draft** for the exact commit and stable tag. Upload only `Artifacts-Lab-2.3.0-Setup-x64.exe`, `SHA256SUMS.txt`, `SHA256SUMS.txt.sig` and `npm-runtime.sig`. Dispatch [Test registry-only Windows deployment](../.github/workflows/registry-check.yml) on main with the draft’s numeric ID. Verify both archive digests against the local receipt before publication. A failing job or mismatched digest stops the release. Repeat for changed artifacts.
+Push the reviewed commit and verify Windows checks. Create a **draft** for the exact commit and stable tag. Upload only `Artifacts-Lab-2.3.1-Setup-x64.exe`, `SHA256SUMS.txt`, `SHA256SUMS.txt.sig` and `npm-runtime.sig`. Dispatch [Test registry-only Windows deployment](../.github/workflows/registry-check.yml) on main with the draft’s numeric ID. Verify both archive digests against the local receipt before publication. A failing job or mismatched digest stops the release. Repeat for changed artifacts.
 
 The hosted workflow stages the packages and synthetic data before testing. Its separate disposable Windows job has no checkout and no publish credential. It uses a loopback-only read-only npm mirror with an internal-style path. Windows outbound default deny leaves only the Actions control plane and DNS infrastructure. Positive TCP connections before the test and failed connections to the same IPs during and after it cover GitHub web, API, raw files, codeload, objects, release assets and public npm. Windows Filtering Platform denials and connection events provide independent evidence. A file-access canary checks Personal isolation. The test stops the mirror for the offline phase. Network configuration changes are guarded by hosted-runner checks. Never run the hosted network mode on a workstation.
 
-Use the `network-evidence` artifact and the job log to review the two SHA-512 values, loopback registry requests, process and DNS observations, startup timing, offline operation, approval and corruption failures, host identity, app shortcuts, concurrent profiles, version conflicts, fixture upgrade and Setup interoperability. Rehearsal on a local machine does not establish network isolation.
+Use the `network-evidence` artifact and the job log to review the two SHA-512 values, loopback registry requests, process and DNS observations, startup timing, offline operation, approval and corruption failures, host identity, app shortcuts, concurrent profiles, version conflicts, upgrade from the previous release and Setup interoperability. Rehearsal on a local machine does not establish network isolation.
 
 ## Publish and verify
 

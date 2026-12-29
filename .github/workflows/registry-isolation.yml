@@ -30,31 +30,19 @@ jobs:
           node-version: '25.9.0'
           package-manager-cache: false
       - run: npm ci --no-fund --no-audit
-      - name: Prepare disposable lower Windows version with a one-use test key
-        shell: pwsh
-        run: |
-          $nsis=Join-Path ${env:ProgramFiles(x86)} 'NSIS'
-          if(!(Test-Path "$nsis\makensis.exe")){
-            choco install nsis --yes --no-progress
-            if($LASTEXITCODE){throw 'NSIS unavailable'}
-          }
-          $env:Path="$nsis;$env:Path"
-          npm run package -- --github --test-baseline
-          if($LASTEXITCODE){throw 'Fixture build failed'}
+      - run: npm run build
       - run: node --import tsx tests/registry-seed.ts
-      - name: Pack isolated baseline
-        id: baseline
-        run: npm run package:npm --ignore-scripts -- --test-baseline
-      - name: Stage only synthetic data and test tools, without a checkout
+      - name: Verify the previous public release against the pinned archive hashes
         shell: pwsh
-        env:
-          BASELINE: ${{ steps.baseline.outputs.folder }}
+        run: ./scripts/test-registry-pair.ps1 -Previous
+      - name: Stage only the verified prior release, synthetic data and test tools
+        shell: pwsh
         run: |
           New-Item kit/tests -ItemType Directory -Force | Out-Null
           Copy-Item -LiteralPath tests/registry -Destination kit/tests -Recurse
           Copy-Item -LiteralPath tests/ui-automation.ps1 -Destination kit/tests
           Copy-Item -LiteralPath out/registry-fixtures -Destination kit/fixtures -Recurse
-          Copy-Item -LiteralPath $env:BASELINE -Destination kit/baseline -Recurse
+          Copy-Item -LiteralPath out/previous-npm -Destination kit/baseline -Recurse
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:

@@ -2,7 +2,9 @@
 
 ## Registry-only deployment from 2.3.0
 
-Follow [the distribution checks](npm-release.md) for a signed pair. Run [the real npx and desktop harness](../tests/registry/check.ps1) once against the draft and once against verified public tarballs. Local loopback tests establish registry behavior. Only the separate hosted Windows test establishes external network isolation. It uploads registry, operating-system audit, timing and negative-control evidence. Older results below describe their named releases.
+Follow [the distribution checks](npm-release.md) for a signed pair. Run [the real npx and desktop harness](../tests/registry/check.ps1) once against the draft and once against verified public tarballs. Local loopback tests establish registry behavior. Only the separate hosted Windows test establishes external network isolation. It uploads registry, operating-system audit, timing and negative-control evidence. The online preparation job checks the previous release against [pinned archive digests](../tests/previous-npm.json) before passing it into the network-restricted VM. It runs the upgrade against the prior public package, preserving synthetic per-profile app data and permissions.
+
+[The public 2.3.0 Windows run](https://github.com/ThomasRohde/artifacts-lab/actions/runs/52478745452) verified both public downloads, tested direct Work with an empty cache and exercised the fully offline path. The earlier baseline used for that first release was a synthetic 2.2.999. The 2.3.1 checks start from the published 2.3.0 build. Older results below describe their named releases.
 
 ## Public npm launcher 2.2.0
 

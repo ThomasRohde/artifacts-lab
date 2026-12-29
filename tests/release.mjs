@@ -19,8 +19,8 @@ import assert from 'node:assert/strict'
 import * as host from '../src/core/updates.ts'
 import { NtExecutable, NtExecutableResource } from 'resedit'
 import { extractFile, listPackage } from '@electron/asar'
-const stable = '521d1789a019af403ce26b83923c515bfe702b7b'
-const previous = '2.2.2'
+const stable = '2940e67cab29e2e26e0a8af82568951ed638b996'
+const previous = '2.3.0'
 const candidate = JSON.parse(readFileSync('out/build.json', 'utf8'))
 assert.equal(candidate.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.equal(candidate.githubRelease, true)
@@ -30,8 +30,12 @@ const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const paths = new Map()
 function load(version) {
   const folder = resolve('release', version)
-  const names = ['Artifacts-Lab-' + version + '-Setup-x64.exe', 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig']
-  if (version === candidate.version) names.push('npm-runtime.sig')
+  const names = [
+    'Artifacts-Lab-' + version + '-Setup-x64.exe',
+    'SHA256SUMS.txt',
+    'SHA256SUMS.txt.sig',
+    'npm-runtime.sig',
+  ]
   const assets = names.map((name) => {
     const path = join(folder, name)
     const url = host.releases + '/download/v' + version + '/' + name
