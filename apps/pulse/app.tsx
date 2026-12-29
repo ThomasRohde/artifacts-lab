@@ -470,7 +470,7 @@ function Repository({ctx,alias,manage}:{ctx:Context;alias:(key:string,name:strin
  <Measure title="Last event" value={stamp(g?.last)}/><Measure title="Slowest observed" value={ms(g?.maxMs)}/>
  </div>
  {issue&&<p>{issue}</p>}
- {g&&<Histogram {...ctx} s={{...s,series:trend}} go={(v,f,t)=>go(v,{...f,repository:key},t)}/>}
+ {g&&<Histogram {...ctx} s={{...s,summary:g,page:{...s.page,items:s.page.items.filter(e=>e.repository===key)},series:trend}} go={(v,f,t)=>go(v,{...f,repository:key},t)}/>}
  <SectionTitle title="Operation mix" />
  {stats.map(v=><button key={v.key} className="ranking" onClick={()=>go('Live activity',{repository:key,category:v.key})}><span>{v.key}</span><Meter value={v.tools} max={g?.tools||1}/><b>{number(v.tools)}</b></button>)}
  {link&&!practice&&<div className="actions"><button onClick={()=>manage({command:link.enabled?'pause':'resume',repository:key})}>{link.enabled?'Pause':'Resume'}</button>
@@ -483,7 +483,7 @@ function Connections({ctx,manage,open}:{ctx:Context;manage:Configure;open:()=>vo
  const info=s.info
  return <>
  <SectionTitle title="Repository hooks" hint={info.profile+' · '+info.integrations.length+' configured'} aside={!practice&&<button className="primary" onClick={open}><Icon name="plus"/>Connect repository</button>}/>
- <p className="minor">Each Git checkout has a separate connection. Lab stores an encrypted backup before changing the project’s Codex hooks. Other repositories and your global settings stay untouched.</p>
+ <p className="minor">Each Git checkout has a separate connection. Lab stores an encrypted backup before changing the project’s hooks. Other repositories and your global settings stay untouched.</p>
  {!info.integrations.length&&<Empty title="Choose one checkout to start" body="You can review exactly what leaves the hook before installing it."/>}
  {info.integrations.map(r=><article className="connection" key={r.id}>
  <div className="line"><Icon name="Repositories" size={19}/><strong>{ctx.repo(r.id)}</strong><small>{r.agent} · {short(r.id)}</small><span className={'end '+(r.status==='Receiving'?'ok':'')}>{r.status}</span></div>
@@ -555,14 +555,16 @@ function EventDetail({ctx,e,close,manage}:{ctx:Context;e:Entry;close:()=>void;ma
 }
 function Setup({close,manage,work}:{close:()=>void;manage:Configure;work:boolean}){
  const [files,include]=useState(false)
+ const [agent,pick]=useState<'Codex'|'Claude Code'|'Antigravity'|'Copilot'>('Codex')
  return <Sheet title="Connect a Git repository" close={close}>
- <aside className="note"><Icon name="shield"/><div><b>Codex · {work?'Work':'Personal'} profile</b><p>Lab adds local hooks only to the checkout you choose. It saves the existing configuration first. No additional model requests.</p></div></aside>
+ {!work&&<label className="line">Development tool <select aria-label="Development tool" value={agent} onChange={e=>{include(false);pick(e.target.value as typeof agent)}}><option>Codex</option><option value="Claude Code">Claude Code · preview</option><option value="Copilot">GitHub Copilot CLI · preview</option><option value="Antigravity">Antigravity · preview</option></select></label>}
+ <aside className="note"><Icon name="shield"/><div><b>{agent} · {work?'Work':'Personal'} profile</b><p>Lab adds local hooks only to the checkout you choose. It saves the existing configuration first. No additional model requests.</p></div></aside>
  <h3>What Pulse will see</h3>
  <div className="example"><time>14:32:18</time><Icon name="Tests"/><b>Tests</b><span>3 passed</span><code>481 ms</code></div>
  <small>Example only. Timing, outcome and test counts depend on the hook response. Session IDs are pseudonymous. No raw commands, prompts, code, environment or output.</small>
- {!work&&<label className="opt"><input type="checkbox" checked={files} onChange={e=>include(e.target.checked)}/>Include selected patch file names. Names may reveal project details.</label>}
- <p>Observation continues when this window is closed. Review the final path in Lab, then approve this checkout’s helper in Codex with <code>/hooks</code>.</p>
- <div className="actions"><button onClick={close}>Cancel</button><button className="primary" onClick={()=>{close();manage({command:'connect',name:'development.event',files})}}>Choose repository <Icon name="arrow"/></button></div>
+ {!work&&agent==='Codex'&&<label className="opt"><input type="checkbox" checked={files} onChange={e=>include(e.target.checked)}/>Include selected patch file names. Names may reveal project details.</label>}
+ <p>Observation continues when this window is closed. Review the final path in Lab and keep this project file local. {agent==='Codex'?<>Approve this checkout’s helper in Codex with <code>/hooks</code>.</>:'Preview adapter tested with sample payloads. Review the project hooks in your agent, start a new session and check for the first observation.'}</p>
+ <div className="actions"><button onClick={close}>Cancel</button><button className="primary" onClick={()=>{close();manage({command:'connect',name:'development.event',files,agent})}}>Choose repository <Icon name="arrow"/></button></div>
  </Sheet>
 }
 function Welcome({open,demo,preview}:{open:()=>void;demo:()=>void;preview:boolean}){
@@ -688,7 +690,7 @@ function App(){
  {!ctx&&!issue&&<div className="loading" role="status"><Emblem/>Reading local observations…</div>}
  {ctx&&s&&<div className="body">
  {!practice&&s.info.simulated&&<div className="preview">Studio preview · isolated data</div>}
- {view==='Integrations'?<Connections ctx={ctx} manage={manage} open={()=>open(true)}/>:view==='Data controls'?<Controls ctx={ctx} manage={manage} demo={demo}/>:empty?<Welcome open={()=>open(true)} demo={demo} preview={lab.env.preview}/>:view==='Live activity'?<Live ctx={ctx} filters={filters} change={scope} freeze={()=>freeze(true)}/>:view==='Calendar'?<Calendar ctx={ctx} filters={filters}/>:view==='Repositories'?<Repository ctx={ctx} alias={alias} manage={manage}/>:!s.summary.count?<Empty title={s.info.rows?'No observations in this selection':'Waiting for the first session'} body={s.info.rows?'Choose a different interval or reset your filters.':'Open the connected project and review /hooks in Codex. Start a new session to see events here.'}>
+ {view==='Integrations'?<Connections ctx={ctx} manage={manage} open={()=>open(true)}/>:view==='Data controls'?<Controls ctx={ctx} manage={manage} demo={demo}/>:empty?<Welcome open={()=>open(true)} demo={demo} preview={lab.env.preview}/>:view==='Live activity'?<Live ctx={ctx} filters={filters} change={scope} freeze={()=>freeze(true)}/>:view==='Calendar'?<Calendar ctx={ctx} filters={filters}/>:view==='Repositories'?<Repository ctx={ctx} alias={alias} manage={manage}/>:!s.summary.count?<Empty title={s.info.rows?'No observations in this selection':'Waiting for the first session'} body={s.info.rows?'Choose a different interval or reset your filters.':'Review project hooks in your agent (in Codex, use /hooks). Start a new session to see events here.'}>
  <div className="actions"><button onClick={()=>s.info.rows?(choose('30 days'),filter(clean),setZoom(null),release()):go('Integrations')}>{s.info.rows?'Show 30 days':'Check integration'}</button>{!practice&&<button onClick={demo}>Explore practice data</button>}</div>
  </Empty>:view==='Sessions'?<Sessions ctx={ctx} save={save}/>:view==='Tools'?<Tools ctx={ctx}/>:<Overview ctx={ctx}/>}
  {!empty&&!isSetup&&<footer><span>{practice?'Fictional practice records':lab.env.preview?'Isolated Studio data':'Local observations'} · {time(s.loaded)}</span><span>Durations include hook overhead. — means unavailable.</span></footer>}

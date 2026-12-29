@@ -161,7 +161,7 @@ export class Router{
  const p=this.db.get('project',r.consumer)
  if(!p||p.archived||!p.installed||r.consumerHash!==p.installed.hash)fail('DENIED','Review the updated client application.')
  }
- if(r.type==='repository'&&this.policy.profile==='Work'&&!this.policy.gateway?.repositories.some(p=>p.toLowerCase()===r.directory?.toLowerCase()))fail('DENIED','Repository unavailable under Work policy.')
+ if(r.type==='repository'&&this.policy.profile==='Work'&&(r.agent!=='Codex'||r.files||!this.policy.gateway?.repositories.some(p=>p.toLowerCase()===r.directory?.toLowerCase())))fail('DENIED','Repository unavailable under Work policy.')
  }
  permitted(r:Registration,g:Grant){
  const s=this.services.get(g.app),p=this.policy

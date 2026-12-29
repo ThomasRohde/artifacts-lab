@@ -8,7 +8,7 @@ import {integration,management,type Managed,type Integration} from '../shared/ga
 import {PipeHost,replace,uid} from '../gateway/pipe'
 import {Loopback} from '../gateway/http'
 import {mcpChannel} from '../gateway/mcp'
-import {RepositoryLinks} from '../gateway/hooks'
+import {RepositoryLinks,hookPath} from '../gateway/hooks'
 import {Reads} from '../gateway/reads'
 import {GatewayActivity} from '../gateway/activity'
 import {writeLocalPlugin} from '../gateway/plugin'
@@ -110,7 +110,7 @@ export class DesktopGateway{
  const access=!r.revoked&&this.router.permitted(r,r.grants[0])&&this.router.allowed(r.type)
  return {id:r.repository,name:r.label,agent:r.agent,installed,enabled:r.enabled&&access&&!this.router.settings.paused.includes(id),
   connected:r.lastEvent||null,last:r.lastEvent||null,created:r.created,files:!!r.files,excluded:r.excluded||[],...queue,
-  status:r.revoked?'Access removed':!access?'Review access':!r.enabled?'Paused':!installed?'Repair hooks':r.error|| (queue.full?'Queue full':queue.dead?'Check delivery':queue.queued?'Catching up':r.lastEvent?'Receiving':'Waiting for Codex')}
+  status:r.revoked?'Access removed':!access?'Review access':!r.enabled?'Paused':!installed?'Repair hooks':r.error|| (queue.full?'Queue full':queue.dead?'Check delivery':queue.queued?'Catching up':r.lastEvent?'Receiving':'Waiting for '+r.agent)}
  })
  }
  status(){
@@ -247,6 +247,9 @@ export class DesktopGateway{
  return {message,...more}
  }
  if(q.command==='connect'){
+ const agent=q.agent||'Codex'
+ if(r.policy.profile==='Work'&&agent!=='Codex')fail('DENIED','Adapter previews are unavailable in Work.')
+ if(q.files&&(agent!=='Codex'||r.policy.profile==='Work'))fail('DENIED','Only Codex in Personal supports file names.')
  const name=q.name||s.spec.capabilities.find(c=>c.preset)?.name
  if(!name||!s.spec.capabilities.some(c=>c.name===name&&c.preset==='development'&&c.kind==='event'&&s.spec.background))fail('INVALID','Choose a background development event.')
  if(!r.allowed('repository')||!r.policy.background)fail('DENIED','Repository connections require permission to collect activity in the background.')
@@ -254,13 +257,13 @@ export class DesktopGateway{
  if(choice.canceled||!choice.filePaths[0])return cancelled
  current()
  const dir=choice.filePaths[0]
- if(!await consent('Connect Codex to '+s.name+'?',dir+'\n\nLab will add observation hooks to .codex\\hooks.json in this checkout only. Existing hooks stay intact. The local Gateway will start for this profile.\n\nShared with this app · time, session and operation IDs, tool category, observed duration and available results. '+(q.files?'Up to eight sanitized file references are included. ':'No file names. ')+'No prompts, source, commands, output or credentials.\n\nCollection can continue with the app closed. Up to 256 encrypted observations can wait locally if Lab exits. History lasts up to '+r.days(s)+' days. Pause or remove in Connections → Gateway.','Connect repository'))return cancelled
+ if(!await consent('Connect '+agent+' to '+s.name+'?',dir+'\n\nLab will add observation hooks to '+hookPath[agent]+' in this checkout only. Existing hooks stay intact. Review Git status and keep this local file out of commits. The local Gateway will start for this profile.\n\nShared with this app · time, session and operation IDs, tool category, observed duration and available results. '+(q.files?'Up to eight sanitized file references are included. ':'No file names. ')+'No prompts, source, commands, output or credentials.\n\nCollection can continue with the app closed. Up to 256 encrypted observations can wait locally if Lab exits. History lasts up to '+r.days(s)+' days. Pause or remove in Connections → Gateway.','Connect repository'))return cancelled
  if(!r.settings.enabled){r.settings.enabled=true;r.save();await this.apply()}
  current()
- const connection=await this.links.install(id,name,dir,q.files)
+ const connection=await this.links.install(id,name,dir,q.files,agent)
  try{
  await this.host.probe(connection)
- return refresh('Connected. Review the project hooks in Codex with /hooks before your first session.',{repository:connection.repository,verified:true})
+ return refresh(agent==='Codex'?'Connected. Review the project hooks in Codex with /hooks before your first session.':'Installed the '+agent+' preview. Review project hooks and start a new session. Check for a first observation.',{repository:connection.repository,verified:true})
  }catch{
  connection.error='Check the helper'
  return refresh('Hooks installed. Test the connection again in Integrations.',{repository:connection.repository,verified:false})
@@ -310,7 +313,7 @@ export class DesktopGateway{
  if(!this.links.inspect(client))fail('UNAVAILABLE','A hook is missing.')
  await this.host.probe(client)
  delete client.error
- return refresh('Helper and repository hooks verified. Codex trust is confirmed by the first real event.',{verified:true})
+ return refresh('Helper and hook file verified. The first real event confirms the agent is sending observations.',{verified:true})
  }catch{
  client.error=this.links.inspect(client)?'Check service and access':'Repair hooks'
  return refresh(client.error+'. Test after resuming collection.',{verified:false})
@@ -318,7 +321,7 @@ export class DesktopGateway{
  }
  if(!['exclude','pause','resume'].includes(q.command))fail('INVALID','Select a repository operation.')
  const exclude=q.command==='exclude',pause=q.command==='pause'
- if(!await consent(exclude?'Update tool exclusions?':pause?'Pause '+client.label+'?':'Resume '+client.label+'?',exclude?'Exclude from future collection in '+client.label+' · '+(q.tools?.join(', ')||'none'):pause?'No new observations will be recorded.':'The approved Codex hooks will collect metadata again.',exclude?'Update exclusions':pause?'Pause':'Resume'))return cancelled
+ if(!await consent(exclude?'Update tool exclusions?':pause?'Pause '+client.label+'?':'Resume '+client.label+'?',exclude?'Exclude from future collection in '+client.label+' · '+(q.tools?.join(', ')||'none'):pause?'No new observations will be recorded.':'The approved '+client.agent+' hooks will collect metadata again.',exclude?'Update exclusions':pause?'Pause':'Resume'))return cancelled
  if(exclude)client.excluded=[...new Set(q.tools||[])]
  else client.enabled=!pause
  this.host.refresh(client);r.invalidate(client.id)

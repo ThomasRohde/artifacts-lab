@@ -5,7 +5,7 @@ const id=z.string().regex(/^[a-f0-9]{32}$/)
 const days=z.number().int().min(1).max(365)
 export const integration=z.object({
  command:z.enum(['connect','test','pause','resume','repair','remove','exclude','retention','clear','export']),
- name:key.optional(),repository:id.optional(),days:days.optional(),tools:z.array(z.string().min(1).max(90)).max(40).optional(),
+ name:key.optional(),agent:z.enum(['Codex','Claude Code','Copilot','Antigravity']).optional(),repository:id.optional(),days:days.optional(),tools:z.array(z.string().min(1).max(90)).max(40).optional(),
  session:z.string().min(1).max(64).optional(),sequence:z.number().int().positive().optional(),before:z.number().int().positive().optional(),
  files:z.boolean().optional(),deleteHistory:z.boolean().optional()
 }).strict()

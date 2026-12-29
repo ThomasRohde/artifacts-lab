@@ -116,11 +116,11 @@ static partial class LabGateway {
  }
  }
  static string Tools(string value){
- if(value.StartsWith("mcp__",StringComparison.OrdinalIgnoreCase))return "MCP";
+ if(value.StartsWith("mcp_",StringComparison.OrdinalIgnoreCase)||value=="call_mcp_tool")return "MCP";
  switch(value.ToLowerInvariant()){
- case "bash":case "powershell":case "shell":case "exec_command":case "shell_command":case "run_in_terminal":return "Shell";
- case "apply_patch":case "edit":case "write":case "multiedit":case "create":return "Patch";
- case "read":case "read_file":case "view":return "Read";
+ case "run_command":case "bash":case "powershell":case "shell":case "exec_command":case "shell_command":case "run_in_terminal":return "Shell";
+ case "write_to_file":case "replace_file_content":case "multi_replace_file_content":case "apply_patch":case "edit":case "write":case "multiedit":case "create":return "Patch";
+ case "view_file":case "read":case "read_file":case "view":return "Read";
  case "glob":case "grep":case "search":return "Search";
  case "web_search":case "websearch":return "Web search";
  case "update_plan":return "Plan";
@@ -180,7 +180,21 @@ static partial class LabGateway {
  if(cwd.Length==0)return null;
  var repo=Path.GetFullPath(Get(registration,"directory")).TrimEnd('\\')+"\\";
  if(!(Path.GetFullPath(cwd).TrimEnd('\\')+"\\").StartsWith(repo,StringComparison.OrdinalIgnoreCase))return null;
+ string agent=Get(registration,"agent");
+ bool agy=agent=="Antigravity";
+ if(agy){
+ // Read only documented metadata, never result text, paths or prompts.
+ src["session_id"]=Get(src,"conversationId");
+ var parent=Get(src,"rootConversationId");
+ if(parent!=""&&parent!=Get(src,"conversationId"))src["parent_session_id"]=parent;
+ src["hook_event_name"]=Get(src,"hookEventName");
+ var call=Child(src,"toolCall");
+ src["tool_name"]=Get(call,"name");
+ src["tool_use_id"]=Get(call,"id");
+ }
  string phase=Get(src,"hook_event_name");
+ bool failed=phase=="PostToolUseFailure"&&(agent=="Claude Code"||agent=="Copilot");
+ if(failed)phase="PostToolUse";
  if(!Regex.IsMatch(phase,@"^(SessionStart|SessionEnd|UserPromptSubmit|PreToolUse|PostToolUse|PermissionRequest|SubagentStart|SubagentStop|Stop|Interrupt|PreCompact|PostCompact|PreModelRequest|PostModelRequest)\z"))return null;
  var d=new Map {{"agent",Get(registration,"agent")},{"phase",phase}};
  foreach(var p in new[]{new[]{"session_id","session"},new[]{"turn_id","turn"},new[]{"tool_use_id","operation"},new[]{"parent_session_id","parent"}}){
@@ -194,7 +208,7 @@ static partial class LabGateway {
  if(registration.TryGetValue("excluded",out omit)&&omit is System.Collections.IEnumerable)
  foreach(var x in (System.Collections.IEnumerable)omit)if((string)x==tool)return null;
  d["tool"]=tool;
- string cmd=Get(Child(src,"tool_input"),"command");
+ string cmd=agy?Get(Child(Child(src,"toolCall"),"args"),"CommandLine"):Get(Child(src,"tool_input"),"command");
  d["category"]=Category(tool,cmd);
  if(tool=="Patch"&&cmd.StartsWith("*** Begin Patch",StringComparison.Ordinal)){
  var paths=Regex.Matches(cmd,@"(?m)^\*\*\* (?:Update|Delete|Add) File: ([^\r\n]+)");
@@ -205,7 +219,14 @@ static partial class LabGateway {
  if(refs.Count>0)d["references"]=refs;
  }
  }
- if(phase=="PostToolUse")Outcome(src,d);
+ if(phase=="PostToolUse"){
+ if(failed){d["outcome"]="failure";d["evidence"]="Tool result";}
+ else if(agy){d["outcome"]=Get(src,"error")!=""?"failure":"success";d["evidence"]="Tool result";}
+ else if(agent=="Copilot"&&Get(Child(src,"tool_result"),"result_type")=="success"){
+ d["outcome"]="success";d["evidence"]="Tool result";
+ }
+ else Outcome(src,d);
+ }
  }
  string id=Id();
  if(Get(d,"operation").Length!=0)id=Tag(phase+"|"+Get(d,"session")+"|"+Get(d,"operation"));
@@ -258,6 +279,7 @@ static partial class LabGateway {
  var start=Now();
  using(var timer=new Timer(_=>Environment.Exit(0),null,1200,Timeout.Infinite)){
  Load(client);
+ if(Get(registration,"agent")=="Antigravity")Console.Write("{}");
  if(registration.ContainsKey("paused")&&Object.Equals(registration["paused"],true))return;
  item=Normalize(ReadInput(1048576),start);
  if(item==null)return;

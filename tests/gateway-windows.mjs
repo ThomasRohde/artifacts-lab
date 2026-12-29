@@ -161,3 +161,42 @@ test('simultaneous live Windows pipes and HTTP listeners keep identical app name
  await assert.rejects(call(w.host.exe,['apps','--profile','Personal']))
  await assert.rejects(w.host.provision(w.client('mcp',['events'])))
 })
+
+import {hookPath} from '../src/gateway/hooks.ts'
+test('preview adapters consume narrowed Windows fixture events and restore unrelated configuration',async t=>{
+ const f=fixture(),{app,links,host,router}=f;t.after(f.close)
+ for(const [agent,example,outcome,category] of [
+ ['Claude Code',{hook_event_name:'PostToolUseFailure',tool_name:'Bash',tool_input:{command:'pytest'},error:'private text',tool_use_id:'example',session_id:'private'},'failure','Tests'],
+ ['Copilot',{hook_event_name:'PostToolUse',tool_name:'powershell',tool_input:{command:'dotnet build'},tool_result:{result_type:'success',text_result_for_llm:'private text'},session_id:'private'},'success','Build'],
+ ['Antigravity',{hookEventName:'PostToolUse',toolCall:{id:'private',name:'run_command',args:{CommandLine:'node --test'}},conversationId:'private',rootConversationId:'private',result:'private output',error:''},'success','Tests']
+ ]){
+ const dir=join(f.base,agent+' Δ'),file=join(dir,hookPath[agent])
+ mkdirSync(join(dir,'.git'),{recursive:true})
+ mkdirSync(join(file,'..'),{recursive:true})
+ const original=agent==='Antigravity'?'{"existing":{"Stop":[]}}':'{ "hooks": { "Stop": [] } }'
+ writeFileSync(file,original)
+ const r=await links.install(app,'activity',dir,false,agent)
+ assert(links.inspect(r))
+ const cfg=JSON.parse(readFileSync(file,'utf8'))
+ const groups=(agent==='Antigravity'?cfg['artifacts-lab-'+r.id]:cfg.hooks).PostToolUse
+ const hook=agent==='Copilot'?groups[0]:groups[0].hooks[0]
+ const data={...example,cwd:dir,prompt:'private input'}
+ let output
+ if(agent==='Claude Code'){
+ assert.equal(hook.shell,'powershell')
+ output=await call('pwsh.exe',['-NoProfile','-NonInteractive','-Command',hook.command],data)
+ }else if(agent==='Antigravity'){
+ const [,program,args]=/^"([^"]+)" (.*)$/.exec(hook.command)
+ output=await call(program,args.split(' '),data)
+ }else output=await call(hook.exec,hook.args,data)
+ assert.equal(output,agent==='Antigravity'?'{}':'')
+ const event=router.owner(app,{op:'query',name:'events'}).items[0]
+ assert.equal(event.repository,r.repository)
+ assert.equal(event.data.agent,agent)
+ assert.equal(event.data.category,category)
+ assert.equal(event.data.outcome,outcome)
+ assert.doesNotMatch(JSON.stringify(event),/private|command|dotnet|pytest|node --test/i)
+ await links.remove(r)
+ assert.equal(readFileSync(file,'utf8'),original)
+ }
+})
