@@ -16,6 +16,14 @@ let d
 const run = async () => {
   d = await desktop(root)
   await d.page.waitForSelector('nav')
+  if (process.platform === 'win32') {
+    // A Library or tray process can own app windows later, without --lab-app at startup.
+    const flags = await d.app.evaluate(({ app }) => app.commandLine.getSwitchValue('disable-features'))
+    assert.ok(
+      flags.split(',').includes('CalculateNativeWinOcclusion'),
+      'Library starts need the Windows repaint fix',
+    )
+  }
   await inspector(d).show(name, false)
 }
 const inspect = async (title, action, value) =>

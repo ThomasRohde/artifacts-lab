@@ -21,6 +21,28 @@ function Invoke-Data([string]$Command,[string]$Profile){
   if ($LASTEXITCODE){throw "Profile data check failed for $Profile"}
   Write-Check "$Command $result"
 }
+function Assert-SavedApp($Client,[string]$Profile) {
+  # Check the app content in the Library process before any resize or focus workaround.
+  $title=if ($Profile -eq 'Work') {'Daybreak · Work'} else {'Daybreak'}
+  $owner=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty,$Client.Id)
+  $record=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,"Reuse $Profile roast")
+  Invoke-LabControl $Client 'Daybreak'
+  $deadline=(Get-Date).AddSeconds(15)
+  do {
+    $windows=[System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,$owner)
+    foreach($window in $windows) {
+      if($window.Current.Name -cne $title){continue}
+      $saved=$window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$record)
+      if(!$saved -or $window.Current.IsOffscreen){continue}
+      $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+      if((Get-Desktop $Profile).Id -ne $Client.Id){throw 'Library host changed after opening the app'}
+      Write-Check "$Profile Library rendered its saved Daybreak record without resizing."
+      return
+    }
+    Start-Sleep -Milliseconds 250
+  } while((Get-Date) -lt $deadline)
+  throw "Missing $Profile app content after Library launch"
+}
 function New-AppLink($Client) {
   Invoke-LabControl $Client 'Manage Daybreak'
   Invoke-LabControl $Client 'App settings'
@@ -122,8 +144,7 @@ function Test-Installers {
       if($terminal -like '*Preparing Artifacts Lab*'){throw 'Re-extracted installer build'}
       $personal=Get-Desktop Personal
       Assert-Channel $personal Personal
-      $null=Get-LabElement $personal 'Daybreak'
-      Start-Sleep -Seconds 1
+      Assert-SavedApp $personal Personal
       Stop-LabTest $personal
       Invoke-Data check Personal
       Invoke-Package @('artifacts-lab','--profile=work')
@@ -202,7 +223,7 @@ function Test-Upgrades {
     Assert-Channel $work Work
     $null=Assert-Link Work
     $app=Assert-Link Work $synthetic.id
-    $null=Get-LabElement $work Daybreak
+    Assert-SavedApp $work Work
     Stop-LabTest $work Work
     Invoke-Data check Work
     if((Get-Content "$isolated\Profiles\Personal\host-version.txt" -Raw).Trim() -ne $a.version){throw 'Work upgrade changed Personal'}

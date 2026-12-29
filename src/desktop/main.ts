@@ -45,14 +45,13 @@ function bootstrap() {
 const { profile, npm, receipt, testRoot, isolatedRoot, policy } = bootstrap()
 const route = (argv: string[]) => argv.find((s) => /^--lab-app=[a-f0-9-]{36}$/.test(s))?.slice(10)
 let queued = route(process.argv)
-// A hidden shortcut start can leave Chromium treating the revealed app as
-// covered, suppressing frames even when both renderers report visible.
-// This feature is process-wide. Keep normal Lab and tray launches unchanged.
-const directApp = process.platform === 'win32' && queued
+// Windows can keep a newly revealed app marked as covered and suppress its
+// frames. Library and tray processes also own installed app windows, even
+// when no app was requested on their initial command line.
 app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp')
 app.commandLine.appendSwitch(
   'disable-features',
-  (directApp ? 'CalculateNativeWinOcclusion,' : '') +
+  (process.platform === 'win32' ? 'CalculateNativeWinOcclusion,' : '') +
     'FileSystemAccessAPI,WebBluetooth,WebUSB,WebSerial,DirectSockets,WebOTP',
 )
 protocol.registerSchemesAsPrivileged(

@@ -2,6 +2,7 @@
 
 ## [2.3.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.1)
 
+* Fix an intermittent blank app window when opening an installed app from the Library or a running tray process on Windows.
 * Use GitHub Trusted Publishing and npm provenance for both the Windows archive and launcher.
 * Wait for indexed versions and downloads to become available on npm. Reject conflicting metadata or bytes before publishing the launcher.
 * Test Work upgrades against the exact published 2.3.0 npm packages on an isolated Windows desktop.

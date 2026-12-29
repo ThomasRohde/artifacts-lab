@@ -2,7 +2,9 @@
 
 This patch brings the Windows package into the same GitHub Trusted Publishing workflow as the launcher. Each package can carry its own npm provenance. The release job waits for npm to serve the exact Windows archive before publishing the launcher.
 
-The Windows upgrade test starts with the published 2.3.0 packages. It checks the app, its saved data, settings, permissions and shortcut while GitHub and public npm are blocked.
+This release also fixes a Windows issue that could leave an app blank when you opened it from Library or a running tray process.
+
+The Windows upgrade test starts with the published 2.3.0 packages. It opens the saved app in Work and Personal and checks its data, settings, permissions and shortcut while GitHub and public npm are blocked.
 
 Quit the profile from its tray menu before upgrading. In an empty directory on Windows x64 with 64-bit Node.js 22 or newer and npm, run the command for your profile.
 
