@@ -2,19 +2,19 @@
 
 Build a Windows app by describing it. Try it in Studio, install it with its own window and Start shortcut, then let other apps use the pieces you choose to share.
 
-[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.3.1/Artifacts-Lab-2.3.1-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.1) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
+[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.3.2/Artifacts-Lab-2.3.2-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.2) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
 
 ![The compact Library with four installed apps and a prompt for the next one](docs/images/library-2.png)
 
 ## Install on Windows
 
-Run the [2.3.1 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.3.1/Artifacts-Lab-2.3.1-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run one of these commands on Windows x64.
+Run the [2.3.2 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.3.2/Artifacts-Lab-2.3.2-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run one of these commands on Windows x64.
 
 ```powershell
 npx artifacts-lab                       # Personal by default
 npx artifacts-lab --profile work
 npx artifacts-lab --profile personal
-npx artifacts-lab@2.3.1 --profile work
+npx artifacts-lab@2.3.2 --profile work
 ```
 
 npm resolves [artifacts-lab](https://www.npmjs.com/package/artifacts-lab) and [@trohde/artifacts-lab-win32-x64](https://www.npmjs.com/package/@trohde/artifacts-lab-win32-x64) at the same exact version from your configured registry. The Windows package includes the entire desktop, about 140 MB compressed. Installation works with lifecycle scripts disabled and requires no GitHub connection. Start shortcuts and profile data live outside the npm cache.
@@ -84,7 +84,7 @@ Keep the same environment variable to reopen that library. The four importable a
 | Build, check and package an app | [Developer guide](docs/sdk.md), [capabilities](docs/reference.md), [types](docs/sdk-v2.d.ts), [gallery](docs/components.md) |
 | Use private data, publish a view or run on a schedule | [Data and composition](docs/data.md) and [automations](docs/automation.md) |
 | Understand and extend the host | [Architecture and adapters](docs/architecture.md) and [machine-readable contracts](docs/catalog.json) |
-| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-2.3.1.md) and [changelog](CHANGELOG.md) |
+| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-2.3.2.md) and [changelog](CHANGELOG.md) |
 
 ## Privacy and licence
 

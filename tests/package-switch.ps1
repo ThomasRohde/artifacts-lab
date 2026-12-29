@@ -167,10 +167,19 @@ if(!$VerifyOnly){
  Invoke-LabControl $w 'Manage Daybreak'
  Invoke-LabControl $w 'App settings'
  $shortcut=Get-LabElement $w 'Desktop shortcut'
- $shortcut.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
- Start-Sleep -Milliseconds 600
- Invoke-LabControl $w 'Close'
+ $toggle=$shortcut.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+ if($toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::Off){$toggle.Toggle()}
  $appLink=Join-Path $root 'Desktop\Daybreak.lnk'
+ $deadline=(Get-Date).AddSeconds(20)
+ while(!(Test-Path -LiteralPath $appLink -PathType Leaf)){
+   if((Get-Date) -ge $deadline){throw 'Desktop shortcut was not created'}
+   Start-Sleep -Milliseconds 200
+ }
+ # A profile refresh can already have dismissed App settings. Never invoke
+ # the native overlay's Close control. Stop-LabTest requires unobstructed Settings.
+ $ui=[System.Windows.Automation.AutomationElement]::FromHandle($w.MainWindowHandle)
+ $dialog=$ui.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Desktop shortcut'))
+ if($dialog){Invoke-LabControl $w 'Close'}
  $shell=New-Object -ComObject WScript.Shell
  $appShort=$shell.CreateShortcut($appLink)
  if($appShort.TargetPath -ne $exe -or $appShort.Arguments -notmatch '^--lab-profile=Personal --lab-app='){ throw 'App shortcut not bound to version and profile' }

@@ -20,6 +20,11 @@ const asset = z.object({
 })
 type Asset = z.infer<typeof asset>
 export type Candidate = { version: string; setup: Asset; sums: Asset; signature: Asset }
+// SDK 2 continues in Lab 3. Only this bridge may offer the new major.
+function sameTrack(current: string, version: string) {
+  const next = version.split('.')[0]
+  return next === current.split('.')[0] || (current === '2.3.2' && next === '3')
+}
 export function selectRelease(raw: unknown, current: string): Candidate | undefined {
   const r = z
     .object({
@@ -32,7 +37,7 @@ export function selectRelease(raw: unknown, current: string): Candidate | undefi
   const version = r.tag_name.slice(1)
   if (!r.tag_name.startsWith('v') || !versionPattern.test(version) || !versionPattern.test(current))
     throw Error('Unsupported release tag')
-  if (version.split('.')[0] !== current.split('.')[0]) return
+  if (!sameTrack(current, version)) return
   const old = current.split('.').map(Number)
   const delta = version
     .split('.')
@@ -98,12 +103,12 @@ export function selectTrack(raw: unknown, current: string): Candidate | undefine
     )
     .max(50)
     .parse(raw)
-  const major = current.split('.')[0]
   const matching = rows.filter(
     (r) =>
       !r.draft &&
       !r.prerelease &&
-      r.tag_name.startsWith('v' + major + '.') &&
+      r.tag_name.startsWith('v') &&
+      sameTrack(current, r.tag_name.slice(1)) &&
       versionPattern.test(r.tag_name.slice(1)),
   )
   const rank = (tag: string) =>
