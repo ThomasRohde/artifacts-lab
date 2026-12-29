@@ -1,0 +1,101 @@
+name: Exercise isolated Windows registry
+
+on:
+  workflow_call:
+    outputs:
+      checked:
+        value: ${{ jobs.blocked.outputs.checked }}
+    inputs:
+      artifact:
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  fixtures:
+    if: github.repository == 'ThomasRohde/artifacts-lab'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '25.9.0'
+          package-manager-cache: false
+      - run: npm ci --no-fund --no-audit
+      - name: Prepare disposable lower Windows version with a one-use test key
+        shell: pwsh
+        run: |
+          $nsis=Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if(!(Test-Path "$nsis\makensis.exe")){
+            choco install nsis --yes --no-progress
+            if($LASTEXITCODE){throw 'NSIS unavailable'}
+          }
+          $env:Path="$nsis;$env:Path"
+          npm run package -- --github --test-baseline
+          if($LASTEXITCODE){throw 'Fixture build failed'}
+      - run: node --import tsx tests/registry-seed.ts
+      - name: Pack isolated baseline
+        id: baseline
+        run: npm run package:npm --ignore-scripts -- --test-baseline
+      - name: Stage only synthetic data and test tools, without a checkout
+        shell: pwsh
+        env:
+          BASELINE: ${{ steps.baseline.outputs.folder }}
+        run: |
+          New-Item kit/tests -ItemType Directory -Force | Out-Null
+          Copy-Item -LiteralPath tests/registry -Destination kit/tests -Recurse
+          Copy-Item -LiteralPath tests/ui-automation.ps1 -Destination kit/tests
+          Copy-Item -LiteralPath out/registry-fixtures -Destination kit/fixtures -Recurse
+          Copy-Item -LiteralPath $env:BASELINE -Destination kit/baseline -Recurse
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: disposable-fixtures-${{ github.run_attempt }}
+          path: kit
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  blocked:
+    needs: fixtures
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      checked: ${{ steps.passed.outputs.checked }}
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.artifact }}
+          merge-multiple: true
+          path: candidate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.fixtures.outputs.artifact }}
+          merge-multiple: true
+          path: kit
+      - name: Exercise actual npm and Windows under outbound default deny
+        shell: pwsh
+        run: ./kit/tests/registry/check.ps1 -Candidate candidate -Baseline kit/baseline -Fixtures kit/fixtures -HostedIsolation
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: network-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lab-network-evidence
+          if-no-files-found: error
+          retention-days: 14
+      - id: passed
+        shell: pwsh
+        run: Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'checked=true'

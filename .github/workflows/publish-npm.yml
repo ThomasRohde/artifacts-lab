@@ -55,7 +55,7 @@ jobs:
 
   isolation:
     needs: prepare
-    uses: ./.github/workflows/registry-check.yml
+    uses: ./.github/workflows/registry-isolation.yml
     permissions:
       contents: read
     with:
