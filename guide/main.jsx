@@ -14,17 +14,18 @@ import dashboard from './6.ogg'
 import billing from './7.ogg'
 import upgrade from './8.ogg'
 import pulse from './9.ogg'
+import pc from './10.ogg'
 import './styles.css'
 import './course.css'
-const tracks = [start, edit, access, quota, morning, searchDoc, dashboard, billing, upgrade, pulse]
+const tracks = [start, edit, access, quota, morning, searchDoc, dashboard, billing, upgrade, pulse, pc]
 const params = new URLSearchParams(location.search)
 const profile = params.get('profile') === 'Work' ? 'Work' : 'Personal'
 document.title = 'Lab Guide · ' + profile
 document.documentElement.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light'
 const storageKey = 'guide.v1.' + profile
 const fmt = (t) => '0:' + String(Math.floor(t)).padStart(2, '0')
-const paths = ['Start', 'Use apps', 'Connect', 'Gateway']
-const help = [0, 4, 15, 21, 23, 24, 25, 27, 28, topics.findIndex(t=>t[1]==='How do I connect a repository?')]
+const paths = ['Start', 'Use apps', 'Connect', 'PC tools']
+const help = [0, 4, 15, 21, 23, 24, 25, 27, 28, topics.findIndex(t=>t[1]==='How do I connect a repository?'), topics.findIndex(t=>t[1]==='How do I review a Windows operation?')]
 const match = (q, t) =>
   q
     .trim()

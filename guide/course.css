@@ -330,7 +330,8 @@ button.choice {
 @media (max-width: 1000px) {
   .courseSections { display:grid; grid-template-columns: repeat(2,1fr); }
 }
-.l-pulse .teach-content > svg {
+.tone10 { --wash: #d3e2ff; --shade: #9dc5ff; }
+.l-disk .teach-content > svg, .l-pulse .teach-content > svg {
   width: min(92px, 16cqw);
   height: auto;
   justify-self: center;

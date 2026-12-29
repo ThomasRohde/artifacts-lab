@@ -10524,6 +10524,475 @@
       "preview": "Simulated unless explicitly reviewed"
     },
     {
+      "id": "pc.execute",
+      "domain": "This computer",
+      "name": "Run a PC operation",
+      "description": "Run a named native operation declared in manifest.pc.operations. Scripts receive JSON parameters. Review its source and account access first.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 72
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "exitCode": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "stdout": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 600000
+          },
+          "stderr": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 600000
+          },
+          "data": {},
+          "elapsedMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "simulated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "exitCode",
+          "stdout",
+          "stderr",
+          "data",
+          "elapsedMs",
+          "truncated",
+          "simulated"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "operation": "scan",
+        "parameters": {
+          "scope": "home"
+        }
+      },
+      "access": "review",
+      "effect": "external",
+      "path": "pc.execute",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows execution broker"
+      ],
+      "authentication": "Current Windows user. Administrator requires a separate Windows prompt.",
+      "scope": "App version, operation, program, arguments and input",
+      "stream": true,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": true,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation",
+        "background"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "30 min max, 1.5 GiB job memory, 48 processes, 16 MiB stream. Windows access is not sandboxed.",
+      "fixture": {
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "data": null,
+        "elapsedMs": 0,
+        "truncated": false,
+        "simulated": true
+      },
+      "positional": [
+        "operation",
+        "parameters"
+      ],
+      "generic": false,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "pc.run",
+      "domain": "This computer",
+      "name": "Run on this PC",
+      "description": "Ask to run an inline PowerShell, Node.js or Python script, or an executable with literal arguments. Native code can change files and use the network even when labelled read.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "runtime": {
+            "type": "string",
+            "enum": [
+              "powershell",
+              "pwsh",
+              "node",
+              "python",
+              "executable"
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "change",
+              "remove"
+            ]
+          },
+          "script": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240000
+          },
+          "executable": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 8192
+            },
+            "maxItems": 128,
+            "minItems": 0
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "workingDirectory": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "elevated": {
+            "type": "boolean"
+          },
+          "alwaysReview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "runtime",
+          "purpose",
+          "access"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "exitCode": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "stdout": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 600000
+          },
+          "stderr": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 600000
+          },
+          "data": {},
+          "elapsedMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "simulated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "exitCode",
+          "stdout",
+          "stderr",
+          "data",
+          "elapsedMs",
+          "truncated",
+          "simulated"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "runtime": "powershell",
+        "access": "read",
+        "purpose": "Read the Windows version",
+        "script": "Write-LabResult ([Environment]::OSVersion.Version.ToString())"
+      },
+      "access": "review",
+      "effect": "external",
+      "path": "pc.run",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Windows execution broker"
+      ],
+      "authentication": "Current Windows user. Administrator requires a separate Windows prompt.",
+      "scope": "App version, operation, program, arguments and input",
+      "stream": true,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "30 min max, 1.5 GiB job memory, 48 processes, 16 MiB stream. Windows access is not sandboxed.",
+      "fixture": {
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "data": null,
+        "elapsedMs": 0,
+        "truncated": false,
+        "simulated": true
+      },
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "pc.pickFolder",
+      "domain": "This computer",
+      "name": "Choose a native folder",
+      "description": "Return a Windows folder path selected in a trusted dialog for a PC operation. Cancelling returns null.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32767
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "example": {},
+      "access": "choose",
+      "effect": "read",
+      "path": "pc.pickFolder",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Lab"
+      ],
+      "authentication": "Local profile",
+      "scope": "Selected folder path",
+      "stream": false,
+      "taskInput": false,
+      "simulation": false,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": null,
+      "generic": false,
+      "personal": true,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "pc.runtimes",
+      "domain": "This computer",
+      "name": "Check PC tools",
+      "description": "Check available Windows runtimes without launching code or exposing paths.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "powershell",
+            "pwsh",
+            "node",
+            "python",
+            "executable"
+          ]
+        },
+        "maxItems": 5,
+        "minItems": 0
+      },
+      "example": {},
+      "access": "private",
+      "effect": "read",
+      "path": "pc.runtimes",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Lab"
+      ],
+      "authentication": "Local profile",
+      "scope": "This app",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": [],
+      "generic": false,
+      "personal": false,
+      "restricted": true,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
       "id": "automations.schedule",
       "domain": "Automation",
       "name": "Create an automation",

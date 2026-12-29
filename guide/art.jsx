@@ -83,7 +83,19 @@ export function Plate({ i, small = false }) {
       fill="none"
     >
       <ellipse cx="164" cy="241" rx="120" ry="15" fill={ink} stroke="none" opacity=".13" />
-      {i === 9 ? (
+      {i === 10 ? (
+        <g transform="rotate(-6 158 130)">
+          <path fill={gold} d="M37 200V64q0-14 14-14h68l27 21h111q16 0 16 16v113Z"/>
+          <rect x="34" y="88" width="246" height="133" rx="18" fill={paper}/>
+          <rect x="51" y="104" width="86" height="101" rx="9" fill={blue}/>
+          <rect x="146" y="104" width="59" height="101" rx="9" fill={green}/>
+          <rect x="214" y="104" width="49" height="45" rx="9" fill={gold}/>
+          <rect x="214" y="159" width="49" height="46" rx="9" fill={orange}/>
+          <path fill={ink} d="M222 143l39 13v31q-1 35-39 49-36-14-38-49v-31Z"/>
+          <path d="m205 185 11 11 24-27" stroke={paper} strokeWidth="9"/>
+          {star(30,52,.8)}{star(250,44,.95)}{star(66,240,.55)}
+        </g>
+      ) : i === 9 ? (
         <g transform="rotate(-7 158 130)">
           <rect x="56" y="55" width="228" height="158" rx="24" fill={orange}/>
           <rect x="44" y="42" width="228" height="158" rx="24" fill={ink}/>

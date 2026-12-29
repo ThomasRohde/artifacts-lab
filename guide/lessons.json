@@ -85,5 +85,6 @@
       "Your original stays available for recovery. Decide which permissions to give the new version."
     ]
   ],
-  [[0.3,5.1,"Open Developer Pulse in the Library. Choose Connect repository."],[5.55,11.1,"Leave file names off. Select a checkout and review the local hooks."],[11.5,17.4,"In Codex, type slash hooks. Approve the entries you recognize, then start a session."],[17.95,23.8,"Run a test. Open Live activity to see exactly what Pulse recorded."]]
+  [[0.3,5.1,"Open Developer Pulse in the Library. Choose Connect repository."],[5.55,11.1,"Leave file names off. Select a checkout and review the local hooks."],[11.5,17.4,"In Codex, type slash hooks. Approve the entries you recognize, then start a session."],[17.95,23.8,"Run a test. Open Live activity to see exactly what Pulse recorded."]],
+  [[0.35,5.25,"Open Tune my PC. Choose a folder, then start a scan."],[5.7,11.4,"Lab shows the request. Even a scan can run code with your Windows permissions."],[11.85,17.2,"Check the folder and the script. If you trust them, choose Allow once."],[17.7,23.95,"Review your selection before recycling. Space may stay in use until you empty the bin."]]
 ]

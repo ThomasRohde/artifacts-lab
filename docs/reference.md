@@ -2,7 +2,7 @@
 
 Generated from the same contracts used by Studio. To refresh, run `npm run docs`.
 
-Use the [developer guide](sdk.md) for a working app and the [TypeScript file](sdk-v2.d.ts) for every argument, result, callback and UI prop. The [machine-readable catalogue](catalog.json) gives exact bounds, examples, errors, service requirements and simulation settings. The [component gallery](components.md) has complete TSX examples.
+Use the [developer guide](sdk.md) for a working app, [PC Access](pc-access.md) for native Windows operations and the [TypeScript file](sdk-v2.d.ts) for every argument, result, callback and UI prop. The [machine-readable catalogue](catalog.json) gives exact bounds, examples, errors, service requirements and simulation settings. The [component gallery](components.md) has complete TSX examples.
 
 Each operation has its own contract revision. For example, revision 1 of an operation can run on SDK v2. Use the contract ID in your manifest and the method after `lab.` in your code. Entries marked automatic can still be restricted by profile, resource, route or execution mode. Background eligibility means the host can use this step after a separate review.
 
@@ -13,7 +13,7 @@ Examples show input shape. Use real IDs from discovery, current dates and handle
 - [Intelligence](#intelligence) (18)
 - [Productivity](#productivity) (11)
 - [Files and documents](#files-and-documents) (11)
-- [This computer](#this-computer) (25)
+- [This computer](#this-computer) (29)
 - [Online services](#online-services) (6)
 - [Connected devices](#connected-devices) (3)
 - [Application data](#application-data) (25)
@@ -757,6 +757,10 @@ await lab.files.removable()
 | [Choose audio files](#labaudiopick) | `lab.audio.pick` | User choice | read | none |
 | [Listen to a recording](#labaudiopreview) | `lab.audio.preview` | Review | read | none |
 | [Prepare audio for a player](#labaudioexport) | `lab.audio.export` | Review | external | none |
+| [Run a PC operation](#labpcexecute) | `lab.pc.execute` | Review | external | none |
+| [Run on this PC](#labpcrun) | `lab.pc.run` | Review | external | none |
+| [Choose a native folder](#labpcpickfolder) | `lab.pc.pickFolder` | User choice | read | none |
+| [Check PC tools](#labpcruntimes) | `lab.pc.runtimes` | App scope | read | none |
 
 ### lab.app.info
 
@@ -1138,6 +1142,71 @@ await lab.audio.export({
 - Windows audio · Local profile
 - Review · Selected recordings · sensitive data · Policy `nativeFiles`
 - Simulated unless explicitly reviewed · Up to two hours, 120 input ranges, 240 files. Rechecks destination and source identity, flushes and verifies each file.
+
+### lab.pc.execute
+
+**Run a PC operation** · `pc.execute` revision 1 · Declare in the manifest
+
+Run a named native operation declared in manifest.pc.operations. Scripts receive JSON parameters. Review its source and account access first.
+
+```ts
+await lab.pc.execute('scan', { scope: 'home' })
+```
+
+- Offline option · Streaming · Background eligible
+- Windows execution broker · Current Windows user. Administrator requires a separate Windows prompt.
+- Review · App version, operation, program, arguments and input · sensitive data
+- Simulated unless explicitly reviewed · 30 min max, 1.5 GiB job memory, 48 processes, 16 MiB stream. Windows access is not sandboxed.
+
+### lab.pc.run
+
+**Run on this PC** · `pc.run` revision 1 · Declare in the manifest
+
+Ask to run an inline PowerShell, Node.js or Python script, or an executable with literal arguments. Native code can change files and use the network even when labelled read.
+
+```ts
+await lab.pc.run({
+  runtime: 'powershell',
+  access: 'read',
+  purpose: 'Read the Windows version',
+  script: 'Write-LabResult ([Environment]::OSVersion.Version.ToString())',
+})
+```
+
+- Offline option · Streaming · Foreground only · Personal only
+- Windows execution broker · Current Windows user. Administrator requires a separate Windows prompt.
+- Review · App version, operation, program, arguments and input · sensitive data
+- Simulated unless explicitly reviewed · 30 min max, 1.5 GiB job memory, 48 processes, 16 MiB stream. Windows access is not sandboxed.
+
+### lab.pc.pickFolder
+
+**Choose a native folder** · `pc.pickFolder` revision 1 · Declare in the manifest
+
+Return a Windows folder path selected in a trusted dialog for a PC operation. Cancelling returns null.
+
+```ts
+await lab.pc.pickFolder()
+```
+
+- Offline option · Foreground only · Personal only
+- Lab · Local profile
+- User choice · Selected folder path · sensitive data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.pc.runtimes
+
+**Check PC tools** · `pc.runtimes` revision 1 · Declare in the manifest
+
+Check available Windows runtimes without launching code or exposing paths.
+
+```ts
+await lab.pc.runtimes()
+```
+
+- Offline option · Foreground only
+- Lab · Local profile
+- App scope · This app · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
 
 ## Online services
 

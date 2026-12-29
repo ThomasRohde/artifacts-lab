@@ -3,6 +3,14 @@ interface LabOptions {
   /** Only read if access is already granted. Decline instead of opening a picker or approval. */
   ifGranted?: boolean
   signal?: AbortSignal
+  /** PC runtime output and structured progress. Output stays in the requesting app. */
+  onProgress?: (event: {
+    type: 'stdout' | 'stderr' | 'progress' | 'started'
+    text?: string
+    percent?: number
+    data?: unknown
+    pid?: number
+  }) => void
   onDelta?: (text: string) => void
   timeoutMs?: number
 }
@@ -479,6 +487,7 @@ interface Lab {
  readonly actions: Lab_actions
  readonly datasets: Lab_datasets
  readonly gateway: Lab_gateway
+ readonly pc: Lab_pc
  readonly automations: Lab_automations
  readonly events: Lab_events
  readonly background: Lab_background
@@ -755,6 +764,16 @@ interface Lab_gateway {
  invoke<T = unknown>(input: { provider: string; name: string; version: number; op: "invoke" | "emit"; input: { [field: string]: unknown }; id?: string }, options?: LabOptions): Promise<T>
  /** Clear test events · gateway.resetPreview v1 */
  resetPreview(options?: LabOptions): Promise<null>
+}
+interface Lab_pc {
+ /** Run a PC operation · pc.execute v1 */
+ execute(operation: string, parameters?: { [field: string]: unknown }, options?: LabOptions): Promise<{ exitCode: number; stdout: string; stderr: string; data: unknown; elapsedMs: number; truncated: boolean; simulated: boolean }>
+ /** Run on this PC · pc.run v1 */
+ run(input: { runtime: "powershell" | "pwsh" | "node" | "python" | "executable"; purpose: string; access: "read" | "change" | "remove"; script?: string; executable?: string; args?: Array<string>; parameters?: { [field: string]: unknown }; workingDirectory?: string; elevated?: boolean; alwaysReview?: boolean }, options?: LabOptions): Promise<{ exitCode: number; stdout: string; stderr: string; data: unknown; elapsedMs: number; truncated: boolean; simulated: boolean }>
+ /** Choose a native folder · pc.pickFolder v1 */
+ pickFolder(options?: LabOptions): Promise<string | null>
+ /** Check PC tools · pc.runtimes v1 */
+ runtimes(options?: LabOptions): Promise<Array<"powershell" | "pwsh" | "node" | "python" | "executable">>
 }
 interface Lab_automations {
  /** Create an automation · automations.schedule v1 */

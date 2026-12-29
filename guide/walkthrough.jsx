@@ -581,9 +581,29 @@ const beats = [
     [19.25, 'Developer Pulse', 'Live activity', 'Tests · Success', '3 passed · 680 ms', 'Open session', 'tab', 'pulse'],
     [21.5, 'Developer Pulse', 'Session', 'Test summary', '3 passed · 680 ms', 'View details', 'line', 'pulse'],
   ],
+  [
+    [0,"Library","Examples","Tune my PC","Practice folder","Open","title","disk"],
+    [2.05,"Tune my PC","Storage","What to scan","Practice folder","Choose folder","action","disk"],
+    [3.9,"Tune my PC","Storage","Practice folder","One location","Start scan","action","disk"],
+    [5.55,"Artifacts Lab","PC Access","Tune my PC","PowerShell · Scan","Review","title","approval"],
+    [8.1,"Artifacts Lab","PC Access","Windows account","Can change files","Review","line","approval"],
+    [11.75,"Artifacts Lab","PC Access","Practice folder","Review command and source","View script","line","code"],
+    [14.45,"Artifacts Lab","PC Access","Trusted script","One scan","Allow once","action","approval"],
+    [17.45,"Tune my PC","Clean up","Build output","Practice folder","Verify selection","line","disk"],
+    [19.8,"Tune my PC","Review","1 selected","Review every path","Move to Recycle Bin","title","disk"],
+    [22,"Tune my PC","History","File recycled","Free space unchanged","Restore","line","disk"],
+  ],
 ]
 export const tourTimings = beats.map((frames) => frames.map(([start], index) => [start, String(index)]))
 function Figure({ kind, t }) {
+  if (kind === 'disk') return (
+    <svg aria-hidden="true" width="72" height="72" viewBox="0 0 64 64">
+      <rect x="0" y="0" width="64" height="64" fill="#ffffff" rx="12"/>
+      <rect x="6" y="7" width="27" height="50" fill="#3657e8" rx="5"/>
+      <rect x="36" y="7" width="22" height="26" fill="#108675" rx="5"/>
+      <rect x="36" y="36" width="22" height="21" fill="#ffae6a" rx="5"/>
+    </svg>
+  )
   if (kind === 'pulse') return (
     <svg aria-hidden="true" width="72" height="72" viewBox="0 0 64 64">
       <rect x="1" y="1" width="62" height="62" fill="#10262b" rx="15"/>

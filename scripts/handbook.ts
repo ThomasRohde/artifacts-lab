@@ -27,7 +27,7 @@ const title =
 const guide = [
   '# SDK v2 by capability',
   title,
-  'Use the [developer guide](sdk.md) for a working app and the [TypeScript file](sdk-v2.d.ts) for every argument, result, callback and UI prop. The [machine-readable catalogue](catalog.json) gives exact bounds, examples, errors, service requirements and simulation settings. The [component gallery](components.md) has complete TSX examples.',
+  'Use the [developer guide](sdk.md) for a working app, [PC Access](pc-access.md) for native Windows operations and the [TypeScript file](sdk-v2.d.ts) for every argument, result, callback and UI prop. The [machine-readable catalogue](catalog.json) gives exact bounds, examples, errors, service requirements and simulation settings. The [component gallery](components.md) has complete TSX examples.',
   'Each operation has its own contract revision. For example, revision 1 of an operation can run on SDK v2. Use the contract ID in your manifest and the method after ' +
     inline('lab.') +
     ' in your code. Entries marked automatic can still be restricted by profile, resource, route or execution mode. Background eligibility means the host can use this step after a separate review.',
