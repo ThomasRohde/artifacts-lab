@@ -17,7 +17,7 @@ npx artifacts-lab --profile personal
 npx artifacts-lab@2.3.0 --profile work
 ```
 
-npm resolves [artifacts-lab](https://www.npmjs.com/package/artifacts-lab) and [artifacts-lab-win32-x64](https://www.npmjs.com/package/artifacts-lab-win32-x64) at the same exact version from your configured registry. The Windows package includes the entire desktop, about 140 MB compressed. Installation works with lifecycle scripts disabled and requires no GitHub connection. Start shortcuts and profile data live outside the npm cache.
+npm resolves [artifacts-lab](https://www.npmjs.com/package/artifacts-lab) and [@trohde/artifacts-lab-win32-x64](https://www.npmjs.com/package/@trohde/artifacts-lab-win32-x64) at the same exact version from your configured registry. The Windows package includes the entire desktop, about 140 MB compressed. Installation works with lifecycle scripts disabled and requires no GitHub connection. Start shortcuts and profile data live outside the npm cache.
 
 For an npm update, quit the profile from the tray and use `npx artifacts-lab@latest --profile work` or `--profile personal`. Your registry controls what is available. You can reopen a cached installation with `npx --offline artifacts-lab --profile work` or use the **Artifacts Lab · Work (npm)** Start shortcut. See [enterprise deployment, offline prerequisites and troubleshooting](docs/enterprise.md).
 

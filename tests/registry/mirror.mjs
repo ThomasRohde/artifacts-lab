@@ -17,9 +17,10 @@ for (const dir of dirs) {
   versions.push(receipt.version)
   for (const name of ['launcher', 'payload']) {
     const entry = receipt[name]
-    assert.equal(entry.name, name === 'launcher' ? 'artifacts-lab' : 'artifacts-lab-win32-x64')
+    assert.equal(entry.name, name === 'launcher' ? 'artifacts-lab' : '@trohde/artifacts-lab-win32-x64')
     assert.match(receipt.version, /^\d+\.\d+\.\d+$/)
-    assert.equal(entry.filename, entry.name + '-' + receipt.version + '.tgz')
+    const basename = entry.name.split('/').at(-1)
+    assert.equal(entry.filename, entry.name.replace(/^@/, '').replace('/', '-') + '-' + receipt.version + '.tgz')
     const tar = join(dir, entry.filename)
     assert.equal(
       'sha512-' + createHash('sha512').update(readFileSync(tar)).digest('base64'),
@@ -33,9 +34,9 @@ for (const dir of dirs) {
     assert.equal(pkg.scripts, undefined)
     assert.deepEqual(
       pkg.dependencies,
-      name === 'launcher' ? { 'artifacts-lab-win32-x64': pkg.version } : undefined,
+      name === 'launcher' ? { '@trohde/artifacts-lab-win32-x64': pkg.version } : undefined,
     )
-    const path = base + pkg.name + '/-/' + entry.filename
+    const path = base + pkg.name + '/-/' + basename + '-' + receipt.version + '.tgz'
     tarballs.set(path, tar)
     if (!registry.has(pkg.name)) registry.set(pkg.name, {})
     registry.get(pkg.name)[pkg.version] = { ...pkg, dist: { integrity: entry.integrity, tarball: path } }
@@ -45,7 +46,7 @@ const server = createServer((req, res) => {
   const mode = readFileSync(control, 'utf8').trim()
   const path = new URL(req.url, 'http://127.0.0.1').pathname
   // Only log allowlisted paths, never headers, query strings or credentials.
-  const name = path.slice(base.length)
+  const name = path.slice(base.length).replace(/%2f/gi, '/')
   const log = (status, bytes = 0) =>
     appendFileSync(
       join(state, 'registry.jsonl'),
@@ -68,7 +69,7 @@ const server = createServer((req, res) => {
   if (req.method !== 'GET' || !path.startsWith(base)) return send(404, { error: 'Unapproved path' })
   if (mode === 'blocked') return send(403, { error: 'Registry approval required' })
   if (mode === 'unauthorized') return send(401, { error: 'Sign in to your approved registry' })
-  if (mode === 'missing' && name === 'artifacts-lab-win32-x64')
+  if (mode === 'missing' && name === '@trohde/artifacts-lab-win32-x64')
     return send(404, { error: 'Windows package has not been approved' })
   if (tarballs.has(path)) {
     const file = tarballs.get(path)
@@ -87,7 +88,7 @@ const server = createServer((req, res) => {
   for (const [version, pkg] of Object.entries(registry.get(name))) {
     if (mode === 'baseline' && version !== selected) continue
     visible[version] = { ...pkg, dist: { ...pkg.dist, tarball: origin + pkg.dist.tarball } }
-    if (mode === 'integrity' && name === 'artifacts-lab-win32-x64')
+    if (mode === 'integrity' && name === '@trohde/artifacts-lab-win32-x64')
       visible[version].dist.integrity = 'sha512-' + Buffer.alloc(64).toString('base64')
   }
   send(200, { name, 'dist-tags': { latest: selected }, versions: visible })

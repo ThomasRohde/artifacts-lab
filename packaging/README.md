@@ -13,7 +13,7 @@ Use Windows x64 and x64 Node.js 22 or later with npm and npx. The default profil
 
 ## What npm installs
 
-Approve both `artifacts-lab@{{version}}` and `artifacts-lab-win32-x64@{{version}}` on your registry. npm handles authentication, registry access, proxy and CA configuration. The Windows dependency includes the desktop runtime, so first use requires a large transfer. No lifecycle scripts, external installer downloads, Git or administrator privileges are required. The launcher checks the publisher signature and file hashes. Windows executables are currently unsigned by Authenticode. Respect Windows and company controls.
+Approve both `artifacts-lab@{{version}}` and `@trohde/artifacts-lab-win32-x64@{{version}}` on your registry. npm handles authentication, registry access, proxy and CA configuration. The Windows dependency includes the desktop runtime, so first use requires a large transfer. No lifecycle scripts, external installer downloads, Git or administrator privileges are required. The launcher checks the publisher signature and file hashes. Windows executables are currently unsigned by Authenticode. Respect Windows and company controls.
 
 ## Updates and offline use
 

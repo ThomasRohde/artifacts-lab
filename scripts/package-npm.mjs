@@ -33,7 +33,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const fromGitHub = process.argv.includes('--from-github')
 const baseline = process.argv.includes('--test-baseline')
 const version = baseline ? '2.2.999' : pkg.version
-const platform = 'artifacts-lab-win32-x64'
+const platform = '@trohde/artifacts-lab-win32-x64'
 assert.equal(pkg.private, true)
 assert.equal(pkg.name, 'artifacts-lab')
 assert.match(version, stable)
@@ -75,7 +75,7 @@ const common = {
 
 function pack(meta, entries) {
   const stage = join(work, meta.name)
-  mkdirSync(stage)
+  mkdirSync(stage, { recursive: true })
   const files = { 'package.json': JSON.stringify(meta, null, 2) + '\n', LICENSE: license, ...entries }
   for (const [name, bytes] of Object.entries(files)) {
     if (name === 'setup.exe') copyFileSync(bytes, join(stage, name))
@@ -91,7 +91,7 @@ function pack(meta, entries) {
   const expected = Object.keys(files).sort()
   assert.equal(info.name, meta.name)
   assert.equal(info.version, version)
-  assert.equal(info.filename, meta.name + '-' + version + '.tgz')
+  assert.equal(info.filename, meta.name.replace(/^@/, '').replace('/', '-') + '-' + version + '.tgz')
   assert.deepEqual(info.files.map((e) => e.path).sort(), expected)
   const tarball = join(output, info.filename)
   const tar = (args) => execFileSync('tar.exe', args, { windowsHide: true, encoding: 'utf8' })
@@ -133,8 +133,12 @@ async function prepare() {
   } else if (baseline) {
     // The test baseline is never authorized for publication. It carries an
     // ephemeral test key from the private build fixture and is marked private.
-    signature = readFileSync(join(temp, 'npm', 'runtime.sig'))
-    key = readFileSync(join(temp, 'npm', 'publisher.pem'), 'utf8')
+    const archive = join(release, 'artifacts-lab-' + version + '.tgz')
+    const entry = (file) =>
+      execFileSync('tar.exe', ['-xOf', archive, 'package/' + file], { windowsHide: true })
+    assert.equal(JSON.parse(entry('package.json')).private, true)
+    signature = entry('runtime.sig')
+    key = entry('publisher.pem').toString('utf8')
     assert.notEqual(key.trim(), updateKey.trim())
   } else {
     signature = readFileSync(join(release, 'npm-runtime.sig'))
@@ -206,7 +210,7 @@ async function prepare() {
   }
   if (fromGitHub) {
     for (const [prefix, pack] of Object.entries({ launcher, payload })) {
-      const response = await fetch('https://registry.npmjs.org/' + pack.name, {
+      const response = await fetch('https://registry.npmjs.org/' + pack.name.replace('/', '%2f'), {
         redirect: 'error',
         signal: AbortSignal.timeout(30000),
         headers: { 'Cache-Control': 'no-cache' },

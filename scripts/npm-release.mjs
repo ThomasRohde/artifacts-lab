@@ -157,7 +157,7 @@ export function extractFiles(setup) {
 
 export function publicationPlan(version, integrity, registry, name = 'artifacts-lab') {
   assert.match(version, stable)
-  assert.ok(['artifacts-lab', 'artifacts-lab-win32-x64'].includes(name))
+  assert.ok(['artifacts-lab', '@trohde/artifacts-lab-win32-x64'].includes(name))
   assert.equal(registry.name, name)
   const latest = registry['dist-tags'].latest
   assert.match(latest, stable)

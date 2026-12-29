@@ -15,7 +15,7 @@ if ($NpmCandidate) {
  $receipt=Get-Content -LiteralPath (Join-Path $candidate 'receipt.json') -Raw | ConvertFrom-Json
  $integrity='sha512-'+[Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($tgz)))
  if ($receipt.launcher.integrity -cne $integrity -or $receipt.build -cne $build.build -or $receipt.sha256 -ne (Get-FileHash -LiteralPath $setup).Hash) {throw 'Candidate receipt mismatch'}
- $win=(Resolve-Path -LiteralPath (Join-Path $candidate "artifacts-lab-win32-x64-$($build.version).tgz")).Path
+ $win=(Resolve-Path -LiteralPath (Join-Path $candidate "trohde-artifacts-lab-win32-x64-$($build.version).tgz")).Path
  $winDigest='sha512-'+[Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $win -Algorithm SHA512).Hash))
  if ($receipt.payload.integrity -cne $winDigest){throw 'Windows package receipt mismatch'}
  $transport=if ($Registry){'registry'}else{'candidate'}
@@ -36,7 +36,7 @@ New-Item $env:npm_config_userconfig -ItemType File -Force | Out-Null
 if($Registry) {
  $published=& npm.cmd view artifacts-lab@latest dist.integrity --registry=https://registry.npmjs.org/ --prefer-online
  if($LASTEXITCODE -ne 0 -or $published -cne $integrity){throw 'Registry latest differs from the tested candidate'}
- $current=& npm.cmd view "artifacts-lab-win32-x64@$($build.version)" dist.integrity --registry=https://registry.npmjs.org/ --prefer-online
+ $current=& npm.cmd view "@trohde/artifacts-lab-win32-x64@$($build.version)" dist.integrity --registry=https://registry.npmjs.org/ --prefer-online
  if($LASTEXITCODE -ne 0 -or $current -cne $winDigest){throw 'Windows dependency differs from the tested candidate'}
 }
 function Add-Proof([string]$Event){
@@ -99,7 +99,7 @@ function Start-FromNpm([string]$Label,[string]$ExpectedFailure){
   $bins=@(Get-ChildItem -LiteralPath (Join-Path $cache '_npx') -Directory | ForEach-Object {Join-Path $_.FullName 'node_modules\artifacts-lab'} | Where-Object {Test-Path -LiteralPath $_})
   if($bins.Count -ne 1){throw 'Expected an isolated npx package'}
   $meta=Get-Content -LiteralPath (Join-Path $bins[0] 'package.json') -Raw|ConvertFrom-Json
-  if($meta.version -ne $build.version -or $meta.private -or $meta.scripts -or $meta.dependencies.'artifacts-lab-win32-x64' -cne $build.version){throw 'Wrong launcher'}
+  if($meta.version -ne $build.version -or $meta.private -or $meta.scripts -or $meta.dependencies.'@trohde/artifacts-lab-win32-x64' -cne $build.version){throw 'Wrong launcher'}
   if($Label -eq 'a' -and ($output -join ' ') -notmatch 'Preparing Artifacts Lab'){throw 'Expected first-use extraction'}
   if($Label -ne 'a' -and ($output -join ' ') -match 'Preparing Artifacts Lab'){throw 'Expected reuse of verified files'}
  }

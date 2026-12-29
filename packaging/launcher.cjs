@@ -19,7 +19,7 @@ const {
 } = require('node:fs')
 const { spawn, spawnSync } = require('node:child_process')
 const { setTimeout: delay } = require('node:timers/promises')
-const platform = 'artifacts-lab-win32-x64'
+const platform = '@trohde/artifacts-lab-win32-x64'
 const executable = 'Artifacts Lab.exe'
 const integrity =
   'Package verification failed. Get both matching packages again from your approved registry.'
@@ -116,7 +116,7 @@ function binaryDirectory() {
   const launcher = packageInfo(__dirname)
   if (launcher.private === true && !launcher.dependencies) return __dirname
   try {
-    return dirname(require.resolve('artifacts-lab-win32-x64/package.json'))
+    return dirname(require.resolve('@trohde/artifacts-lab-win32-x64/package.json'))
   } catch {
     throw Error(
       'Windows package missing. Ask your registry administrator to approve ' +

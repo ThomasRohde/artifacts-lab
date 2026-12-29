@@ -7,7 +7,7 @@ npx artifacts-lab@2.3.0 --profile work
 npx artifacts-lab@2.3.0 --profile personal
 ```
 
-Use Windows x64 with 64-bit Node.js 22 or later and npm. Approve both `artifacts-lab@2.3.0` and `artifacts-lab-win32-x64@2.3.0`. The first run downloads about 140 MB. Lab checks the publisher signature and the installed files. Subsequent launches reuse verified files. The npm Start shortcut works offline without Node or an npm cache.
+Use Windows x64 with 64-bit Node.js 22 or later and npm. Approve both `artifacts-lab@2.3.0` and `@trohde/artifacts-lab-win32-x64@2.3.0`. The first run downloads about 140 MB. Lab checks the publisher signature and the installed files. Subsequent launches reuse verified files. The npm Start shortcut works offline without Node or an npm cache.
 
 **Updating an npm copy** — Quit the profile from its tray menu. Run `npx artifacts-lab@latest --profile work` or `--profile personal` from your normal npm environment. Settings shows the command for the active profile. Your configured registry determines which versions are available.
 

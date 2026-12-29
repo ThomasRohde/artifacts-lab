@@ -83,7 +83,7 @@ test('Release tooling follows only GitHub asset redirects, bounds response sizes
 })
 
 const launcher = createRequire(import.meta.url)('../packaging/launcher.cjs')
-const platform = 'artifacts-lab-win32-x64'
+const platform = '@trohde/artifacts-lab-win32-x64'
 
 test('launcher and desktop agree on the profile before any profile lookup', () => {
   const good: [string[], string][] = [
@@ -156,7 +156,7 @@ test('publisher signature binds package pair, version, setup and all files befor
   const root = mkdtempSync(join(tmpdir(), 'ArtifactsLab-test-pair-'))
   try {
     const dir = join(root, platform)
-    mkdirSync(dir)
+    mkdirSync(dir, { recursive: true })
     const version = '2.3.0'
     const pkg = { name: 'artifacts-lab', version, dependencies: { [platform]: version } }
     writeFileSync(join(root, 'package.json'), JSON.stringify(pkg))

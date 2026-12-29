@@ -47,7 +47,7 @@ function Test-Integrity {
   $cache=Join-Path $state 'cache main\_npx'
   $bin=@(Get-ChildItem -LiteralPath $cache -Directory | ForEach-Object {Join-Path $_.FullName 'node_modules\artifacts-lab'} | Where-Object {Test-Path -LiteralPath $_})
   if ($bin.Count -ne 1) {throw 'Expected exactly one npx install in the first cache'}
-  $dir=Join-Path (Split-Path $bin[0] -Parent) 'artifacts-lab-win32-x64'
+  $dir=Join-Path (Split-Path $bin[0] -Parent) '@trohde/artifacts-lab-win32-x64'
   $launcher=Join-Path $bin[0] 'launcher.cjs'
   function Assert-Fail([string]$Pattern) {
     $out=& $node $launcher --profile work 2>&1

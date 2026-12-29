@@ -24,19 +24,19 @@ Approve the normal npm installation prompt if permitted. Options for npx itself 
 
 ## Approve a release
 
-Approve or mirror the following two unscoped packages together, without modifying their tarballs.
+Approve or mirror the following two packages together, without modifying their tarballs.
 
 | Package | Compressed bytes for 2.3.0 | Contents |
 | --- | ---: | --- |
-| `artifacts-lab@2.3.0` | 7,044 | Node launcher, publisher public key, package metadata, licence and README |
-| `artifacts-lab-win32-x64@2.3.0` | 140,033,438 | Windows x64 setup payload, signed runtime inventory, package metadata, licence and README |
+| `artifacts-lab@2.3.0` | 7,051 | Node launcher, publisher public key, package metadata, licence and README |
+| `@trohde/artifacts-lab-win32-x64@2.3.0` | 140,033,442 | Windows x64 setup payload, signed runtime inventory, package metadata, licence and README |
 
 The **only** dependency is the exact Windows package. It declares `os: win32` and `cpu: x64`. No optional or native-install fallback, dependency tree, Electron downloader, install hook, Git client, GitHub account or GitHub token is required. npm lifecycle scripts can remain disabled. The repository’s private developer archive is a different, nonpublishable test fixture.
 
 1. Choose a trusted upstream or staging repository. Permit both package names and exact versions, preserve npm integrity metadata and verify the SHA-512 values against the release test receipt. First ingest the Windows archive and verify retrieval through the client-facing URL. Then expose the launcher. Set your internal `latest` tag only after both are available.
 2. Check request, response, scanner and cache limits. Allow more than 140 MB per archive plus registry transport overhead. An internal feed may reject PE files or impose a smaller cap even if the public registry accepts them. During design we confirmed that public npm served [a 168,640,030-byte Windows package](https://registry.npmjs.org/@anthropic-ai%2fclaude-code-win32-x64/2.1.358). This observation is not a registry size guarantee.
-3. Check both versions from an end user’s environment. `npm view artifacts-lab@2.3.0 dependencies dist.integrity` must name exactly `artifacts-lab-win32-x64` at `2.3.0`. Run `npm view artifacts-lab-win32-x64@2.3.0 os cpu dist.integrity`. Make sure metadata, tarball URLs, redirects and authentication endpoints all resolve through approved infrastructure. A mirror returning an external `dist.tarball` URL may still send npm outside the network.
-4. Use the site’s existing [npm configuration](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/), proxy, CA trust and authentication. Both names use the default unscoped registry. Configure credentials only with the registry’s approved mechanism. Avoid secrets in commands, tickets and logs. A project can supply its own registry or local binary. Use an empty, trusted directory with equivalent configuration when checking a clean deployment.
+3. Check both versions from an end user’s environment. `npm view artifacts-lab@2.3.0 dependencies dist.integrity` must name exactly `@trohde/artifacts-lab-win32-x64` at `2.3.0`. Run `npm view @trohde/artifacts-lab-win32-x64@2.3.0 os cpu dist.integrity`. Make sure metadata, tarball URLs, redirects and authentication endpoints all resolve through approved infrastructure. A mirror returning an external `dist.tarball` URL may still send npm outside the network.
+4. Use the site’s existing [npm configuration](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/), proxy, CA trust and authentication. The launcher uses the default registry. The Windows package uses the same registry unless the site has mapped `@trohde:registry`. Ensure that any such mapping points to an approved registry that also serves the Windows package. Scoped package metadata requests may encode the slash as `%2f`. Configure credentials only with the registry’s approved mechanism. Avoid secrets in commands, tickets and logs. A project can supply its own registry or local binary. Use an empty, trusted directory with equivalent configuration when checking a clean deployment.
 5. Budget for the 428,143,978-byte installed runtime, compressed archive in npm’s content cache, unpacked setup in npx’s working cache and temporary files. Plan for about **1 GiB free per new version** plus app data, any extra caches and security scanner overhead. During an upgrade the old version remains intact. A 140 MB transfer and two cached copies are different from a second extracted runtime. Verify free space on both the npm cache and application drives.
 
 ## Offline use and updates
