@@ -26,10 +26,19 @@ Approve the normal npm installation prompt if permitted. Options for npx itself 
 
 Approve or mirror both package names at the same exact version. Preserve the original tarballs and the signed runtime inventory.
 
-| Package | Compressed bytes for 2.3.0 | Contents |
+| Package | Compressed bytes for 2.3.1 | Contents |
 | --- | ---: | --- |
-| `artifacts-lab@2.3.0` | 7,051 | Node launcher, publisher public key, package metadata, licence and README |
-| `@trohde/artifacts-lab-win32-x64@2.3.0` | 140,033,442 | Windows x64 setup payload, signed runtime inventory, package metadata, licence and README |
+| `artifacts-lab@2.3.1` | 7,051 | Node launcher, publisher public key, package metadata, licence and README |
+| `@trohde/artifacts-lab-win32-x64@2.3.1` | 139,981,901 | Windows x64 setup payload, signed runtime inventory, package metadata, licence and README |
+
+Compare the `dist.integrity` values served by your mirror with the release SHA-512 digests below.
+
+| 2.3.1 archive | npm integrity |
+| --- | --- |
+| Launcher | `sha512-Ui1CISFtjqFLysKR9oW8lCjdeSuk/pGBEvp5RK/s+u8JGyYm0DFtf0pCV+pLmDkilZxL9C+VWmEgtR060Usgng==` |
+| Windows x64 | `sha512-gT8IOeNIbtpCi3p4y74oL60YuZ8V9aiKdjcjmui3zX9RoEv8i6yn1lGS20mk+kQ5iihY2HrLFSO0I1niqL4oEg==` |
+
+Where supported by your registry, use `npm audit signatures` in a clean project with both exact packages installed. Look for an attestation from `ThomasRohde/artifacts-lab`, workflow `publish-npm.yml`, tag `v2.3.1` for each package. A mirror may keep the archives without serving attestations. In that case, verify provenance at intake and compare the mirrored digests after import. The built-in publisher signature remains available offline.
 
 The **only** dependency is the exact Windows package. It declares `os: win32` and `cpu: x64`. No optional or native-install fallback, dependency tree, Electron downloader, install hook, Git client, GitHub account or GitHub token is required. npm lifecycle scripts can remain disabled. The repository’s private developer archive is a different, nonpublishable test fixture.
 
