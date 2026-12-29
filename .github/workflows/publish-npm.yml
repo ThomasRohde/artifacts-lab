@@ -66,7 +66,7 @@ jobs:
     if: needs.isolation.outputs.checked == 'true'
     environment: npm
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     permissions:
       id-token: write
     env:
@@ -108,6 +108,35 @@ jobs:
         shell: pwsh
         run: |
           $reg='https://registry.npmjs.org'
+          # A new version may be indexed several minutes before the tarball is readable.
+          # Retry only registry reads. Never repeat the publish or accept a different file.
+          function Confirm-PublicArchive($name,$file,$tag,$sri) {
+            $remoteName=$name.Split('/')[-1]+"-$env:VERSION.tgz"
+            $expected="$reg/$name/-/$remoteName"
+            $metadata=$name.Replace('/','%2f')
+            $copy=Join-Path $env:RUNNER_TEMP $file
+            for($attempt=0;$attempt -lt 80;$attempt++){
+              if($attempt){Start-Sleep -Seconds 15}
+              try{
+                $item=Invoke-RestMethod "$reg/$metadata" -Headers @{'Cache-Control'='no-cache'} -MaximumRedirection 0 -TimeoutSec 15
+                $version=$item.versions.($env:VERSION)
+                if(!$version){continue}
+                if($version.name -cne $name -or $version.version -cne $env:VERSION -or $version.dist.integrity -cne $sri -or $version.dist.tarball -cne $expected){throw "Mismatch on registry for $name"}
+                if($tag -and $item.'dist-tags'.$tag -cne $env:VERSION){continue}
+                Invoke-WebRequest $expected -MaximumRedirection 0 -TimeoutSec 180 -OutFile $copy
+              }catch [Microsoft.PowerShell.Commands.HttpResponseException]{
+                $status=[int]$_.Exception.Response.StatusCode
+                if($status -notin 404,408,429 -and $status -lt 500){throw}
+                Write-Host "Waiting for $name@$env:VERSION on npm (HTTP $status)."
+                continue
+              }
+              $actual='sha512-'+[Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $copy -Algorithm SHA512).Hash))
+              if($actual -cne $sri){throw "Public tarball mismatch for $name"}
+              Write-Host "Verified public $name@$env:VERSION against isolated test bytes"
+              return
+            }
+            throw "Timed out waiting for $name@$env:VERSION on npm. Check the registry before retrying."
+          }
           foreach($name in '@trohde/artifacts-lab-win32-x64','artifacts-lab'){
             $win=$name -eq '@trohde/artifacts-lab-win32-x64'
             $sri=if($win){$env:PAYLOAD}else{$env:LAUNCHER}
@@ -127,22 +156,6 @@ jobs:
               npm publish "./$file" --ignore-scripts --access public --provenance --tag $tag "--registry=$reg/"
               if($LASTEXITCODE){throw "Publishing $name failed"}
             }
-            $remoteName=($name.Split('/')[-1])+"-$env:VERSION.tgz"
-            $metadata=$name.Replace('/','%2f')
-            $version=$null
-            for($i=0;$i -lt 24;$i++){
-              try{
-                $item=Invoke-RestMethod "$reg/$metadata" -Headers @{'Cache-Control'='no-cache'} -TimeoutSec 15
-                $version=$item.versions.($env:VERSION)
-                if($version -and (!$tag -or $item.'dist-tags'.$tag -ceq $env:VERSION)){break}
-              }catch{Write-Host 'Waiting for registry metadata.'}
-              Start-Sleep -Seconds 8
-            }
-            if(!$version -or ($tag -and $item.'dist-tags'.$tag -cne $env:VERSION) -or $version.dist.integrity -cne $sri -or $version.dist.tarball -cne "$reg/$name/-/$remoteName"){throw "Mismatch on registry for $name"}
-            $copy=Join-Path $env:RUNNER_TEMP $file
-            Invoke-WebRequest "$reg/$name/-/$remoteName" -MaximumRedirection 0 -OutFile $copy
-            $actual='sha512-'+[Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $copy -Algorithm SHA512).Hash))
-            if($actual -cne $sri){throw "Public tarball mismatch for $name"}
-            Write-Host "Verified public $name@$env:VERSION against isolated test bytes"
+            Confirm-PublicArchive $name $file $tag $sri
           }
           exit 0

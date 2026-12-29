@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createServer } from 'node:http'
+import { promisify } from 'node:util'
 import { join } from 'node:path'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import {
   checkAsset,
@@ -117,3 +121,90 @@ test('a late stable patch cannot roll back latest and version ordering is numeri
     assert.deepEqual(publicationPlan(older, 'old', registry), { publish: true, tag: 'maintenance' })
   assert.throws(() => publicationPlan('3.0.0-rc.1', 'new', registry))
 })
+
+test(
+  'Windows publisher retries pending versions and tarballs, and stops on conflicting bytes',
+  {
+    skip: process.platform !== 'win32',
+  },
+  async () => {
+    // Run only the public read step against loopback. Keep the token-bearing job checkout-free.
+    const workflow = readFileSync(
+      new URL('../.github/workflows/publish-npm.yml', import.meta.url),
+      'utf8',
+    )
+    const check = workflow.match(/^          function Confirm-PublicArchive\(.*?^          \}/ms)?.[0]
+    assert.ok(check && !/npm publish/.test(check))
+    assert.match(workflow, /Confirm-PublicArchive \$name \$file \$tag \$sri/)
+    assert.match(check, /Start-Sleep -Seconds 15/)
+    const dir = mkdtempSync(join(tmpdir(), 'ArtifactsLab-test-publication-'))
+    const name = '@trohde/artifacts-lab-win32-x64'
+    const sri = 'sha512-' + createHash('sha512').update(bytes).digest('base64')
+    const path = '/' + name + '/-/artifacts-lab-win32-x64-' + version + '.tgz'
+    let base, mode, lookups, downloads
+    const server = createServer((req, res) => {
+      if (req.url === path) {
+        downloads++
+        if (mode === 'delay' && downloads === 1) return res.writeHead(404).end()
+        if (mode === 'delay' && downloads === 2) return res.writeHead(503).end()
+        return res.end(mode === 'corrupt' ? 'changed' : bytes)
+      }
+      if (decodeURIComponent(req.url) !== '/' + name) return res.writeHead(400).end()
+      lookups++
+      if (mode === 'denied') return res.writeHead(403).end()
+      if (mode === 'delay' && lookups === 1) return res.writeHead(429).end()
+      const dist = { integrity: sri, tarball: base + path }
+      if (mode === 'conflict') dist.integrity = 'different'
+      if (mode === 'redirect') dist.tarball += '?redirect'
+      res.setHeader('content-type', 'application/json')
+      res.end(
+        JSON.stringify({
+          'dist-tags': { latest: version },
+          versions:
+            mode === 'absent' || (mode === 'delay' && lookups <= 41)
+              ? {}
+              : { [version]: { name, version, dist } },
+        }),
+      )
+    })
+    try {
+      await new Promise((resolve, reject) =>
+        server.once('error', reject).listen(0, '127.0.0.1', resolve),
+      )
+      base = 'http://127.0.0.1:' + server.address().port
+      const script = [
+        "$ErrorActionPreference='Stop'",
+        "$reg='" + base + "'",
+        check.replace('Start-Sleep -Seconds 15', 'Start-Sleep -Seconds 0'),
+        "Confirm-PublicArchive '" + name + "' 'check.tgz' latest '" + sri + "'",
+      ].join('\n')
+      const run = (scenario) => {
+        mode = scenario
+        lookups = downloads = 0
+        return promisify(execFile)('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], {
+          env: { ...process.env, RUNNER_TEMP: dir, VERSION: version },
+          windowsHide: true,
+          timeout: 30000,
+        })
+      }
+      assert.match((await run('delay')).stdout, /Verified public/)
+      assert.equal(lookups, 44)
+      assert.equal(downloads, 3)
+      await assert.rejects(run('absent'), { stderr: /Timed out waiting/ })
+      assert.equal(lookups, 80)
+      assert.equal(downloads, 0)
+      for (const scenario of ['conflict', 'redirect', 'denied']) {
+        await assert.rejects(run(scenario), {
+          stderr: scenario === 'denied' ? /403/ : /Mismatch on registry/,
+        })
+        assert.equal(lookups, 1)
+        assert.equal(downloads, 0)
+      }
+      await assert.rejects(run('corrupt'), { stderr: /Public tarball mismatch/ })
+      assert.equal(downloads, 1)
+    } finally {
+      server.close()
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+    }
+  },
+)
