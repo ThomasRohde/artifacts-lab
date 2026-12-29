@@ -129,6 +129,15 @@ try {
   await shot('receipt')
   await d.close(name)
   await d.show(name, false)
+  await app.wait('Saved map')
+  await app.wait('Adjusted for your cleanup')
+  assert.ok(!(await d.state()).approvals.length)
+  await app.click('button[aria-label="Clean up"]')
+  await app.wait('npm cache maintenance')
+  assert.equal(
+    await app.run('!!document.querySelector(`input[aria-label="Select Transit tools Build output"]`)'),
+    false,
+  )
   await app.click('button[aria-label="History"]')
   await app.wait('Restore from Recycle Bin')
   await app.press('Restore from Recycle Bin')

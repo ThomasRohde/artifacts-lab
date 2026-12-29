@@ -1,5 +1,5 @@
-// Public SDK only. Detailed scan results live in memory. Persist summaries
-// and receipts separately, keeping earlier pc-history-v1 readings intact.
+// Public SDK only. The last completed map stays in this app's private storage.
+// Preserve earlier checkups and receipts independently of the saved map.
 type Drive = {
   name: string
   path: string
@@ -12,6 +12,9 @@ type Drive = {
 }
 type Volumes = { drives: Drive[]; places: { name: string; path: string }[] }
 type Entry = {
+  key?: string
+  stamp?: string
+  risks?: number
   path: string
   category: string
   folder: boolean
@@ -81,7 +84,13 @@ type ItemResult = {
   token: string
 }
 type Free = { drive: string; before: number; after: number }
-type Receipt = { action: string; rows: ItemResult[]; drives: Free[]; stopped?: boolean }
+type Receipt = {
+  changed?: Entry | null
+  action: string
+  rows: ItemResult[]
+  drives: Free[]
+  stopped?: boolean
+}
 type Log = {
   at: number
   op: string
@@ -253,6 +262,7 @@ const labels: Record<string, string> = {
   review: 'Verifying',
   'npm-verify': 'Verifying npm cache',
   recycle: 'Recycling',
+  'recycle-item': 'Moving to the Recycle Bin',
   permanent: 'Deleting',
   restore: 'Restoring',
   health: 'Sampling Windows',
@@ -268,6 +278,147 @@ const screen: Partial<Record<Page, string>> = {
   Startup: 'startup',
   Applications: 'software',
 }
+// The last completed map is local to this app and scope. Store paths and
+// metadata, never file contents. Write the new slot before changing the head.
+type Hidden = {
+  path: string
+  token: string
+  local: number
+  logical: number
+  files: number
+  dirs: number
+}
+type MapBook = { snapshot: Snapshot; removed: Hidden[]; adjusted?: number; volumes?: Volumes }
+type MapIndex = { version: 1; slot: 'a' | 'b'; parts: number; length: number; at: number }
+const mapKey = lab.env.preview ? 'tune-preview-map-v1' : 'tune-map-v1'
+const partSize = 180000
+const validIndex = (head: MapIndex) =>
+  head.version === 1 &&
+  (head.slot === 'a' || head.slot === 'b') &&
+  Number.isInteger(head.parts) &&
+  head.parts >= 1 &&
+  head.parts <= 32 &&
+  head.length > 0 &&
+  head.parts === Math.ceil(head.length / partSize)
+const partKey = (head: MapIndex, i: number) => mapKey + '-' + head.slot + '-' + i
+async function restoreMap(): Promise<MapBook | undefined> {
+  const head = await lab.data.get<MapIndex>(mapKey)
+  if (!head) return
+  if (!validIndex(head)) throw Error('Incomplete saved map')
+  const rows = await Promise.all(
+    Array.from({ length: head.parts }, (_, i) => lab.data.get<string>(partKey(head, i))),
+  )
+  const text = rows.join('')
+  if (rows.some((x) => typeof x !== 'string') || text.length !== head.length)
+    throw Error('Incomplete saved map')
+  const book = JSON.parse(text) as MapBook
+  const s = book?.snapshot
+  if (
+    s?.at !== head.at ||
+    !Number.isFinite(s.at) ||
+    !Array.isArray(s.roots) ||
+    !s.roots.length ||
+    !Array.isArray(s.folders) ||
+    !Array.isArray(s.largest) ||
+    !Array.isArray(s.opportunities) ||
+    !Array.isArray(s.exclusions) ||
+    !Array.isArray(book.removed) ||
+    !s.roots.every((path) => typeof path === 'string' && path.length > 2) ||
+    ![...s.folders, ...s.largest, ...s.opportunities, ...book.removed].every(
+      (e) =>
+        typeof e?.path === 'string' && Number.isFinite(e.local) && s.roots.some((r) => under(e.path, r)),
+    )
+  )
+    throw Error('Invalid saved map')
+  return book
+}
+async function saveMap(book: MapBook | undefined) {
+  const old = await lab.data.get<MapIndex>(mapKey)
+  if (!book) {
+    await lab.data.remove(mapKey)
+    await lab.data.remove(mapKey + '-place')
+    // Forget also removes any uncommitted parts from an interrupted save.
+    const parts = (await lab.data.keys()).filter(
+      (k) => k.startsWith(mapKey + '-') && /^[ab]-[0-9]{1,2}$/.test(k.slice(mapKey.length + 1)),
+    )
+    await Promise.all(parts.map((k) => lab.data.remove(k)))
+    return
+  }
+  const text = JSON.stringify(book)
+  const head: MapIndex = {
+    version: 1,
+    slot: old?.slot === 'a' ? 'b' : 'a',
+    parts: Math.ceil(text.length / partSize),
+    length: text.length,
+    at: book.snapshot.at,
+  }
+  if (!validIndex(head)) throw Error('This map exceeds the saved map limit.')
+  for (let i = 0; i < head.parts; i++)
+    await lab.data.set(partKey(head, i), text.slice(i * partSize, (i + 1) * partSize))
+  await lab.data.set(mapKey, head)
+  if (old && validIndex(old))
+    await Promise.all(
+      Array.from({ length: old.parts }, (_, i) => lab.data.remove(partKey(old, i)).catch(() => {})),
+    )
+}
+
+// Retain the immutable snapshot so restoring a recycled item can put its rows
+// back. Only apply confirmed changes. Other applications may change the disk.
+function visibleMap(book: MapBook): Snapshot {
+  const s = book.snapshot
+  if (!book.removed.length) return s
+  const bySize = book.removed.slice().sort((a, b) => a.path.length - b.path.length)
+  const top: Hidden[] = []
+  for (const item of bySize) if (!top.some((p) => under(item.path, p.path))) top.push(item)
+  const kept = (e: Entry) => !top.some((r) => under(e.path, r.path))
+  const adjust = <T extends { local: number; logical: number; files: number; dirs: number }>(
+    src: T,
+    path: string,
+  ) => {
+    const row = { ...src }
+    for (const r of top)
+      if (under(r.path, path)) {
+        for (const field of ['local', 'logical', 'files', 'dirs'] as const)
+          row[field] = Math.max(0, row[field] - r[field])
+      }
+    return row
+  }
+  return {
+    ...adjust(s, ''),
+    folders: s.folders.filter(kept).map((row) => adjust(row, row.path)),
+    largest: s.largest.filter(kept),
+    opportunities: s.opportunities.filter(
+      (e) =>
+        kept(e) &&
+        !top.some((r) => under(r.path, e.path) || (!!e.original && under(e.original, r.path))),
+    ),
+  }
+}
+function reconcileMap(book: MapBook, receipt: Receipt): MapBook {
+  const s = book.snapshot
+  const entries = [...s.folders, ...s.largest, ...s.opportunities]
+  let removed = book.removed.slice()
+  for (const row of receipt.rows) {
+    if (!row.ok && row.state !== 'Check Recycle Bin') continue
+    if (receipt.action === 'restore') {
+      removed = removed.filter((r) => r.path !== row.path || (r.token && r.token !== row.token))
+    } else if (receipt.action === 'recycle' || receipt.action === 'permanent') {
+      const match = entries.find((x) => x.path === row.path)
+      if (!match) continue
+      removed = removed.filter((x) => x.path !== row.path)
+      removed.push({
+        path: row.path,
+        token: row.token,
+        logical: match.logical,
+        local: match.local,
+        files: match.files,
+        dirs: match.dirs,
+      })
+    }
+  }
+  return { ...book, removed, adjusted: Date.now() }
+}
+
 function OneLine({ children }: { children: string }) {
   return (
     <span className="one" title={children}>
@@ -653,6 +804,260 @@ function Choose({
   )
 }
 
+type EntryAction = (entry: Entry) => void
+type MenuPoint = { entry: Entry; x: number; y: number; anchor: HTMLElement }
+function unavailable(entry: Entry) {
+  if (entry.path.length <= 3) return 'A drive cannot go to the Recycle Bin. Choose an item inside it.'
+  if (!entry.key || !entry.stamp)
+    return 'Windows did not provide an identity for this item. Scan its parent again when it is available.'
+  if (entry.path.length > 4096) return 'The full path is too long to pass to Windows safely.'
+  return ''
+}
+
+function SelectionMenu({
+  menu,
+  dismiss,
+  inspect,
+  explore,
+  remove,
+}: {
+  menu: MenuPoint
+  dismiss: () => void
+  inspect: EntryAction
+  explore: EntryAction
+  remove: EntryAction
+}) {
+  const panel = useRef<HTMLDivElement>(null)
+  const { entry } = menu
+  const reason = unavailable(entry)
+  useEffect(() => {
+    const el = panel.current
+    if (!el) return
+    const fix = () => {
+      el.style.left = Math.max(6, Math.min(menu.x, innerWidth - el.offsetWidth - 7)) + 'px'
+      el.style.top = Math.max(6, Math.min(menu.y, innerHeight - el.offsetHeight - 7)) + 'px'
+    }
+    fix()
+    el.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+    window.addEventListener('resize', fix)
+    return () => window.removeEventListener('resize', fix)
+  }, [menu])
+  function choose(action?: EntryAction) {
+    menu.anchor.focus({ preventScroll: true })
+    dismiss()
+    action?.(entry)
+  }
+  return (
+    <div
+      className="menuCurtain"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) choose()
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      onWheel={() => choose()}
+    >
+      <div
+        role="menu"
+        aria-label={'Actions for ' + base(entry.path)}
+        ref={panel}
+        className="mapMenu"
+        style={{ left: menu.x, top: menu.y }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' || e.key === 'Tab') {
+            e.preventDefault()
+            choose()
+            return
+          }
+          if (e.key === 'Delete' && !reason) {
+            e.preventDefault()
+            choose(remove)
+            return
+          }
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+          e.preventDefault()
+          const buttons = Array.from(
+            e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'),
+          )
+          const i = buttons.findIndex((x) => x === document.activeElement)
+          const next =
+            e.key === 'Home'
+              ? 0
+              : e.key === 'End'
+                ? buttons.length - 1
+                : (i + buttons.length + (e.key === 'ArrowDown' ? 1 : -1)) % buttons.length
+          buttons[next]?.focus()
+        }}
+      >
+        <div className="menuTarget" title={entry.path}>
+          <I n={entry.folder ? 'folder' : 'file'} />
+          <OneLine>{base(entry.path)}</OneLine>
+          <small>{b(entry.local)}</small>
+        </div>
+        {entry.folder && (
+          <button role="menuitem" onClick={() => choose(explore)}>
+            <I n="Storage" />
+            Explore folder
+          </button>
+        )}
+        <button role="menuitem" onClick={() => choose(inspect)}>
+          <I n="info" />
+          Show details
+        </button>
+        <div role="separator" />
+        {reason ? (
+          <p>{reason}</p>
+        ) : (
+          <button
+            className="trashChoice"
+            role="menuitem"
+            aria-label="Move to Recycle Bin"
+            onClick={() => choose(remove)}
+          >
+            <I n="bin" />
+            Move to Recycle Bin…<kbd>Del</kbd>
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+type MenuBindings = (entry: Entry) => {
+  onContextMenu: (e: React.MouseEvent<HTMLElement>) => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void
+}
+
+type ManualReview = { entry: Entry; changed?: boolean; note?: string; kept?: boolean }
+function risksFor(item: Entry) {
+  const risks: string[] = []
+  const f = item.risks || 0
+  if (
+    f & 32 ||
+    (/^[a-z]:\\(?:windows|program files(?: \(x86\))?|programdata|users)(?:\\|$)/i.test(item.path) &&
+      (!/^[a-z]:\\users\\/i.test(item.path) || /^[a-z]:\\users\\[^\\]+$/i.test(item.path))) ||
+    /\\(?:appdata|windowsapps)(?:\\|$)/i.test(item.path)
+  )
+    risks.push(
+      'Windows or an app may depend on this location. Removing it could stop programs from working or erase their settings.',
+    )
+  if (f & 8)
+    risks.push(
+      'A program was running here during the scan. Close it and save your work before continuing.',
+    )
+  if (f & 1 || item.category === 'Project' || /\\\.git(?:\\|$)/i.test(item.path))
+    risks.push(
+      'This may include source code, local changes or Git history. Check that you have another copy of work you want to keep.',
+    )
+  if (f & 2)
+    risks.push(
+      'This location may contain private settings or keys. Losing them could affect access to your accounts.',
+    )
+  if (f & 16 || /\\(?:Documents|Desktop|Pictures|Videos|Music)(?:\\|$)/i.test(item.path))
+    risks.push('This may be an original file or a backup. Tune has not verified another copy.')
+  if (f & 4 || /\\(?:OneDrive[^\\]*|Dropbox|Google Drive)(?:\\|$)/i.test(item.path))
+    risks.push(
+      'This location may include links or synced files. A cloud service may also remove files from other devices.',
+    )
+  if (item.skipped || item.unknown)
+    risks.push('Some contents could not be measured. Moving this folder includes those items too.')
+  if (item.shared) risks.push('Some files have other links. Moving them may free less space than shown.')
+  return risks
+}
+
+function TrashReview({
+  review,
+  cancel,
+  confirm,
+}: {
+  review: ManualReview
+  cancel: () => void
+  confirm: EntryAction
+}) {
+  const { entry: e, changed, note } = review
+  const risks = risksFor(e)
+  const reason = unavailable(e) || note
+  return (
+    <Cover title={reason ? 'Item kept' : 'Move to Recycle Bin?'} close={cancel}>
+      <div className="dialogBody mapReview">
+        {review.kept && (
+          <Notice warning>
+            This item was kept during cleanup. Check it on its own before moving it. Nothing else from
+            the earlier selection will be moved.
+          </Notice>
+        )}
+        {changed && (
+          <Notice warning>
+            Nothing was moved. This item changed since the scan. Check the current details before
+            deciding again.
+          </Notice>
+        )}
+        <div className="reviewItem">
+          <span className="glyph">
+            <I n={e.folder ? 'folder' : 'file'} size={23} />
+          </span>
+          <div>
+            <h3 dir="auto">{base(e.path)}</h3>
+            <span className="path" dir="ltr">
+              {e.path}
+            </span>
+          </div>
+        </div>
+        <div className="reviewFacts">
+          <strong>{b(e.local)} on disk</strong>
+          <span>
+            {e.folder
+              ? fmt(e.files) + ' files · ' + fmt(Math.max(0, e.dirs - 1)) + ' subfolders'
+              : e.category}
+          </span>
+          {!!e.changed && <span>Modified {when(e.changed)}</span>}
+        </div>
+        {reason ? (
+          <Notice warning>{reason}</Notice>
+        ) : (
+          <>
+            {!!risks.length && (
+              <div className="riskText">
+                <div className="pair">
+                  <I n="shield" size={18} />
+                  <b>Check before moving</b>
+                </div>
+                {risks.map((r) => (
+                  <p key={r}>{r}</p>
+                ))}
+              </div>
+            )}
+            <p>
+              {e.folder ? 'The whole folder moves, including hidden files. ' : 'Only this file moves. '}
+              Tune rechecks it before moving it. Space usually stays in use until you empty the Recycle
+              Bin.
+            </p>
+            <small>
+              You can restore the item from History while it’s in the Recycle Bin. Lab will ask you to
+              approve this move.
+            </small>
+          </>
+        )}
+      </div>
+      <div className="dialogFoot">
+        <button onClick={cancel}>{reason ? 'Close' : 'Cancel'}</button>
+        {!reason && (
+          <button className={risks.length ? 'danger' : 'primary'} onClick={() => confirm(e)}>
+            <I n="bin" />
+            Move to Recycle Bin
+          </button>
+        )}
+      </div>
+    </Cover>
+  )
+}
+
+type MapPlace = { path: string; mode: string; term: string; category: string; n: number }
+const placeAt = (path: string): MapPlace => ({
+  path,
+  mode: 'Folders',
+  term: '',
+  category: 'All types',
+  n: 40,
+})
 type Cell = { key: string; label: string; size: number; entry?: Entry }
 type Tile = Cell & { x: number; y: number; w: number; h: number; index: number }
 // Recursive balanced partitions give small cells a minimum usable aspect ratio.
@@ -675,7 +1080,17 @@ function layout(items: Cell[], w = 920, h = 258, x = 0, y = 0, index = 0): Tile[
     ...layout(items.slice(cut), w, h * (1 - ratio), x, y + h * ratio, index + cut),
   ]
 }
-function Boxes({ entries, area, act }: { entries: Entry[]; area: number; act: (v: Entry) => void }) {
+function Boxes({
+  entries,
+  area,
+  act,
+  actions,
+}: {
+  entries: Entry[]
+  area: number
+  act: EntryAction
+  actions: MenuBindings
+}) {
   const use = entries.filter((item) => item.local > area * 0.006).slice(0, 12)
   const cells: Cell[] = use.map((e) => ({ label: base(e.path), size: e.local, key: e.path, entry: e }))
   const rest = Math.max(0, area - total(use, (e) => e.local))
@@ -689,13 +1104,18 @@ function Boxes({ entries, area, act }: { entries: Entry[]; area: number; act: (v
           <button
             className={'cell ' + (t.entry ? 'tile' + (t.index % 10) : 'misc')}
             key={t.key}
+            {...(t.entry ? actions(t.entry) : {})}
             style={{
               width: (100 * t.w) / 920 + '%',
               height: (100 * t.h) / 258 + '%',
               left: (100 * t.x) / 920 + '%',
               top: (100 * t.y) / 258 + '%',
             }}
-            title={(t.entry?.path || 'Other measured files and smaller folders') + ' · ' + b(t.size)}
+            title={
+              (t.entry?.path || 'Combined total. Choose one item from the lists below.') +
+              ' · ' +
+              b(t.size)
+            }
             aria-label={t.label + ' ' + b(t.size)}
             onMouseEnter={() => inspect(t)}
             onFocus={() => inspect(t)}
@@ -720,8 +1140,10 @@ function Boxes({ entries, area, act }: { entries: Entry[]; area: number; act: (v
         <I n="info" size={14} />
         <OneLine>
           {hover
-            ? (hover.entry?.path || hover.label) + ' · ' + b(hover.size)
-            : 'Area shows allocated bytes. Select a folder to explore it or a file to see its details.'}
+            ? hover.entry
+              ? hover.entry.path + ' · ' + b(hover.size)
+              : 'This block groups smaller items. Choose an individual file or folder in the lists below.'
+            : 'Select to explore. Right-click a file or folder to move it to the Recycle Bin.'}
         </OneLine>
       </div>
     </>
@@ -807,18 +1229,27 @@ function MapView({
   data,
   review,
   rescan,
-  stale,
+  adjusted,
+  place,
+  move,
+  remove,
+  forget,
 }: {
   data: Snapshot
   review: () => void
   rescan: (paths: string[]) => void
-  stale: boolean
+  adjusted?: number
+  place: MapPlace
+  move: (p: MapPlace) => void
+  remove: EntryAction
+  forget: () => void
 }) {
-  const [path, to] = useState(data.roots.length === 1 ? data.roots[0] : '')
-  const [mode, show] = useState('Folders')
-  const [term, search] = useState('')
-  const [category, filter] = useState('All types')
-  const [n, more] = useState(40)
+  const { path, mode, term, category, n } = place
+  const filter = (category: string) => move({ ...place, category, n: 40 })
+  const search = (term: string) => move({ ...place, term, n: 40 })
+  const more = (n: number) => move({ ...place, n })
+  const [menu, popup] = useState<MenuPoint>()
+  const [clearing, askClear] = useState(false)
   const [selected, open] = useState<Entry>()
   const [help, details] = useState(false)
   const top = path ? data.folders.find((r) => r.path === path) : undefined
@@ -831,16 +1262,53 @@ function MapView({
     [data, path],
   )
   const enter = (p: string) => {
-    to(p)
-    search('')
-    filter('All types')
-    show('Folders')
-    more(40)
+    move(placeAt(p))
   }
   function act(e: Entry) {
     if (e.folder) enter(e.path)
     else open(e)
   }
+  function reveal(entry: Entry, anchor: HTMLElement, x?: number, y?: number) {
+    const target = anchor.matches('button') ? anchor : anchor.querySelector('button') || anchor
+    const box = target.getBoundingClientRect()
+    popup({ entry, anchor: target, x: x ?? box.left, y: y ?? box.bottom + 3 })
+  }
+  const actions: MenuBindings = (entry) => ({
+    onContextMenu: (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.clientX || e.clientY) reveal(entry, e.currentTarget, e.clientX, e.clientY)
+      else reveal(entry, e.currentTarget)
+    },
+    onKeyDown: (e) => {
+      if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+        e.preventDefault()
+        reveal(entry, e.currentTarget)
+      } else if (
+        e.key === 'Delete' &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        !e.repeat
+      ) {
+        e.preventDefault()
+        remove(entry)
+      }
+    },
+  })
+  const trigger = (entry: Entry) => (
+    <button
+      className="quiet square actionTrigger"
+      aria-label={'Actions for ' + base(entry.path)}
+      aria-haspopup="menu"
+      aria-expanded={menu?.entry.path === entry.path}
+      title="More actions"
+      onClick={(e) => reveal(entry, e.currentTarget)}
+    >
+      <I n="dots" size={19} />
+    </button>
+  )
   const list = (
     mode === 'Large files'
       ? data.largest
@@ -867,7 +1335,7 @@ function MapView({
   return (
     <>
       <div className="line route">
-        <div className="pair">
+        <div className="pair" {...(top ? actions(top) : {})}>
           {path && (!first || data.roots.length > 1) && (
             <button
               aria-label="Up one level"
@@ -878,23 +1346,27 @@ function MapView({
             </button>
           )}
           <div className="col">
-            <b>{path ? base(path) : data.roots.length + ' locations'}</b>
+            <b>
+              {path
+                ? base(path)
+                : data.roots.length === 1
+                  ? base(data.roots[0])
+                  : data.roots.length + ' locations'}
+            </b>
             <OneLine>{path || data.roots.join(' · ')}</OneLine>
           </div>
+          {top && top.path.length > 3 && trigger(top)}
         </div>
         <button className={'quiet ' + (data.partial ? 'warn' : '')} onClick={() => details(true)}>
           <I n="info" size={15} />
           {coverage}
         </button>
       </div>
-      {stale && (
-        <Notice warning>
-          Cleanup changed these locations.{' '}
-          <button className="text" onClick={() => rescan(data.roots)}>
-            Rescan now
-          </button>{' '}
-          to update the map.
-        </Notice>
+      {adjusted && (
+        <div className="updatedMap">
+          <I n="check" size={14} />
+          Adjusted for your cleanup. Rescan to include changes made outside Tune.
+        </div>
       )}
       <div className="card mapCard">
         <div className="line mapTitle">
@@ -909,21 +1381,17 @@ function MapView({
           </div>
           <button className="soft" onClick={review}>
             <I n="Clean up" />
-            {ready.length && !stale ? 'Review ' + b(total(ready, (x) => x.estimate)) : 'Review cleanup'}
+            {ready.length ? 'Review ' + b(total(ready, (x) => x.estimate)) : 'Review cleanup'}
             <I n="arrow" size={14} />
           </button>
         </div>
-        <Boxes key={path} entries={children} area={area} act={act} />
+        <Boxes key={path} entries={children} area={area} act={act} actions={actions} />
       </div>
       <div className="tableTools">
         <Switch
           items={['Folders', 'Projects', 'Large files']}
           value={mode}
-          change={(m) => {
-            show(m)
-            filter('All types')
-            more(40)
-          }}
+          change={(mode) => move({ ...place, mode, category: 'All types', n: 40 })}
         />
         <div className="pair">
           {mode === 'Large files' && (
@@ -945,7 +1413,7 @@ function MapView({
           <span />
         </div>
         {filtered.slice(0, n).map((e) => (
-          <div key={e.path} className="tr sizeRow">
+          <div key={e.path} className="tr sizeRow" {...actions(e)}>
             <button className="nameButton" onClick={() => act(e)}>
               <I n={e.folder ? 'folder' : 'file'} />
               <span className="col">
@@ -959,13 +1427,7 @@ function MapView({
             </div>
             <span>{b(e.logical)}</span>
             <span>{e.changed ? day(e.changed) : '—'}</span>
-            <button
-              className="quiet square"
-              aria-label={'Inspect ' + base(e.path)}
-              onClick={() => open(e)}
-            >
-              <I n="info" size={16} />
-            </button>
+            {trigger(e)}
           </div>
         ))}
         {!filtered.length && (
@@ -991,6 +1453,15 @@ function MapView({
           How sizes work
         </button>
       </div>
+      {menu && (
+        <SelectionMenu
+          menu={menu}
+          dismiss={() => popup(undefined)}
+          explore={act}
+          inspect={open}
+          remove={remove}
+        />
+      )}
       {selected && (
         <Cover title={base(selected.path)} close={() => open(undefined)}>
           <div className="dialogBody">
@@ -1010,13 +1481,26 @@ function MapView({
               </p>
             )}
             <Notice>
-              A large item can be important. Only verified cleanup candidates can be removed here.
+              {unavailable(selected) ||
+                'You can move this item to the Recycle Bin after reviewing the exact path and risks.'}
             </Notice>
           </div>
           <div className="dialogFoot">
             {selected.folder && (
               <button className="primary" onClick={() => rescan([selected.path])}>
                 Scan just this folder
+              </button>
+            )}
+            {!unavailable(selected) && (
+              <button
+                className="trashChoice"
+                onClick={() => {
+                  open(undefined)
+                  remove(selected)
+                }}
+              >
+                <I n="bin" />
+                Move to Recycle Bin…
               </button>
             )}
             <button onClick={() => open(undefined)}>Close</button>
@@ -1049,8 +1533,8 @@ function MapView({
             {!!(data.managedFolders || data.managedFiles) && (
               <p>
                 {fmt(data.managedFiles)} files in cloud-managed locations use {b(data.managedLocal)}{' '}
-                locally. Tune measures available metadata only and excludes these locations from cleanup.
-                Offline entries can hide additional files.
+                locally. Tune measures available metadata only. Changes here may also sync to other
+                devices. Offline entries can hide additional files.
               </p>
             )}
             <p>
@@ -1069,9 +1553,32 @@ function MapView({
               </details>
             )}
             <p>
-              Nothing was removed during this scan. Estimates count only selected, locally allocated
-              candidates and still need verification.
+              The last map is saved on this PC. It contains paths, timestamps and sizes. It doesn’t store
+              file contents. Tune rechecks each selection before moving it.
             </p>
+            {clearing && (
+              <Notice>
+                Forget the map and its saved paths? Files on disk, scan summaries and cleanup receipts
+                stay in place.
+              </Notice>
+            )}
+          </div>
+          <div className="dialogFoot">
+            {clearing ? (
+              <>
+                <button onClick={() => askClear(false)}>Cancel</button>
+                <button className="danger" onClick={forget}>
+                  Forget map
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => askClear(true)}>Forget saved map…</button>
+                <button className="primary" onClick={() => details(false)}>
+                  Done
+                </button>
+              </>
+            )}
           </div>
         </Cover>
       )}
@@ -1085,7 +1592,9 @@ function Opportunities({
   set,
   verify,
   maintain,
+  remove,
 }: {
+  remove: EntryAction
   data: Snapshot
   maintain: (item: Opportunity) => void
   selection: string[]
@@ -1348,7 +1857,7 @@ function Opportunities({
                           'Risk',
                           o.risk +
                             ' · ' +
-                            (o.eligible ? 'Verification required' : 'Excluded from removal'),
+                            (o.eligible ? 'Verification required' : 'Excluded from suggested cleanup'),
                         ],
                         ['Potential', o.eligible ? b(o.estimate) : 'Not counted'],
                       ].map(([label, v]) => (
@@ -1358,6 +1867,12 @@ function Opportunities({
                         </div>
                       ))}
                     </dl>
+                    {!unavailable(o) && (
+                      <button className="trashChoice" onClick={() => remove(o)}>
+                        <I n="bin" />
+                        Move this item to Recycle Bin…
+                      </button>
+                    )}
                   </div>
                 ))}
             </div>
@@ -1380,9 +1895,8 @@ function Opportunities({
         )}
       </div>
       <p className="footnote">
-        Select a row to see its evidence. Groups exclude overlapping locations. Active or unverified work
-        stays protected. Verification checks for changed files, links, Git state and locks. Duplicate
-        checks read both files locally.
+        Open a row to review it or move a specific item yourself. Protected items stay out of automatic
+        suggestions. Verification can read both copies of a duplicate.
       </p>
       <div className="actionBar">
         <div>
@@ -1413,11 +1927,14 @@ function Opportunities({
   )
 }
 
+type ItemDetails = (row: ItemResult) => React.ReactNode
 function Review({
+  itemDetails,
   result,
   dismiss,
   commit,
 }: {
+  itemDetails: ItemDetails
   result: Receipt
   dismiss: () => void
   commit: (permanent: boolean) => void
@@ -1451,7 +1968,7 @@ function Review({
                 <b>{b(x.local)}</b>
               </div>
               <strong className="path">{x.path}</strong>
-              <p>{x.detail}</p>
+              {itemDetails(x)}
             </div>
           ))}
         </div>
@@ -1509,12 +2026,17 @@ function Review({
     </Cover>
   )
 }
+// The same file can be restored and recycled again. Match the Windows
+// receipt for this move. Older history entries only recorded a file key.
+const restoreId = (row: ItemResult) => (row.token ? row.key + '/' + row.token : row.key)
 function ReceiptView({
+  itemDetails,
   log,
   restore,
   rescan,
   restored,
 }: {
+  itemDetails: ItemDetails
   log: Log
   restore: (rows: ItemResult[]) => void
   rescan: (roots: string[]) => void
@@ -1522,7 +2044,8 @@ function ReceiptView({
 }) {
   const r = log.receipt!
   const ok = r.rows.filter((x) => x.ok)
-  const can = ok.filter((x) => r.action === 'recycle' && x.token && x.key && !restored.has(x.key))
+  const hasRestored = (x: ItemResult) => restored.has(restoreId(x)) || restored.has(x.key)
+  const can = ok.filter((x) => r.action === 'recycle' && x.token && x.key && !hasRestored(x))
   return (
     <div className="receipt">
       <Metrics
@@ -1558,12 +2081,12 @@ function ReceiptView({
         <div className="receiptRow" key={x.path}>
           <div className="line">
             <Tag color={x.ok ? 'green' : 'gold'}>
-              {r.action === 'recycle' && restored.has(x.key) ? 'Restored' : x.state}
+              {r.action === 'recycle' && hasRestored(x) ? 'Restored' : x.state}
             </Tag>
             <b>{b(x.local)}</b>
           </div>
           <b className="path">{x.path}</b>
-          <p>{x.detail}</p>
+          {r.action === 'recycle' || r.action === 'permanent' ? itemDetails(x) : <p>{x.detail}</p>}
           {can.includes(x) && can.length > 1 && (
             <button className="text" onClick={() => restore([x])}>
               Restore this item
@@ -1589,11 +2112,13 @@ function ReceiptView({
   )
 }
 function Timeline({
+  itemDetails,
   logs,
   readings,
   restore,
   rescan,
 }: {
+  itemDetails: ItemDetails
   logs: Log[]
   readings: Reading[]
   restore: (rows: ItemResult[]) => void
@@ -1602,7 +2127,9 @@ function Timeline({
   const [expanded, show] = useState(logs[0]?.receipt ? logs[0].at : 0)
   const restored = new Set(
     logs.flatMap((x) =>
-      x.op === 'restore' ? x.receipt?.rows.filter((v) => v.ok).map((v) => v.key) || [] : [],
+      x.at > expanded && x.op === 'restore'
+        ? x.receipt?.rows.filter((v) => v.ok).map(restoreId) || []
+        : [],
     ),
   )
   return (
@@ -1634,7 +2161,13 @@ function Timeline({
             </button>
             {expanded === x.at &&
               (x.receipt ? (
-                <ReceiptView log={x} restore={restore} rescan={rescan} restored={restored} />
+                <ReceiptView
+                  itemDetails={itemDetails}
+                  log={x}
+                  restore={restore}
+                  rescan={rescan}
+                  restored={restored}
+                />
               ) : (
                 <div className="receipt">
                   <p className="path">{x.roots.join(' · ')}</p>
@@ -1999,9 +2532,51 @@ function App() {
   const [page, go] = useState<Page>('Storage')
   const [volumes, found] = useState<Volumes>()
   const [roots, setRoots] = useState<string[]>([])
-  const [scan, setScan] = useState<Snapshot>()
+  const [book, setBook] = useState<MapBook>()
+  const scan = useMemo(() => (book ? visibleMap(book) : undefined), [book])
+  const [place, position] = useState<MapPlace>(() => placeAt(''))
+  const [loadingMap, waiting] = useState(true)
+  const [cacheState, cache] = useState<'ready' | 'saving' | 'failed'>('ready')
+  const writes = useRef<Promise<void>>(Promise.resolve())
+  const [manual, chooseItem] = useState<ManualReview>()
+  const [undo, setUndo] = useState<ItemResult>()
+  const remove = (entry: Entry) => chooseItem({ entry })
+  const [lostMap, lost] = useState(false)
+  const persist = (next: MapBook | undefined) => {
+    setBook(next)
+    cache('saving')
+    const request = writes.current.then(() => saveMap(next))
+    writes.current = request.catch(() => {})
+    const pending = writes.current
+    request.then(
+      () => {
+        if (writes.current === pending) {
+          cache('ready')
+          lost(false)
+        }
+      },
+      () => {
+        if (writes.current === pending) cache('failed')
+      },
+    )
+  }
+  function forget() {
+    persist(undefined)
+    setRoots([])
+    select([])
+    position(placeAt(''))
+    setUndo(undefined)
+    edit(false)
+    stopped(undefined)
+    say('Map cleared. Files and History are unchanged.')
+  }
+  function move(p: MapPlace) {
+    position(p)
+    if (scan && (p.path !== place.path || p.mode !== place.mode)) {
+      void lab.data.set(mapKey + '-place', { at: scan.at, path: p.path, mode: p.mode }).catch(() => {})
+    }
+  }
   const [editing, edit] = useState(false)
-  const [stale, expired] = useState(false)
   const [selection, select] = useState<string[]>([])
   const [job, busy] = useState<Progress>()
   const [partial, stopped] = useState<Progress>()
@@ -2021,6 +2596,30 @@ function App() {
   const journal = lab.env.preview ? 'tune-preview-operations' : 'tune-operations'
   useEffect(() => {
     let mounted = true
+    void Promise.all([
+      restoreMap(),
+      lab.data.get<{ at: number; path: string; mode: string }>(mapKey + '-place').catch(() => null),
+    ])
+      .then(([saved, last]) => {
+        if (!mounted || !saved) return
+        const data = visibleMap(saved)
+        setBook(saved)
+        setRoots(data.roots)
+        found(saved.volumes)
+        const valid =
+          last?.at === data.at &&
+          (data.folders.some((x) => x.path === last.path) || (!last.path && data.roots.length > 1))
+        const fresh = placeAt(valid && last ? last.path : data.roots.length === 1 ? data.roots[0] : '')
+        if (valid && last && ['Folders', 'Projects', 'Large files'].includes(last.mode))
+          fresh.mode = last.mode
+        position(fresh)
+      })
+      .catch(() => {
+        if (mounted) lost(true)
+      })
+      .finally(() => {
+        if (mounted) waiting(false)
+      })
     Promise.all([lab.data.get<Reading[]>(key), lab.data.get<Log[]>(journal)])
       .then(([old, history]) => {
         if (!mounted) return
@@ -2043,6 +2642,7 @@ function App() {
     go(p)
     warn('')
     say('')
+    setUndo(undefined)
     main.current?.scrollTo(0, 0)
   }
   function record(event: Log) {
@@ -2077,6 +2677,7 @@ function App() {
     warn('')
     say('')
     stopped(undefined)
+    setUndo(undefined)
     const start = Date.now()
     let work: Progress = { op, start, message: 'Waiting for Windows approval…', rows: [], drives: [] }
     busy(work)
@@ -2153,9 +2754,19 @@ function App() {
     navigate('Storage')
     setRoots(paths)
     void run<Snapshot>('scan', { paths }, (v) => {
-      setScan(v)
+      if (!v.dirs && v.skipped) {
+        setRoots(scan?.roots || paths)
+        warn(
+          'Windows could not read the selected folders. ' +
+            (scan ? 'Your previous map is unchanged.' : 'Choose an available folder.'),
+        )
+        return
+      }
+      persist({ snapshot: v, removed: [], volumes })
+      position(placeAt(v.roots.length === 1 ? v.roots[0] : ''))
+      setRoots(v.roots)
+      setUndo(undefined)
       edit(false)
-      expired(false)
       select([])
       const label = v.roots.length === 1 ? base(v.roots[0]) : v.roots.length + ' locations'
       record({
@@ -2174,19 +2785,70 @@ function App() {
   function verify(items: Target[]) {
     void run<Receipt>('review', { items }, (result) => check({ result, targets: items }))
   }
+  // Offer a new, individual review only for an item still represented in
+  // this map. A history row by itself is never authority to move a path.
+  function itemDetails(row: ItemResult) {
+    if (row.ok || row.state !== 'Kept' || !scan) return <p>{row.detail}</p>
+    const entry = [...scan.opportunities, ...scan.folders, ...scan.largest].find(
+      (e) => e.path === row.path,
+    )
+    if (!entry || unavailable(entry)) return <p>{row.detail}</p>
+    return (
+      <>
+        <p>{row.detail.replace(/ Scan again\.$/, '')}</p>
+        <button
+          className="text"
+          onClick={() => {
+            check(undefined)
+            chooseItem({ entry, kept: true })
+          }}
+        >
+          <I n="info" size={15} />
+          Review this item…
+        </button>
+      </>
+    )
+  }
+
+  function recycleItem(entry: Entry) {
+    if (unavailable(entry) || !scan || !scan.roots.some((root) => under(entry.path, root))) return
+    chooseItem(undefined)
+    perform(
+      'recycle',
+      [{ path: entry.path, local: entry.local, key: entry.key!, token: '' }],
+      scan.roots,
+      entry,
+    )
+  }
+
   function perform(
     op: 'recycle' | 'permanent' | 'restore' | 'npm-verify',
     items: (Target | Pick<ItemResult, 'key' | 'token' | 'path' | 'local'>)[],
     scope = scan?.roots || [],
+    manualItem?: Entry,
   ) {
     if (!items.length) return
     const start = Date.now()
     check(undefined)
     function finish(r: Receipt) {
+      const row = r.rows[0]
+      if (
+        manualItem &&
+        !r.stopped &&
+        row?.state === 'Changed' &&
+        r.changed &&
+        r.changed.path === manualItem.path
+      ) {
+        chooseItem({ entry: r.changed, changed: true })
+        return
+      }
       if (r.action === 'restore')
         r.rows.forEach((x) => {
           const original = items.find((i) => i.path === x.path)
-          if (original && 'key' in original) x.key = original.key
+          if (original && 'key' in original) {
+            x.key = original.key
+            x.token = original.token
+          }
         })
       const done = r.rows.filter((i) => i.ok).length
       record({
@@ -2210,20 +2872,51 @@ function App() {
         elapsed: Date.now() - start,
         size: total(items, (x) => x.local),
       })
-      expired(true)
+      if (book && op !== 'npm-verify' && (done || r.rows.some((x) => x.state === 'Check Recycle Bin'))) {
+        const next = reconcileMap(book, r)
+        persist(next)
+        if (next.removed.some((x) => under(place.path, x.path))) {
+          const visible = visibleMap(next)
+          const ancestor = visible.folders
+            .filter((x) => under(place.path, x.path))
+            .sort((a, b) => b.path.length - a.path.length)[0]
+          position(placeAt(ancestor?.path || ''))
+        }
+      }
       select([])
-      navigate('History')
+      setUndo(undefined)
+      if (manualItem && !r.stopped && row?.ok) {
+        setUndo(row)
+        say(base(row.path) + ' moved to the Recycle Bin.')
+      } else if (manualItem && !r.stopped && row?.state === 'Kept') {
+        chooseItem({
+          entry: manualItem,
+          note: row.detail || 'Windows kept this item. Check that it is available and try again.',
+        })
+      } else if (op === 'restore' && page !== 'History' && done === items.length) {
+        say('Restored to the original location.')
+      } else navigate('History')
     }
     void run<Receipt>(
-      op,
-      op === 'npm-verify' && 'signature' in items[0]
+      manualItem ? 'recycle-item' : op,
+      manualItem
         ? {
-            path: items[0].path,
-            local: items[0].local,
-            signature: items[0].signature,
-            confirmation: 'VERIFY',
+            path: manualItem.path,
+            kind: manualItem.folder ? 'folder' : 'file',
+            local: manualItem.local,
+            key: manualItem.key,
+            stamp: manualItem.stamp,
+            risks: manualItem.risks || 0,
+            skipped: manualItem.skipped || 0,
           }
-        : { items, ...(op === 'permanent' ? { confirmation: 'DELETE' } : {}) },
+        : op === 'npm-verify' && 'signature' in items[0]
+          ? {
+              path: items[0].path,
+              local: items[0].local,
+              signature: items[0].signature,
+              confirmation: 'VERIFY',
+            }
+          : { items, ...(op === 'permanent' ? { confirmation: 'DELETE' } : {}) },
       finish,
       (job) => finish({ action: op, rows: job.rows, drives: job.drives, stopped: true }),
     )
@@ -2273,8 +2966,8 @@ function App() {
     )
   }
   const system = volumes?.drives.find((x) => x.system) || volumes?.drives[0]
-  const count = stale ? 0 : scan?.opportunities.filter((x) => x.eligible).length || 0
-  const nextPage = page === 'Storage' && !!scan && !editing
+  const count = scan?.opportunities.filter((x) => x.eligible).length || 0
+  const nextPage = page === 'Storage' && !!scan && !editing && !job
   const live =
     page === 'Performance'
       ? health
@@ -2285,7 +2978,7 @@ function App() {
           : page === 'Applications'
             ? apps
             : null
-  const block = !!job
+  const block = !!job || loadingMap
   const title = page === 'Storage' && nextPage ? 'Storage map' : page
   return (
     <div className="tune">
@@ -2355,7 +3048,15 @@ function App() {
               <h1>{title}</h1>
               <p>
                 {nextPage
-                  ? when(scan!.at) + ' · Scanned in ' + duration(scan!.elapsed)
+                  ? (cacheState === 'saving'
+                      ? 'Saving map…'
+                      : cacheState === 'failed'
+                        ? 'Current map'
+                        : 'Saved map') +
+                    ' · ' +
+                    when(scan!.at) +
+                    ' · Scanned in ' +
+                    duration(scan!.elapsed)
                   : page === 'Storage'
                     ? 'Drives, folders and large files'
                     : page === 'Clean up'
@@ -2379,15 +3080,21 @@ function App() {
                   </>
                 )}
                 {page === 'Storage' && editing && scan && (
-                  <button onClick={() => edit(false)}>
+                  <button
+                    onClick={() => {
+                      stopped(undefined)
+                      edit(false)
+                    }}
+                  >
                     <I n="back" />
                     Back to map
                   </button>
                 )}
-                {page === 'Clean up' && scan && !stale && (
+                {(page === 'Clean up' || page === 'History') && scan && (
                   <button
                     onClick={() => {
                       navigate('Storage')
+                      stopped(undefined)
                       edit(false)
                     }}
                   >
@@ -2418,8 +3125,51 @@ function App() {
               </button>
             </div>
           )}
-          {hint && <Notice>{hint}</Notice>}
-          {job ? (
+          {lostMap && !scan && (
+            <Notice warning>
+              Saved map unavailable. Your summaries and receipts are still in History. Choose a location
+              to scan again.
+            </Notice>
+          )}
+          {cacheState === 'failed' && (
+            <Notice warning>
+              Local map storage could not be updated.{' '}
+              <button className="text" onClick={() => persist(book)}>
+                Try saving again
+              </button>
+            </Notice>
+          )}
+          {hint && (
+            <div role="status" className="mapMessage">
+              <I n="check" />
+              <span>{hint}</span>
+              {undo && (
+                <>
+                  <button
+                    className="text"
+                    onClick={() =>
+                      perform('restore', [
+                        { path: undo.path, local: undo.local, key: undo.key, token: undo.token },
+                      ])
+                    }
+                  >
+                    Undo
+                  </button>
+                  <button className="text" onClick={() => navigate('History')}>
+                    View receipt
+                  </button>
+                </>
+              )}
+              <button aria-label="Dismiss message" className="quiet square" onClick={() => say('')}>
+                <I n="close" size={15} />
+              </button>
+            </div>
+          )}
+          {loadingMap ? (
+            <div className="empty small" role="status">
+              Opening saved map…
+            </div>
+          ) : job ? (
             <ScanProgress job={job} stop={() => active.current?.abort()} />
           ) : (
             <>
@@ -2430,7 +3180,11 @@ function App() {
                     <MapView
                       key={scan.at}
                       data={scan}
-                      stale={stale}
+                      adjusted={book?.adjusted}
+                      place={place}
+                      move={move}
+                      remove={remove}
+                      forget={forget}
                       review={() => navigate('Clean up')}
                       rescan={measure}
                     />
@@ -2456,34 +3210,29 @@ function App() {
                 </>
               )}
               {page === 'Clean up' &&
-                (scan && !stale ? (
+                (scan ? (
                   <Opportunities
                     data={scan}
                     selection={selection}
                     set={select}
                     verify={verify}
+                    remove={remove}
                     maintain={(item) => perform('npm-verify', [{ ...slim(item), local: item.local }])}
                   />
                 ) : (
                   <div className="empty card">
                     <I n="Clean up" size={38} />
-                    <h2>{stale ? 'Refresh the map first' : 'Start with a storage scan'}</h2>
-                    <p>
-                      {stale
-                        ? 'Your last cleanup may have changed these locations.'
-                        : 'Tune groups large items and checks for evidence that you can rebuild them.'}
-                    </p>
-                    <button
-                      className="primary"
-                      onClick={() => (scan ? measure(scan.roots) : navigate('Storage'))}
-                    >
-                      {scan ? 'Rescan locations' : 'Go to Storage'}
+                    <h2>Start with a storage scan</h2>
+                    <p>Tune groups large items and checks for evidence that you can rebuild them.</p>
+                    <button className="primary" onClick={() => navigate('Storage')}>
+                      Go to Storage
                       <I n="arrow" />
                     </button>
                   </div>
                 ))}
               {page === 'History' && (
                 <Timeline
+                  itemDetails={itemDetails}
                   logs={logs}
                   readings={readings}
                   restore={(items) =>
@@ -2521,8 +3270,12 @@ function App() {
           )}
         </div>
       </main>
+      {manual && (
+        <TrashReview review={manual} cancel={() => chooseItem(undefined)} confirm={recycleItem} />
+      )}
       {review && (
         <Review
+          itemDetails={itemDetails}
           result={review.result}
           dismiss={() => check(undefined)}
           commit={(purge) =>

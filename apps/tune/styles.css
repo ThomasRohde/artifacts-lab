@@ -1650,3 +1650,204 @@ button.historyLine {
 .npmCheck button {
   flex-shrink: 0;
 }
+
+/* Storage map actions remain reachable in narrow windows and at high zoom. */
+button.actionTrigger {
+  color: var(--sub);
+  border-color: var(--edge);
+  background: var(--paper);
+  border-radius: 9px;
+}
+button.actionTrigger[aria-expanded='true'],
+button.actionTrigger:hover:not(:disabled) {
+  color: var(--blue);
+  background: var(--pale);
+}
+.menuCurtain {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overscroll-behavior: contain;
+}
+.mapMenu {
+  z-index: 41;
+  position: fixed;
+  width: min(262px, calc(100vw - 14px));
+  max-height: calc(100vh - 14px);
+  overflow: auto;
+  padding: 5px;
+  border-radius: 13px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow:
+    0 12px 40px #0e1a3e26,
+    0 2px 6px #0e1a3e15;
+}
+.mapMenu .menuTarget {
+  font-size: 12px;
+  padding: 8px 9px 10px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--sub);
+  min-width: 0;
+}
+.mapMenu .menuTarget .one {
+  flex: 1;
+  font-weight: 620;
+  color: var(--ink);
+}
+.mapMenu .menuTarget small {
+  white-space: nowrap;
+}
+.mapMenu button {
+  justify-content: flex-start;
+  box-shadow: none;
+  padding-inline: 10px;
+  gap: 10px;
+  width: 100%;
+  border-color: transparent;
+  font-weight: 510;
+}
+.mapMenu button:hover:not(:disabled),
+.mapMenu button:focus-visible {
+  border-color: transparent;
+  background: var(--hover);
+  outline: none;
+}
+.mapMenu button kbd {
+  font:
+    500 11px/1.5 'Segoe UI',
+    sans-serif;
+  color: var(--sub);
+  margin-left: auto;
+}
+.mapMenu [role='separator'] {
+  margin: 4px 6px;
+  border-top: 1px solid var(--line);
+}
+.mapMenu p {
+  font-size: 12px;
+  padding: 6px 10px 9px;
+}
+button.trashChoice {
+  color: var(--error);
+}
+button.trashChoice:hover:not(:disabled),
+button.trashChoice:focus-visible {
+  background: var(--err-bg);
+  border-color: transparent;
+}
+.opDetail .trashChoice {
+  margin-top: 12px;
+  white-space: normal;
+}
+.reviewItem {
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+}
+.reviewItem > div {
+  min-width: 0;
+}
+.reviewItem .glyph {
+  flex: none;
+  width: 41px;
+  height: 41px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--pale);
+  color: var(--blue);
+}
+.reviewItem h3 {
+  overflow-wrap: anywhere;
+  margin: 1px 0 5px;
+}
+.reviewItem .path {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--sub);
+  unicode-bidi: isolate;
+}
+.reviewFacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  font-size: 12.5px;
+  color: var(--sub);
+  padding-block: 11px;
+  border-block: 1px solid var(--edge);
+}
+.reviewFacts strong {
+  color: var(--ink);
+}
+.riskText {
+  background: var(--amber-bg);
+  padding: 14px 16px;
+  color: var(--amber);
+  border-radius: 11px;
+  font-size: 13px;
+}
+.riskText .pair {
+  color: var(--amber);
+  gap: 7px;
+}
+.riskText p {
+  color: inherit;
+  margin-top: 5px;
+}
+.mapReview {
+  gap: 14px;
+}
+.mapMessage,
+.updatedMap {
+  padding: 10px 14px;
+  font-size: 13px;
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  border-radius: 10px;
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.mapMessage span {
+  flex: 1;
+  min-width: 88px;
+  overflow-wrap: anywhere;
+}
+.mapMessage button {
+  color: inherit;
+  flex: none;
+}
+.mapMessage button.text {
+  font-weight: 620;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mapMessage {
+  flex-wrap: wrap;
+}
+.updatedMap {
+  padding: 0 0 0 1px;
+  color: var(--sub);
+  background: transparent;
+  font-size: 12px;
+  gap: 6px;
+  margin-block: -2px -6px;
+}
+.updatedMap svg {
+  color: var(--ok);
+}
+@media (max-width: 600px) {
+  .mapMessage {
+    gap: 6px;
+  }
+  .mapMessage span {
+    flex-basis: calc(100% - 32px);
+  }
+  .dialogFoot button {
+    white-space: normal;
+  }
+}

@@ -136,6 +136,20 @@ namespace Tune {
       }
       if(Attr(path)!=uint.MaxValue)throw new IOException("An item is still in use or pending deletion.");
     }
+    // An ordinary object or a confirmed locally resident Cloud Files entry.
+    // Never open a junction, symlink, placeholder or unavailable ancestor.
+    public static Info MapIdentity(string path){
+      bool managed;
+      if(!CanMeasure(path,out managed))throw new IOException("The path is redirected or offline.");
+      uint attr=Attr(path);
+      Info info;
+      using(var h=Open(path,(attr&DirectoryBit)!=0,false)){
+        if(h.IsInvalid||!GetFileInformationByHandle(h,out info)||(info.attr&Cold)!=0||
+          ((info.attr&Reparse)!=0&&!Resident(path))||info.Id==0||info.Id==-1)
+          throw new IOException("Windows could not verify the selected item.");
+      }
+      return info;
+    }
     public static long Stored(string path){
       uint high,low=GetCompressedFileSizeW(Native(path),out high);
       if(low==uint.MaxValue&&Marshal.GetLastWin32Error()!=0)return -1;
@@ -179,11 +193,13 @@ namespace Tune {
   }
 
   public class Item {
-    public string path,category;
+    public string path,category,key,stamp;
+    public int risks;
     public long logical,local,cloud,changed;
     public int files,dirs,shared,unknown,skipped;
     public bool folder;
     public void Add(Item b) {
+      risks|=b.risks;
       logical+=b.logical;local+=b.local;cloud+=b.cloud;files+=b.files;dirs+=b.dirs;shared+=b.shared;
       skipped+=b.skipped;unknown+=b.unknown;changed=Math.Max(changed,b.changed);
     }
@@ -208,6 +224,7 @@ namespace Tune {
     List<T> rows=new List<T>();
     long min=-1;
     public Largest(int max){count=max;}
+    public bool Accepts(long size){return size>=min;}
     public void Add(T item){
       if(item.local<min||item.path.Length>1200)return;
       rows.Add(item);
@@ -232,6 +249,7 @@ namespace Tune {
         body.Write(file.length);body.Write(file.bytes);body.Write(file.change);body.Write(file.write);
       }
     }
+    public void Child(string stamp){body.Write(stamp??"");}
     public void Links(uint count){body.Write(count);}
     public void Directory(Fs.Info d){body.Write(d.volume);body.Write(d.Id);body.Write(d.Write);}
     public string Close(){body.Flush();stream.FlushFinalBlock();return BitConverter.ToString(hash.Hash).Replace("-","");}
@@ -252,7 +270,23 @@ namespace Tune {
     readonly HashSet<string> sensitive=new HashSet<string>(new[]{".ssh",".aws",".gnupg",".azure","credentials","vault","protect","system volume information","$recycle.bin"},StringComparer.OrdinalIgnoreCase);
     long updated=-1000;
     int seen,steps;
-    bool quiet,strict;
+    bool quiet,strict,mapCheck;
+    readonly HashSet<string> activeImages=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    // Map actions are separate from suggested cleanup. These flags describe
+    // risk to the user and never grant permission or label a path disposable.
+    const int ProjectRisk=1,PrivateRisk=2,RedirectRisk=4,ActiveRisk=8,PersonalRisk=16,SystemRisk=32;
+    static string Key(uint volume,long id){return id==0||id==-1?null:volume.ToString("X8")+id.ToString("X16");}
+    static string FileStamp(long size,long write){return size.ToString("X16")+write.ToString("X16");}
+    int FileRisks(string path,string name,uint attr){
+      int flags=0;
+      if(activeImages.Contains(path))flags|=ActiveRisk;
+      if(source.IsMatch(name)||ProjectEntry(name))flags|=ProjectRisk;
+      if(credential.IsMatch(name))flags|=PrivateRisk;
+      if((attr&(Fs.Reparse|Fs.Cold))!=0)flags|=RedirectRisk;
+      if((attr&4)!=0)flags|=SystemRisk;
+      if(personal.IsMatch(name)||protectedFile.IsMatch(name)||media.IsMatch(name)||archives.IsMatch(name))flags|=PersonalRisk;
+      return flags;
+    }
     string blocked,kind;
     int compilerLinks;
     long retained;
@@ -314,7 +348,7 @@ namespace Tune {
           try{
             int size=file.Capacity;
             file.Clear();
-            if(QueryFullProcessImageNameW(h,0,file,ref size))running.Add(file.ToString());
+            if(QueryFullProcessImageNameW(h,0,file,ref size)){running.Add(file.ToString());activeImages.Add(file.ToString());}
           }finally{CloseHandle(h);}
         }
       }
@@ -451,7 +485,7 @@ namespace Tune {
     void Progress(string path,bool force=false){
       if(!force&&clock.ElapsedMilliseconds-updated<Math.Max(400,clock.ElapsedMilliseconds/2000))return;
       if(quiet){
-        if(!strict||clock.ElapsedMilliseconds-updated<900)return;
+        if((!strict&&!mapCheck)||clock.ElapsedMilliseconds-updated<900)return;
         updated=clock.ElapsedMilliseconds;
         Console.WriteLine("::lab::"+json.Serialize(new{type="progress",text="Rechecking "+s.files.ToString("N0")+" files · "+Short(path)}));
         return;
@@ -485,6 +519,13 @@ namespace Tune {
     }
     void File(Item row,string path,Fs.Entry e,uint volume,Signature active,bool managed){
       long length=Math.Max(0,e.length),write=Epoch(e.write);
+      // Avoid building a record for every tiny file in a large scan.
+      int flags=0;
+      if(!quiet||mapCheck){
+        if(!mapCheck&&e.bytes>=65536||activeImages.Contains(path)||(row.risks&19)!=19)
+          flags=FileRisks(path,e.name,e.attr);
+        row.risks|=flags;
+      }
       s.files++;s.logical+=length;row.files++;row.logical+=length;
       row.changed=Math.Max(row.changed,write);
       if((e.attr&Fs.Cold)!=0){
@@ -523,9 +564,13 @@ namespace Tune {
           if(strict)Remember(path,test);
         }
       }
-      if(quiet||size<65536)return;
+      if(quiet)return;
+      if(size<65536&&!large.Accepts(size))return;
       var cat=Category(e.name);
-      large.Add(new Item{path=path,local=size,logical=length,changed=write,files=1,category=cat});
+      var entry=new Item{path=path,local=size,logical=length,changed=write,files=1,category=cat,
+        key=Key(volume,e.id),stamp=FileStamp(length,e.write),risks=(size<65536?FileRisks(path,e.name,e.attr):flags)|(managed?RedirectRisk:0)};
+      large.Add(entry);
+      if(size<65536)return;
       if(managed||active!=null||!(cat=="Installers"||cat=="Archives"||cat=="Media"))return;
       string original=null;
       var match=duplicate.Match(e.name);
@@ -539,7 +584,7 @@ namespace Tune {
         }
       }
       if(size<8388608&&original==null)return;
-      var o=new Opportunity{path=path,files=1,logical=length,local=size,changed=write,original=original,category=original!=null?"Possible duplicates":cat};
+      var o=new Opportunity{path=path,files=1,logical=length,local=size,changed=write,key=entry.key,stamp=entry.stamp,risks=entry.risks,original=original,category=original!=null?"Possible duplicates":cat};
       if(original!=null)try{
         var found=Fs.Identity(path,false,false);
         if(found.links>1)o.shared=1;
@@ -554,14 +599,16 @@ namespace Tune {
     Item Walk(string path,int depth,Signature active,int relative,bool managed=false){
       string name=Fs.Leaf(path),parent=Fs.Parent(path);
       string category=FolderKind(name,parent);
-      bool potential=!managed&&active==null&&category!=null&&Possible(name);
-      bool collect=!managed&&active==null&&category!=null;
+      bool potential=!mapCheck&&!managed&&active==null&&category!=null&&Possible(name);
+      bool collect=!mapCheck&&!managed&&active==null&&category!=null;
       var row=collect?new Opportunity():new Item();
       row.path=path;row.folder=true;row.category=category??"Folder";
       if(depth>=180||path.Length>31900){Note(path,"Depth or Windows path limit",row);return row;}
-      if(sensitive.Contains(name)){s.privateAreas++;Note(path,"Private or system store excluded",row);return row;}
+      if(name==".git"||name==".hg"||name==".svn")row.risks|=ProjectRisk;
+      if(managed)row.risks|=RedirectRisk;
+      if(sensitive.Contains(name)){row.risks|=PrivateRisk;s.privateAreas++;Note(path,"Private or system store excluded",row);return row;}
       if(active!=null&&credential.IsMatch(name))blocked="Contains private data or a nested checkout.";
-      Signature own=null;
+      Signature own=null,seal=null;
       try{
         using(var h=Fs.Open(path,true,false)){
           Fs.Info data;
@@ -569,6 +616,11 @@ namespace Tune {
               ((data.attr&Fs.Reparse)!=0&&(!managed||strict)))
             throw new IOException("Folder is unavailable or redirected.");
           row.dirs++;s.dirs++;row.changed=Epoch(data.Write);
+          if(!quiet||mapCheck){
+            row.key=Key(data.volume,data.Id);
+            seal=new Signature(path,data);
+            if((data.attr&4)!=0)row.risks|=SystemRisk;
+          }
           if(managed)s.managedFolders++;
           if(potential){
             blocked=null;kind=name.ToLowerInvariant();compilerLinks=0;retained=0;
@@ -585,6 +637,8 @@ namespace Tune {
               projects.Add(path);
             }
             if(active!=null)active.Add(e,relative);
+            if(seal!=null)seal.Add(e,0);
+            if((e.attr&(Fs.Cold|Fs.Reparse))!=0)row.risks|=RedirectRisk;
             string child=Fs.Join(path,e.name);
             if((e.attr&Fs.DirectoryBit)!=0){
               bool managedChild=managed;
@@ -596,21 +650,52 @@ namespace Tune {
               }else {
                 if(tag)managedChild=true;
                 if(managedChild&&active!=null)blocked="Contains cloud-managed data.";
-                row.Add(Walk(child,depth+1,active,relative+1,managedChild));
+                var childRow=Walk(child,depth+1,active,relative+1,managedChild);
+                row.Add(childRow);
+                if(seal!=null)seal.Child(childRow.stamp);
               }
             }else File(row,child,e,data.volume,active,managed);
           }
+          if(seal!=null)row.stamp=seal.Close();
           if(strict)Remember(path,data);
           if(own!=null)((Opportunity)row).signature=own.Close();
         }
       }catch(IOException ex){
         if(strict)throw;
         s.denied++;Note(path,ex.Message,row);
-      }finally{if(own!=null)own.Dispose();}
+      }finally{if(own!=null)own.Dispose();if(seal!=null)seal.Dispose();}
       if(!quiet&&(row.logical>0||row.local>0||depth==0||depth==1))directories.Add(new Item{
-        path=row.path,category=row.category,logical=row.logical,local=row.local,cloud=row.cloud,shared=row.shared,skipped=row.skipped,unknown=row.unknown,files=row.files,dirs=row.dirs,folder=true,changed=row.changed
+        path=row.path,category=row.category,key=row.key,stamp=row.stamp,risks=row.risks,logical=row.logical,local=row.local,cloud=row.cloud,shared=row.shared,skipped=row.skipped,unknown=row.unknown,files=row.files,dirs=row.dirs,folder=true,changed=row.changed
       });
       if(collect&&(quiet||row.local>=65536))Assess((Opportunity)row,potential?blocked:null);
+      return row;
+    }
+    // Re-open just the selected item. We compare the stored object identity
+    // and current metadata, including a digest of every measured descendant.
+    // No suggested-cleanup heuristics, Git commands or reads of file contents.
+    public Item ReadSelection(string path) {
+      if(Fs.Normalize(path)!=path||path.Length<=3||Fs.Leaf(path).Length==0)
+        throw new IOException("Choose one file or folder, not a drive.");
+      bool managed;
+      if(!Fs.CanMeasure(path,out managed))
+        throw new IOException("The item moved, is offline or points elsewhere. Nothing was recycled.");
+      if(Fs.Within(path,Fs.Join(path.Substring(0,3),"$Recycle.Bin")))
+        throw new IOException("This item is already in the Windows Recycle Bin.");
+      uint attr=Fs.Attr(path);
+      if(attr==uint.MaxValue)throw new IOException("The item is no longer available.");
+      quiet=true;mapCheck=true;
+      Item row;
+      if((attr&Fs.DirectoryBit)!=0){
+        row=Walk(path,0,null,0,managed);
+      }else{
+        var data=Fs.MapIdentity(path);
+        long bytes=Fs.Stored(path);
+        row=new Item{path=path,files=1,logical=data.Size,local=Math.Max(0,bytes),changed=Epoch(data.Write),
+          category=Category(Fs.Leaf(path)),key=Key(data.volume,data.Id),stamp=FileStamp(data.Size,data.Write),
+          risks=FileRisks(path,Fs.Leaf(path),data.attr)|(managed?RedirectRisk:0),shared=data.links>1?1:0};
+      }
+      if(String.IsNullOrEmpty(row.key)||String.IsNullOrEmpty(row.stamp))
+        throw new IOException("Windows could not verify the selected item. Nothing was recycled.");
       return row;
     }
     public string Measure(string[] paths) {

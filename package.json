@@ -23,7 +23,7 @@
     "test:gateway": "node --import tsx --test --test-timeout=35000 tests/gateway-windows.mjs",
     "test:pc:ci": "node --import tsx --test --test-timeout=60000 tests/pc-ci.mjs",
     "test:pc": "node --import tsx --test tests/pc-windows.mjs && node --import tsx tests/pc-desktop.mjs && node --import tsx tests/pc-examples.mjs && node --import tsx tests/pc-gateway.mjs",
-    "test:tune": "node --import tsx --test tests/tune-maintenance.mjs tests/tune-diagnostics.mjs tests/tune-cache.mjs && node --import tsx tests/tune-desktop.mjs",
+    "test:tune": "node --import tsx --test tests/tune-maintenance.mjs tests/tune-diagnostics.mjs tests/tune-cache.mjs tests/tune-map.mjs && node --import tsx tests/tune-desktop.mjs && node --import tsx tests/tune-map-desktop.mjs",
     "test:attention": "node --import tsx tests/attention.mjs",
     "test:platform": "node --import tsx tests/explorer.mjs && node --import tsx tests/service-desktop.mjs && node --import tsx tests/document-desktop.mjs && node --import tsx tests/automation.mjs && node --import tsx tests/recovery.mjs",
     "test:flagships": "npm run apps && node --import tsx tests/dashboard.mjs",

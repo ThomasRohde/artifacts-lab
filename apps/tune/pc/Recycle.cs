@@ -60,11 +60,12 @@ namespace Tune {
     const int Abort=unchecked((int)0x800704c7);
 
     readonly string target,identity;
+    readonly bool manual;
     bool started,finished;
     string token;
     int result=Abort;
     uint observed;
-    Disposal(string path,string fingerprint){target=path;identity=fingerprint;}
+    Disposal(string path,string fingerprint,bool fromMap){target=path;identity=fingerprint;manual=fromMap;}
     public int StartOperations(){return 0;}
     public int FinishOperations(int hr){return 0;}
     public int PreRenameItem(uint f,IntPtr i,IntPtr n){return Abort;}
@@ -79,7 +80,7 @@ namespace Tune {
       try{
         if(started||!String.Equals(PathOf(item),target,StringComparison.OrdinalIgnoreCase))return Abort;
         if((flags&0x80)==0)return Abort;
-        if(!Fs.Plain(target)||Key(target)!=identity)return Abort;
+        if(manual?MapKey(target)!=identity:(!Fs.Plain(target)||Key(target)!=identity))return Abort;
         started=true;
         return 0;
       }catch{return Abort;}
@@ -100,6 +101,10 @@ namespace Tune {
     public int ResumeTimer(){return 0;}
     [DllImport("shell32.dll",CharSet=CharSet.Unicode,PreserveSig=false)]
     static extern void SHCreateItemFromParsingName(string path,IntPtr context,ref Guid guid,[MarshalAs(UnmanagedType.Interface)]out ShellItem item);
+    static string MapKey(string path){
+      var info=Fs.MapIdentity(path);
+      return info.volume.ToString("X8")+info.Id.ToString("X16");
+    }
     public static string Key(string path){
       var info=Fs.Identity(path,Fs.IsFolder(path),false);
       return info.volume.ToString("X8")+info.Id.ToString("X16");
@@ -107,14 +112,21 @@ namespace Tune {
     public static long Free(string path){return Fs.Free(Fs.Normalize(path));}
     public static bool EmptyDestination(string path){
       var p=Fs.Normalize(path);
-      return p==path&&p.Length>5&&Fs.Plain(Fs.Parent(p))&&Fs.Attr(p)==uint.MaxValue;
+      bool managed;
+      return p==path&&p.Length>3&&Fs.CanMeasure(Fs.Parent(p),out managed)&&Fs.Attr(p)==uint.MaxValue;
     }
     public static string Recycle(string path,string identity){
-      if(Fs.Normalize(path)!=path||!Fs.Plain(path)||path.Length<=5||Key(path)!=identity)
+      return MoveToBin(path,identity,false);
+    }
+    public static string RecycleSelection(string path,string identity){
+      return MoveToBin(path,identity,true);
+    }
+    static string MoveToBin(string path,string identity,bool fromMap){
+      if(Fs.Normalize(path)!=path||path.Length<=3||(fromMap?MapKey(path)!=identity:(!Fs.Plain(path)||Key(path)!=identity)))
         throw new IOException("Target changed. Scan again.");
       if(new DriveInfo(path.Substring(0,3)).DriveType!=DriveType.Fixed)
         throw new IOException("No supported Recycle Bin on this volume.");
-      var sink=new Disposal(path,identity);
+      var sink=new Disposal(path,identity,fromMap);
       var op=(FileOperation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("3ad05575-8857-4850-9277-11b85bdb8e09")));
       var iid=typeof(ShellItem).GUID;
       ShellItem item;
