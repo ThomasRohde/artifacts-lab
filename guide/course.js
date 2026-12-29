@@ -302,6 +302,30 @@ export const course = [
     ],
     success: ['The journal found the same page.', 'Page 42 · Original retained · Permissions reset'],
   },
+  {
+    title: 'Follow a test in Developer Pulse',
+    short: 'Developer Pulse',
+    tag: 'Gateway',
+    desc: 'Connect one checkout and see a real test result as it arrives.',
+    steps: [
+      ['Open Pulse', 'In Library, open Examples and install Developer Pulse. Open it and choose Connect repository. You can also explore practice data without connecting anything.'],
+      ['Review the scope', 'Keep file names off. Choose one Git checkout you trust. Check the profile, folder and event list. The local helper sends tool names, time and outcomes when available. It leaves prompts, source and raw output behind.'],
+      ['Review the hooks', 'In that checkout, open /hooks in Codex. Check the Lab helper and approve only the entries you recognize. Start a new session. Test in Pulse checks the connection without making up activity.'],
+      ['Verify a real event', 'Ask Codex to run a test. In Live activity, select its session and inspect the operation. Unknown means the hook gave no conclusive result. Close Pulse and leave Lab running to collect in the background.'],
+    ],
+    q: 'The connection test passed. What confirms that Codex is sending events?',
+    answers: [
+      ['The helper is installed', 'That checks the route. Codex may still need you to review the hooks.'],
+      ['A new test appears in Live activity', 'Yes. Check the repository and session to confirm the source.'],
+      ['The practice chart has a new bar', 'Practice stays separate from your observations.'],
+    ],
+    correct: 1,
+    trial: [
+      ['Let an assistant read just a test summary.', 'Developer Pulse · Requested access', 'Allow the summary query', 'Allow every action', 'Only the summary query is needed.'],
+      ['Stop collection and keep the timeline.', 'Integrations · Example checkout', 'Remove and keep history', 'Delete the history', 'Deleting activity would remove the record you want to keep.'],
+    ],
+    success: ['The integration is disconnected.', 'One checkout · History retained · Practice only'],
+  },
 ]
 export const handbook = [
   [
@@ -395,5 +419,26 @@ export const handbook = [
     'When Lab finds an older profile it offers to back up the local library. Save open work and quit older copies first. Choose Later if you need to keep using older applications on that profile.',
     'Keep a full copy of the closed profile as well. A database backup alone cannot replace every file or OS-protected credential. Never send anyone your backup to diagnose a problem.',
     'major upgrade 1.2.2 2.0 restore profile recovery',
+  ],
+  [
+    'Gateway',
+    'How do I connect a repository?',
+    'Install Developer Pulse from Library examples. Choose Connect repository, review collection, then select a Git checkout. Review the local hooks in Codex with /hooks and start a fresh session. Ask Codex to run a test and check Live activity.',
+    'Use Integrations to test, pause, repair or remove the connection. Removal stops future collection. Choose whether to keep the existing history. Data controls can delete selected activity or shorten retention. Work can limit these options.',
+    'developer pulse hooks codex checkout tools events tests privacy',
+  ],
+  [
+    'Gateway',
+    'How can another app read a summary?',
+    'In Connections, open Gateway and review the app, client, repository and requested operations. Choose just the summary. Ask allows a single decision on each call. You can also remember that action. Subscriptions need standing access.',
+    'Build Journal can request the summary and follow tool completions. You approve each operation independently. Review permissions or revoke the client when finished. External clients have their own setup in Connections.',
+    'sharing client mcp cli powershell subscribe access authorization',
+  ],
+  [
+    'Gateway',
+    'Can I make an app programmable?',
+    'Try this Studio prompt. “Make a dashboard that receives build events, saves notes and offers a read-only summary to scripts.” In Test Gateway, try sending a sample failure. Run the query, try a denied call and inspect the schema.',
+    'Preview data stays separate. Install the app and enable only the access you need. Background availability requires a running Lab profile, an app that supports it and policy permission. HTTP starts off.',
+    'query action incoming event publish topic resource automation preview api manifest',
   ],
 ]

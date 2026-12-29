@@ -488,7 +488,9 @@ export function Studio({ p }: { p: Project }) {
               />
             ))}
           </div>
-          {p.manifest.gateway&&<Glyph label="Test Gateway" icon={FlaskConical} onClick={()=>pop('trial',id)}/>}
+          {p.manifest.gateway && (
+            <Glyph label="Test Gateway" icon={FlaskConical} onClick={() => pop('trial', id)} />
+          )}
           <Glyph label="Edit source" size={20} icon={CodeXml} onClick={() => pop('source', id)} />
           <Glyph label="Diagnostics" icon={Bug} onClick={() => pop('diagnostics', id)} />
           <Glyph

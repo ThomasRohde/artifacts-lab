@@ -48,3 +48,7 @@ Import a supported file or review changes in one watched folder while the window
 A refreshed view shows its source and lets you return to that app. Data reflects the latest publication, which can be older than the original service. Connecting to an action and running a parameterized query may require separate interaction. Readers need a new grant after revocation, provider replacement or an incompatible change. Choose **Reconnect** for a missing grant or **Remove view** for an obsolete one.
 
 See [composition](data.md), [workflow approvals](automation.md) and [actual acceptance coverage](verification.md). For a clean start, quit the test host and keep its disposable profile separate from your regular library.
+
+## Two programmable apps
+
+**Library → Examples** includes [Developer Pulse](developer-pulse.md) and [Build Journal](../apps/journal). Both use [public SDK calls](programmable-apps.md). Choose **Create in Studio** to inspect and test a separate copy or **Install & open** to use an empty one. Start in practice mode for fictional data. No repository connects on install. Try following a completion in Build Journal with the Pulse window closed.

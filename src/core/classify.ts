@@ -124,9 +124,23 @@ function describe(x: Activity, f: ActivityFacts, result: Outcome): [ActivityType
     running = result === 'Running'
   switch (f.source) {
     case 'gateway':
-      return ['Connections', f.gateway==='aggregate'
-        ? 'Gateway · '+Number(f.delivered||0).toLocaleString('en-US')+' delivered'+(f.repositories?' · '+f.repositories+' '+(f.repositories===1?'repository':'repositories'):'')
-        : ok?'Gateway connection restored':f.gateway==='hooks'?'Repository hooks need repair':f.gateway==='queue'?'Check the delivery queue':'Gateway could not start']
+      return [
+        'Connections',
+        f.gateway === 'aggregate'
+          ? 'Gateway · ' +
+            Number(f.delivered || 0).toLocaleString('en-US') +
+            ' delivered' +
+            (f.repositories
+              ? ' · ' + f.repositories + ' ' + (f.repositories === 1 ? 'repository' : 'repositories')
+              : '')
+          : ok
+            ? 'Gateway connection restored'
+            : f.gateway === 'hooks'
+              ? 'Repository hooks need repair'
+              : f.gateway === 'queue'
+                ? 'Check the delivery queue'
+                : 'Gateway could not start',
+      ]
     case 'report':
       return ['Applications', ok ? 'App report resolved' : reportTitles[f.report!]]
     case 'overflow':
@@ -224,9 +238,26 @@ function problem(f: ActivityFacts, type: ActivityType, title: string): Copy {
     )
   switch (f.source) {
     case 'gateway':
-      if(f.gateway==='hooks')return warning(title,'One or more connected repositories may have stopped sending observations.','Inspect the repository and test or repair its hooks.','Review Gateway')
-      if(f.gateway==='queue')return warning(title,'Some observations are waiting or could not be saved.','Review delivery, resume the connection or clear rejected events.','Review Gateway')
-      return warning(title,'External clients cannot reach this profile.','Check the Gateway status, then try enabling it again.','Review Gateway')
+      if (f.gateway === 'hooks')
+        return warning(
+          title,
+          'One or more connected repositories may have stopped sending observations.',
+          'Inspect the repository and test or repair its hooks.',
+          'Review Gateway',
+        )
+      if (f.gateway === 'queue')
+        return warning(
+          title,
+          'Some observations are waiting or could not be saved.',
+          'Review delivery, resume the connection or clear rejected events.',
+          'Review Gateway',
+        )
+      return warning(
+        title,
+        'External clients cannot reach this profile.',
+        'Check the Gateway status, then try enabling it again.',
+        'Review Gateway',
+      )
     case 'report':
       return warning(
         title,
@@ -477,13 +508,17 @@ export function classify(x: Activity) {
           /^web\./.test(capability))))
   const op = operationKey(x.appId, { ...f, capability }, title)
   const probe = f.quiet && code === 'DENIED'
-  const stream = probe || (f.source==='gateway'&&f.gateway==='aggregate')
-    ? 'background'
-    : f.source === 'archive' || (f.nested && !security) || outcome === 'Running' || x.title === 'App log'
-      ? 'diagnostics'
-      : routine && (!failure || passive) && (!cancelled || f.quiet)
-        ? 'background'
-        : 'recent'
+  const stream =
+    probe || (f.source === 'gateway' && f.gateway === 'aggregate')
+      ? 'background'
+      : f.source === 'archive' ||
+          (f.nested && !security) ||
+          outcome === 'Running' ||
+          x.title === 'App log'
+        ? 'diagnostics'
+        : routine && (!failure || passive) && (!cancelled || f.quiet)
+          ? 'background'
+          : 'recent'
   const group = stream === 'background' ? opaque(op, outcome, code) : undefined
   const actionable =
     !probe &&

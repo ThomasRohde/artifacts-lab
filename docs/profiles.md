@@ -64,6 +64,12 @@ An organization can permit `lab-device/vitals` in the tools array. Storage is fi
 
 The Work Copilot integration uses `Work\Copilot` for its base, `Work\Account` for its process home, a separate cache and an empty GitHub CLI configuration path. A managed sign-in must be provisioned under the organization’s approved process. Native sign-in availability in this isolated directory has not been validated on a corporate device. The client also requires enabled model policy and verifiable included usage. A Desktop session, a Personal key or a matching username in a sample file cannot establish enterprise approval.
 
+## External clients
+
+The Gateway starts disabled. Each profile has its own registrations, Windows helper, pipe, optional loopback instance, protected retry files and local history. Registrations use install IDs and contract fingerprints. Changing profiles never moves a client. A repository hook names its originating profile explicitly. Open that profile's **Connections → Gateway** to review access.
+
+Work starts with no allowed Gateway clients. See the [example policy](enterprise.md#local-development-activity) for the client type, repository, collection, operation, retention and transport limits. Enabling one app's query leaves unrelated apps and the agent's own MCP tools unchanged. Work never enables Gateway YOLO. A user cannot widen a machine policy in the app.
+
 ## Protection limits
 
 Profile separation is enforced by this application. It does not create separate Windows accounts, protect against an administrator or prevent intentional copying by the signed-in user. SQLite stores ordinary project data locally in cleartext. User-supplied service credentials and API secrets use [Windows-backed Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage). Treat profile directories and exports as private. External CLIs, registered MCP programs and their own services remain separate trust boundaries. Provider sign-in, network traffic, telemetry settings and retention are also governed by those services and organization policy.

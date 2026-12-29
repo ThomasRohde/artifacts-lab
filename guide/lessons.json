@@ -84,5 +84,6 @@
       23.75,
       "Your original stays available for recovery. Decide which permissions to give the new version."
     ]
-  ]
+  ],
+  [[0.3,5.1,"Open Developer Pulse in the Library. Choose Connect repository."],[5.55,11.1,"Leave file names off. Select a checkout and review the local hooks."],[11.5,17.4,"In Codex, type slash hooks. Approve the entries you recognize, then start a session."],[17.95,23.8,"Run a test. Open Live activity to see exactly what Pulse recorded."]]
 ]

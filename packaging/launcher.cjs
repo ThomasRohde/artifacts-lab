@@ -40,16 +40,32 @@ function profileOf(args) {
 }
 
 function requestOf(args) {
-  const rest = [...args], chosen = []
-  for (let i=0;i<rest.length;) {
-    if (rest[i]==='--profile' || rest[i].startsWith('--profile=')) {
-      chosen.push(...rest.splice(i,rest[i]==='--profile'?2:1))
+  const rest = [...args],
+    chosen = []
+  for (let i = 0; i < rest.length;) {
+    if (rest[i] === '--profile' || rest[i].startsWith('--profile=')) {
+      chosen.push(...rest.splice(i, rest[i] === '--profile' ? 2 : 1))
     } else i++
   }
-  const profile=profileOf(chosen)
-  if (rest.length && !['apps','capabilities','query','resource','invoke','emit','subscribe','mcp','gateway','--help','help'].includes(rest[0]))
+  const profile = profileOf(chosen)
+  if (
+    rest.length &&
+    ![
+      'apps',
+      'capabilities',
+      'query',
+      'resource',
+      'invoke',
+      'emit',
+      'subscribe',
+      'mcp',
+      'gateway',
+      '--help',
+      'help',
+    ].includes(rest[0])
+  )
     throw Error('Choose a Lab command with --help or use --profile work or --profile personal.')
-  return {profile,rest}
+  return { profile, rest }
 }
 async function hash(path) {
   const h = createHash('sha256')
@@ -298,7 +314,7 @@ async function main() {
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Install Node.js 22 or later.')
   if (process.platform !== 'win32' || process.arch !== 'x64')
     throw Error('This build requires Windows and x64 Node.js.')
-  const {profile,rest} = requestOf(process.argv.slice(2))
+  const { profile, rest } = requestOf(process.argv.slice(2))
   const dir = binaryDirectory()
   checkedDir(dir)
   const release = manifest(__dirname, dir)
@@ -329,11 +345,16 @@ async function main() {
     if (e.code !== 'EEXIST') throw e
   }
   if (rest.length) {
-    const cli=join(runtime,'resources','LabGateway.exe')
+    const cli = join(runtime, 'resources', 'LabGateway.exe')
     if (!release.files['resources/LabGateway.exe']) throw Error(damaged)
-    const result=spawnSync(cli,['--profile',profile,...rest],{cwd:runtime,env,stdio:'inherit',windowsHide:true})
-    if(result.error)throw result.error
-    process.exitCode=result.status ?? 4
+    const result = spawnSync(cli, ['--profile', profile, ...rest], {
+      cwd: runtime,
+      env,
+      stdio: 'inherit',
+      windowsHide: true,
+    })
+    if (result.error) throw result.error
+    process.exitCode = result.status ?? 4
     return
   }
   if (fresh) console.log('Starting ' + profile + ' profile…')

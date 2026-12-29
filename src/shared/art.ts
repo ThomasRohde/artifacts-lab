@@ -70,7 +70,8 @@ const shapes: Record<Manifest['icon'], string> = {
   cloud: '<path d="M29 70a18 18 0 01-3-36 24 24 0 0147 7 15 15 0 010 29z"/>',
   calculator:
     '<rect x="21" y="12" width="58" height="76" rx="10"/><path stroke="url(#sky)" d="M31 30h38m-38 21h8m7 0h8m7 0h8M31 68h8m7 0h8m7 0h8" stroke-width="8"/>',
-  trace: '<path fill="#10232a" d="M0 0h100v100H0z"/><path d="M13 54h18l12-30 14 53 12-32 5 9h13" fill="none" stroke="#57ebba" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle fill="#fff" cx="87" cy="54" r="5"/>',
+  trace:
+    '<path fill="#10232a" d="M0 0h100v100H0z"/><path d="M13 54h18l12-30 14 53 12-32 5 9h13" fill="none" stroke="#57ebba" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle fill="#fff" cx="87" cy="54" r="5"/>',
   flask:
     strokes('M36 15h28M42 16v23L17 78q-2 6 6 6h54q8 0 6-6L58 39V16') +
     '<path d="M32 63h36l9 15H23Z" fill="#96ffce"/><circle cx="48" cy="53" r="4"/>',

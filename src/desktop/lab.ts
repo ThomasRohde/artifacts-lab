@@ -21,7 +21,7 @@ import { redact, rejectCredential } from '../agents/process'
 import { requireOption, requireProvider, checkExchange, exchangeFolder } from '../core/policy'
 import { Vault } from './vault'
 import { StudioService, agentSchema } from '../core/studio'
-import { archive, unpack, hashSource,sourceSchema } from '../core/build'
+import { archive, unpack, hashSource, sourceSchema } from '../core/build'
 import { migrationPlan } from '../core/semantic'
 import { automaticPreview, privateUpdate } from '../shared/migration'
 import { sessions } from '../core/sessions'
@@ -279,7 +279,7 @@ export class Lab {
   private async native(c: Caller, method: string, args: unknown[]) {
     if (c.signal.aborted) throw Error('Window closed')
     if (method === 'gateway.info') return this.external.info(c.appId)
-    if (method === 'gateway') return this.external.configure(c.appId,args[0],c.signal)
+    if (method === 'gateway') return this.external.configure(c.appId, args[0], c.signal)
     if (method === 'contributor') {
       const id = String(args[0])
       await this.windows.launch(id, true)
@@ -588,6 +588,14 @@ export class Lab {
     proc.unref()
     this.host?.hide()
   }
+  private bundledExample(name: 'pulse' | 'journal') {
+    requireOption(this.policy, 'localPackages')
+    const examples = JSON.parse(readFileSync(join(this.dist, 'examples.json'), 'utf8'))
+    const source = sourceSchema.parse(examples[name])
+    const hash = hashSource(source)
+    const existing = this.db.all('project').find((p) => !p.archived && p.installed?.hash === hash)?.id
+    return { source, existing }
+  }
   private async release(
     id: string,
     desktop: boolean,
@@ -627,15 +635,24 @@ export class Lab {
     const latest = this.db.require('project', id)
     if (p.installed?.version !== latest.installed?.version)
       throw Error('A different version was just installed. Review it first.')
-    const previous=p.installed?.manifest.gateway
-    const next=bundle.source.manifest.gateway
-    const previousHash=previous?fingerprint(previous):undefined
-    if(previous&&(!next||previousHash!==fingerprint(next))){
-      const ok=await this.windows.confirm('Review service changes',p.manifest.name+' changes its external capabilities. Previous access and repository connections will stop. Stored records stay local. Review and reconnect clients in Connections → Gateway.'+(next?'\n\n'+next.capabilities.map(c=>c.kind+' · '+c.title+' v'+c.version).join('\n'):''),'Install and reset access')
-      if(!ok)throw Error('No changes were made.')
+    const previous = p.installed?.manifest.gateway
+    const next = bundle.source.manifest.gateway
+    const previousHash = previous ? fingerprint(previous) : undefined
+    if (previous && (!next || previousHash !== fingerprint(next))) {
+      const ok = await this.windows.confirm(
+        'Review service changes',
+        p.manifest.name +
+          ' changes its external capabilities. Previous access and repository connections will stop. Stored records stay local. Review and reconnect clients in Connections → Gateway.' +
+          (next
+            ? '\n\n' +
+              next.capabilities.map((c) => c.kind + ' · ' + c.title + ' v' + c.version).join('\n')
+            : ''),
+        'Install and reset access',
+      )
+      if (!ok) throw Error('No changes were made.')
     }
     this.db.release(id, hash, version, replace, (r) => this.windows.shortcuts(r, desktop), reviewed)
-    await this.external.updated(id,previousHash)
+    await this.external.updated(id, previousHash)
     this.broker.reconcile(id)
     this.broker.reconcileSharing(id)
     await this.windows.updateWindow(id)
@@ -694,7 +711,7 @@ export class Lab {
   private commands: Commands = {
     gatewayStatus: () => this.external.status(),
     gatewayManage: (q) => this.external.manage(q),
-    gatewayTrial: ({id,input,denied}) => this.broker.gateway.trial(id,input,denied),
+    gatewayTrial: ({ id, input, denied }) => this.broker.gateway.trial(id, input, denied),
     migration: (id) => migrationPlan(this.db.checkOriginal(id)),
     prepareMigration: async ({ id, original, automatic }) => {
       const p = this.db.require('project', id)
@@ -1013,7 +1030,7 @@ export class Lab {
       this.broker.reconcile(id)
       for (const j of this.db.all('job', id)) await this.broker.manage(j.id, 'remove')
       if (erase) this.eraseSource(p)
-      await this.external.forget(id,erase)
+      await this.external.forget(id, erase)
       this.db.archive(id, erase)
       this.external.router.sync()
       this.changed()
@@ -1025,12 +1042,19 @@ export class Lab {
       this.db.put('project', p)
       this.changed()
     },
+    exampleCopies: () => ({
+      pulse: this.bundledExample('pulse').existing,
+      journal: this.bundledExample('journal').existing,
+    }),
     example: async (raw) => {
-      const request=z.object({name:z.enum(['pulse','journal']),install:z.boolean()}).strict().parse(raw)
-      const examples=JSON.parse(readFileSync(join(this.dist,'examples.json'),'utf8'))
-      const source=sourceSchema.parse(examples[request.name])
-      const id=await this.importSource(source)
-      if(request.install)await this.release(id,false)
+      const request = z
+        .object({ name: z.enum(['pulse', 'journal']), install: z.boolean() })
+        .strict()
+        .parse(raw)
+      const { source, existing } = this.bundledExample(request.name)
+      if (request.install && existing) return existing
+      const id = await this.importSource(source)
+      if (request.install) await this.release(id, false)
       return id
     },
     importApp: () => this.importApp(),

@@ -268,10 +268,11 @@ export type ShellEvent =
   | { kind: 'previewShortcut'; appId: string; key: 'toggle' | 'select' }
   | { kind: 'selection'; appId: string; value: Selection | null }
 export type ActionMap = {
-  example: [{name:'pulse'|'journal';install:boolean},string]
+  exampleCopies: [null, Partial<Record<'pulse' | 'journal', string>>]
+  example: [{ name: 'pulse' | 'journal'; install: boolean }, string]
   gatewayStatus: [null, import('./gateway').GatewayState]
   gatewayManage: [import('./gateway').Management, import('./gateway').Managed]
-  gatewayTrial: [{id:string;input:unknown;denied?:boolean},unknown]
+  gatewayTrial: [{ id: string; input: unknown; denied?: boolean }, unknown]
   migration: [string, import('./migration').MigrationPlan]
   prepareMigration: [{ id: string; original: string; automatic?: boolean }, void]
   updateAndOpen: [{ id: string; original: string; version: number }, void]

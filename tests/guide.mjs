@@ -20,7 +20,7 @@ async function show(d, shortcut = false) {
   )
   return w
 }
-let d = await desktop(root)
+let d = await desktop(root, { args: ['.', '--disable-audio-output'] })
 try {
   await d.ready()
   const w = await show(d)
@@ -31,7 +31,7 @@ try {
   assert.equal((await d.state()).projects.length, 0)
   console.log('Sidebar, singleton and no app or shell privileges passed')
   const transcript = JSON.parse((await import('node:fs')).readFileSync('guide/lessons.json', 'utf8'))
-  assert.equal(transcript.length, 9)
+  assert.equal(transcript.length, 10)
   const screenshot = async (name) => w.screenshot({ path: '.local/guide-' + name + '.png' })
   const issues = []
   w.on('pageerror', (err) => issues.push(err.message))
@@ -80,7 +80,7 @@ try {
         .locator('.lesson')
         .nth(i % 3)
         .click()
-    if ([0, 3, 4, 5, 6, 7, 8].includes(i)) await screenshot('start-' + i)
+    if ([0, 3, 4, 5, 6, 7, 8, 9].includes(i)) await screenshot('start-' + i)
     await w.locator('.watch').click()
     await w.waitForFunction(() => document.querySelector('audio').currentTime > 0.45)
     await until(
@@ -122,11 +122,11 @@ try {
     }
     await w.getByText('Practice', { exact: true }).click()
     if (i >= 3) {
-      await review([0, 0, 0, 11.3, 10.6, 18.3, 15.2, 15.3, 9][i])
+      await review([0, 0, 0, 11.3, 10.6, 18.3, 15.2, 15.3, 9, 20.25][i])
       await delay(460)
       await screenshot('scene-' + i)
     }
-    const correct = [1, 2, 2, 1, 2, 0, 1, 2, 0][i]
+    const correct = [1, 2, 2, 1, 2, 0, 1, 2, 0, 1][i]
     await w
       .locator('.answers button')
       .nth((correct + 1) % 3)
@@ -172,7 +172,7 @@ try {
   await w.locator('.topic .tool').first().click()
   await w.close()
   const again = await show(d, true)
-  assert.equal(await again.locator('.playlistTop span').innerText(), '9/9')
+  assert.equal(await again.locator('.playlistTop span').innerText(), '10/10')
   await again.getByTitle('Unmute', { exact: true }).click()
   await again.getByRole('button', { name: /Bookmarks/ }).click()
   assert.equal(await again.locator('article').count(), 1)
@@ -181,14 +181,14 @@ try {
   await d.ready()
   const work = await show(d, true)
   assert.equal(await work.title(), 'Lab Guide · Work')
-  assert.equal(await work.locator('.playlistTop span').innerText(), '0/9')
+  assert.equal(await work.locator('.playlistTop span').innerText(), '0/10')
   await work.getByRole('button', { name: /Bookmarks/ }).click()
   assert.equal(await work.locator('article').count(), 0)
   await d.app.close()
   d = await desktop(root)
   await d.ready()
   const saved = await show(d, true)
-  assert.equal(await saved.locator('.playlistTop span').innerText(), '9/9')
+  assert.equal(await saved.locator('.playlistTop span').innerText(), '10/10')
   assert.equal((await d.state()).projects.length, 0)
   console.log('F1, saved progress, mute control, bookmarks, Work isolation and full restart passed')
 } finally {

@@ -570,9 +570,26 @@ const beats = [
       'approval',
     ],
   ],
+  [
+    [0, 'Library', 'Examples', 'Developer Pulse', 'Installed · Personal', 'Open', 'title', 'pulse'],
+    [2.4, 'Developer Pulse', 'Integrations', 'Watch a checkout', 'Codex · Local only', 'Connect repository', 'action', 'pulse'],
+    [5.4, 'Developer Pulse', 'Codex', 'Collection', 'File names · Off', 'Choose repository', 'line', 'approval'],
+    [7.6, 'Artifacts Lab', 'Personal', 'Example checkout', 'Local hooks · Review', 'Connect repository', 'action', 'approval'],
+    [11.4, 'Codex', 'Project', 'Review the hooks', '/hooks', 'Review', 'line', 'code'],
+    [13.95, 'Codex', 'Project', 'Lab helper', 'Example checkout', 'Approve', 'action', 'approval'],
+    [16, 'Codex', 'New session', 'Run the tests', 'Example checkout', 'Send', 'title', 'code'],
+    [19.25, 'Developer Pulse', 'Live activity', 'Tests · Success', '3 passed · 680 ms', 'Open session', 'tab', 'pulse'],
+    [21.5, 'Developer Pulse', 'Session', 'Test summary', '3 passed · 680 ms', 'View details', 'line', 'pulse'],
+  ],
 ]
 export const tourTimings = beats.map((frames) => frames.map(([start], index) => [start, String(index)]))
 function Figure({ kind, t }) {
+  if (kind === 'pulse') return (
+    <svg aria-hidden="true" width="72" height="72" viewBox="0 0 64 64">
+      <rect x="1" y="1" width="62" height="62" fill="#10262b" rx="15"/>
+      <path d="M8 33h11l7-21 11 40 7-24 4 5h8" fill="none" stroke="#61ebbe" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  )
   if (kind === 'meter')
     return (
       <div className="teach-meter" style={{ '--value': t > 18 ? '62%' : '38%' }}>

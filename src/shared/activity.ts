@@ -34,9 +34,9 @@ export type ActivityFacts = {
   selection?: string
   session?: string
   report?: ReportReason
-  gateway?: 'hooks'|'queue'|'endpoint'|'aggregate'
-  delivered?:number
-  repositories?:number
+  gateway?: 'hooks' | 'queue' | 'endpoint' | 'aggregate'
+  delivered?: number
+  repositories?: number
   flow?: string
   run?: string
   task?: string

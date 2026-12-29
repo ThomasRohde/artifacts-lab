@@ -17,7 +17,7 @@ Examples show input shape. Use real IDs from discovery, current dates and handle
 - [Online services](#online-services) (6)
 - [Connected devices](#connected-devices) (3)
 - [Application data](#application-data) (25)
-- [My applications](#my-applications) (19)
+- [My applications](#my-applications) (31)
 - [Automation](#automation) (9)
 - [Errors and recovery](#errors-and-recovery)
 
@@ -1783,6 +1783,18 @@ await lab.secrets.references({ capability: 'calendar.events.read' })
 | [Read a shared view](#labdatasetsread) | `lab.datasets.read` | Review | read | none |
 | [Write to a shared dataset](#labdatasetswrite) | `lab.datasets.write` | Review | external | none |
 | [Withdraw published data](#labdatasetswithdraw) | `lab.datasets.withdraw` | App scope | local | none |
+| [Read app service](#labgatewayquery) | `lab.gateway.query` | App scope | read | none |
+| [Run a local action](#labgatewayaction) | `lab.gateway.action` | App scope | local | none |
+| [Record an event](#labgatewayemit) | `lab.gateway.emit` | App scope | local | none |
+| [Publish a change](#labgatewaypublish) | `lab.gateway.publish` | App scope | local | none |
+| [Check integrations](#labgatewayinspect) | `lab.gateway.inspect` | App scope | read | none |
+| [Read a private stream](#labgatewayhistory) | `lab.gateway.history` | App scope | read | none |
+| [Manage collection](#labgatewayconfigure) | `lab.gateway.configure` | App scope | local | none |
+| [Find programmable apps](#labgatewaydiscover) | `lab.gateway.discover` | App scope | read | none |
+| [Use another app](#labgatewayconsume) | `lab.gateway.consume` | Review | read | none |
+| [Stop following an app](#labgatewayunfollow) | `lab.gateway.unfollow` | App scope | local | none |
+| [Send to another app](#labgatewayinvoke) | `lab.gateway.invoke` | Review | external | none |
+| [Clear test events](#labgatewayresetpreview) | `lab.gateway.resetPreview` | App scope | local | none |
 
 ### lab.capabilities.list
 
@@ -2079,6 +2091,197 @@ await lab.datasets.withdraw({ name: 'notes.entries' })
 - Offline option · Foreground only
 - Installed apps · Local profile
 - App scope · Published contract · private data · Policy `sharing`
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.query
+
+**Read app service** · `gateway.query` revision 1 · Automatic in app scope
+
+Run a named query in this app’s own service.
+
+```ts
+await lab.gateway.query({ name: 'summary', input: {} })
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- App scope · This application’s service · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.action
+
+**Run a local action** · `gateway.action` revision 1 · Automatic in app scope
+
+Write through this app’s declared service. Reuse an ID only when retrying the same request.
+
+```ts
+await lab.gateway.action({ name: 'addNote', input: { text: 'First note' } })
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- App scope · This application’s service · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.emit
+
+**Record an event** · `gateway.emit` revision 1 · Automatic in app scope
+
+Submit one event to this application’s own incoming stream.
+
+```ts
+await lab.gateway.emit({ name: 'test.finished', input: { passed: true } })
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- App scope · This application’s service · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.publish
+
+**Publish a change** · `gateway.publish` revision 1 · Automatic in app scope
+
+Send a declared outgoing event to approved subscribers.
+
+```ts
+await lab.gateway.publish({ name: 'updated', input: { count: 1 } })
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- App scope · This application’s service · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.inspect
+
+**Check integrations** · `gateway.inspect` revision 1 · Automatic in app scope
+
+View collection state, retention and repository health for this app.
+
+```ts
+await lab.gateway.inspect()
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- App scope · This application’s service · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.history
+
+**Read a private stream** · `gateway.history` revision 1 · Automatic in app scope
+
+Page through this app’s records, newest first. Filter by time, repository, session or tool.
+
+```ts
+await lab.gateway.history({ name: 'test.finished', input: { limit: 50 } })
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- App scope · This application’s service · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.configure
+
+**Manage collection** · `gateway.configure` revision 1 · Declare in the manifest
+
+Open a trusted Lab review to connect, test, pause or remove this app’s repository, manage retention, export or erase records.
+
+```ts
+await lab.gateway.configure({ command: 'connect', name: 'development.event' })
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- App scope · This application’s service · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.discover
+
+**Find programmable apps** · `gateway.discover` revision 1 · Declare in the manifest
+
+Discover shared capabilities available for a separate access request.
+
+```ts
+await lab.gateway.discover()
+```
+
+- Offline option · Foreground only
+- Lab · Local profile
+- App scope · This app · private data · Policy `sharing`
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.consume
+
+**Use another app** · `gateway.consume` revision 1 · Declare in the manifest
+
+Request an approved query, resource or outgoing event stream from an installed application.
+
+```ts
+await lab.gateway.consume({
+  provider: 'example',
+  op: 'query',
+  name: 'summary',
+  version: 1,
+})
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- Review · This application’s service · sensitive data · Policy `sharing`
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.unfollow
+
+**Stop following an app** · `gateway.unfollow` revision 1 · Automatic in app scope
+
+Remove a live subscription from this window. Saved access stays in Connections.
+
+```ts
+await lab.gateway.unfollow({ provider: 'example', name: 'updated' })
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- App scope · This application’s service · private data
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.invoke
+
+**Send to another app** · `gateway.invoke` revision 1 · Declare in the manifest
+
+Run a particular action or send an event with explicit permission.
+
+```ts
+await lab.gateway.invoke({
+  provider: 'example',
+  op: 'emit',
+  name: 'test.finished',
+  version: 1,
+  input: { passed: true },
+})
+```
+
+- Offline option · Foreground only
+- Local Gateway · Local profile
+- Review · This application’s service · sensitive data · Policy `sharing`
+- Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
+
+### lab.gateway.resetPreview
+
+**Clear test events** · `gateway.resetPreview` revision 1 · Automatic in app scope
+
+Reset the isolated integration sandbox.
+
+```ts
+await lab.gateway.resetPreview()
+```
+
+- Offline option · Foreground only
+- Lab · Local profile
+- App scope · This app · private data
 - Simulated unless explicitly reviewed · 150 bridge calls/second per window. 1 MB JSON per request.
 
 ## Automation

@@ -113,6 +113,8 @@ try {
   const asar = join(output, 'Windows', 'resources', 'app.asar')
   const packed = (...names) => extractFile(asar, join(...names))
   assert.equal(sha(readFileSync(asar)), candidate.files['resources/app.asar'])
+  for (const file of ['gateway-reader.cjs', 'examples.json'])
+    assert.equal(sha(packed('dist', file)), sha(readFileSync(join('dist', file))))
   // Windows can select a different image for each DPI. Check every RT_ICON
   // in the executable against the Lab artwork that the host itself loads.
   const ico = packed('dist', 'icons', 'lab.ico')
@@ -140,7 +142,7 @@ try {
   assert.equal(meta.githubRelease, true)
   const guide = packed('dist', 'ui', 'guide', 'guide.js')
   const lessons = JSON.parse(readFileSync('guide/lessons.json', 'utf8'))
-  assert.equal(lessons.length, 9)
+  assert.equal(lessons.length, 10)
   for (const index of lessons.keys()) {
     const audio = readFileSync('guide/' + index + '.ogg')
     assert.ok(

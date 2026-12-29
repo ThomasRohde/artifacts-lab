@@ -9339,6 +9339,1191 @@
       "preview": "Simulated unless explicitly reviewed"
     },
     {
+      "id": "gateway.query",
+      "domain": "My applications",
+      "name": "Read app service",
+      "description": "Run a named query in this app’s own service.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {
+        "name": "summary",
+        "input": {}
+      },
+      "access": "private",
+      "effect": "read",
+      "path": "gateway.query",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {},
+      "generic": true,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.action",
+      "domain": "My applications",
+      "name": "Run a local action",
+      "description": "Write through this app’s declared service. Reuse an ID only when retrying the same request.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "correlation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {
+        "name": "addNote",
+        "input": {
+          "text": "First note"
+        }
+      },
+      "access": "private",
+      "effect": "local",
+      "path": "gateway.action",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {},
+      "generic": true,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.emit",
+      "domain": "My applications",
+      "name": "Record an event",
+      "description": "Submit one event to this application’s own incoming stream.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "correlation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {
+        "name": "test.finished",
+        "input": {
+          "passed": true
+        }
+      },
+      "access": "private",
+      "effect": "local",
+      "path": "gateway.emit",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {},
+      "generic": true,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.publish",
+      "domain": "My applications",
+      "name": "Publish a change",
+      "description": "Send a declared outgoing event to approved subscribers.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "correlation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {
+        "name": "updated",
+        "input": {
+          "count": 1
+        }
+      },
+      "access": "private",
+      "effect": "local",
+      "path": "gateway.publish",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {},
+      "generic": true,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.inspect",
+      "domain": "My applications",
+      "name": "Check integrations",
+      "description": "View collection state, retention and repository health for this app.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {},
+      "access": "private",
+      "effect": "read",
+      "path": "gateway.inspect",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {},
+      "generic": true,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.history",
+      "domain": "My applications",
+      "name": "Read a private stream",
+      "description": "Page through this app’s records, newest first. Filter by time, repository, session or tool.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {
+        "name": "test.finished",
+        "input": {
+          "limit": 50
+        }
+      },
+      "access": "private",
+      "effect": "read",
+      "path": "gateway.history",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {},
+      "generic": true,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.configure",
+      "domain": "My applications",
+      "name": "Manage collection",
+      "description": "Open a trusted Lab review to connect, test, pause or remove this app’s repository, manage retention, export or erase records.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "connect",
+              "test",
+              "pause",
+              "resume",
+              "repair",
+              "remove",
+              "exclude",
+              "retention",
+              "clear",
+              "export"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "agent": {
+            "type": "string",
+            "enum": [
+              "Codex",
+              "Claude Code",
+              "Copilot",
+              "Antigravity"
+            ]
+          },
+          "repository": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 90
+            },
+            "maxItems": 40,
+            "minItems": 0
+          },
+          "session": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 64
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "files": {
+            "type": "boolean"
+          },
+          "deleteHistory": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {
+        "command": "connect",
+        "name": "development.event"
+      },
+      "access": "private",
+      "effect": "local",
+      "path": "gateway.configure",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {
+        "simulated": true
+      },
+      "generic": true,
+      "personal": false,
+      "restricted": true,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.discover",
+      "domain": "My applications",
+      "name": "Find programmable apps",
+      "description": "Discover shared capabilities available for a separate access request.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "name": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 80
+            },
+            "capabilities": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48
+                  },
+                  "kind": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 16
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "version",
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 48,
+              "minItems": 0
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "capabilities"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 100,
+        "minItems": 0
+      },
+      "example": {},
+      "access": "private",
+      "effect": "read",
+      "path": "gateway.discover",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Lab"
+      ],
+      "authentication": "Local profile",
+      "scope": "This app",
+      "policy": "sharing",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": [],
+      "generic": false,
+      "personal": false,
+      "restricted": true,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.consume",
+      "domain": "My applications",
+      "name": "Use another app",
+      "description": "Request an approved query, resource or outgoing event stream from an installed application.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "query",
+              "resource",
+              "subscribe"
+            ]
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "cursor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "provider",
+          "name",
+          "version",
+          "op"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {
+        "provider": "example",
+        "op": "query",
+        "name": "summary",
+        "version": 1
+      },
+      "access": "review",
+      "effect": "read",
+      "path": "gateway.consume",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "policy": "sharing",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {
+        "items": [],
+        "cursor": 0,
+        "simulated": true
+      },
+      "generic": true,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.unfollow",
+      "domain": "My applications",
+      "name": "Stop following an app",
+      "description": "Remove a live subscription from this window. Saved access stays in Connections.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          }
+        },
+        "required": [
+          "provider",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "null"
+      },
+      "example": {
+        "provider": "example",
+        "name": "updated"
+      },
+      "access": "private",
+      "effect": "local",
+      "path": "gateway.unfollow",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": null,
+      "generic": false,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.invoke",
+      "domain": "My applications",
+      "name": "Send to another app",
+      "description": "Run a particular action or send an event with explicit permission.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "invoke",
+              "emit"
+            ]
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "provider",
+          "name",
+          "version",
+          "op",
+          "input"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "example": {
+        "provider": "example",
+        "op": "emit",
+        "name": "test.finished",
+        "version": 1,
+        "input": {
+          "passed": true
+        }
+      },
+      "access": "review",
+      "effect": "external",
+      "path": "gateway.invoke",
+      "version": 1,
+      "sensitivity": "sensitive",
+      "billing": "none",
+      "implementations": [
+        "Local Gateway"
+      ],
+      "authentication": "Local profile",
+      "scope": "This application’s service",
+      "policy": "sharing",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": {},
+      "generic": true,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
+      "id": "gateway.resetPreview",
+      "domain": "My applications",
+      "name": "Clear test events",
+      "description": "Reset the isolated integration sandbox.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "null"
+      },
+      "example": {},
+      "access": "private",
+      "effect": "local",
+      "path": "gateway.resetPreview",
+      "version": 1,
+      "sensitivity": "private",
+      "billing": "none",
+      "implementations": [
+        "Lab"
+      ],
+      "authentication": "Local profile",
+      "scope": "This app",
+      "stream": false,
+      "taskInput": false,
+      "simulation": true,
+      "cancellable": true,
+      "background": false,
+      "offline": true,
+      "modes": [
+        "installed",
+        "simulation"
+      ],
+      "errors": [
+        "UNAVAILABLE",
+        "NO_ACCOUNT",
+        "SIGN_IN",
+        "DENIED",
+        "POLICY",
+        "QUOTA",
+        "APPROVAL",
+        "CHANGED",
+        "OFFLINE",
+        "CANCELLED",
+        "UNSUPPORTED",
+        "VERSION",
+        "BUDGET",
+        "TIMEOUT",
+        "LIMIT",
+        "NOT_FOUND",
+        "INVALID",
+        "BAD_RESPONSE",
+        "CONFLICT",
+        "INTERRUPTED",
+        "FAILED"
+      ],
+      "limits": "150 bridge calls/second per window. 1 MB JSON per request.",
+      "fixture": null,
+      "generic": false,
+      "personal": false,
+      "restricted": false,
+      "preview": "Simulated unless explicitly reviewed"
+    },
+    {
       "id": "automations.schedule",
       "domain": "Automation",
       "name": "Create an automation",

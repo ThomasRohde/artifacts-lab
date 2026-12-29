@@ -89,6 +89,7 @@ The three source files form a single portable project. See the [field definition
 
 | Field | How to use it |
 | --- | --- |
+| `gateway` | Optional external queries, resources, actions, events and topics. See the [complete service declaration](programmable-apps.md#a-complete-service-declaration). Apps without this field keep the same SDK 2 behavior. |
 | `capabilities.required`, `optional` | List each contract ID once. Use strings or objects such as `{"id":"web.json","version":1,"resources":["example.org"]}`. Versions belong to operations. A resource list narrows the adapter's exact resource. Leave it out for user-selected destinations that cannot be known at authoring time. |
 | `settings` | JSON defaults for missing preference keys. A stored null stays null. Keep personal configuration and secrets out of defaults. |
 | `collections` | Up to 32 named, versioned record schemas with up to eight indexed fields each. See [data](data.md). |

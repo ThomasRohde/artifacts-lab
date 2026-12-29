@@ -1,5 +1,5 @@
 import type { ActivityFacts, RunningAction } from '../shared/activity'
-import {GatewayAdapter} from '../gateway/adapter'
+import { GatewayAdapter } from '../gateway/adapter'
 import { canReviewInPreview, playgroundId } from '../shared/explore'
 import { serviceIds } from '../contracts/services'
 import { Services } from './services'
@@ -88,7 +88,7 @@ export class Broker {
   private reviewing?: { id: string; signal: AbortSignal }
   private scenarios = new Map<string, string>()
   readonly publications: Publications
-  readonly gateway:GatewayAdapter
+  readonly gateway: GatewayAdapter
   readonly ai: Intelligence
   readonly flows: Automations
   readonly services: Services
@@ -101,7 +101,7 @@ export class Broker {
     public hooks: Hooks,
   ) {
     const env = (this.env = { db, mcp, gateway, hooks })
-    this.gateway=new GatewayAdapter(env)
+    this.gateway = new GatewayAdapter(env)
     this.ai = new Intelligence(env)
     this.services = new Services(env)
     this.flows = new Automations(this)
@@ -793,7 +793,11 @@ export class Broker {
     const trace = (code?: ActivityFacts['code']) => {
       // Gateway maintains a bounded per-client audit and a single Activity
       // rollup. Refreshing a dashboard must never journal each chart read.
-      if (!code && /^gateway\.(query|history|inspect|discover|action|publish|emit|consume|resetPreview)$/.test(id))return
+      if (
+        !code &&
+        /^gateway\.(query|history|inspect|discover|action|publish|emit|consume|resetPreview)$/.test(id)
+      )
+        return
       const i = r.input
       const requestedScope = opaque(
         c.workflow,

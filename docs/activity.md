@@ -33,3 +33,9 @@ Lab indexes only trusted descriptions for Activity. Old entries with an exact ca
 The journal has a rolling 90-day window. Pruning runs on startup and after batches of 128 events. It retains up to 12,000 routine events, 6,000 other events and 4,000 access or security records in separate pools. Current issues survive journal pruning. Excess resource-specific failures share an additional review item after 48 individual issues of that kind in one app. The original failures are still searchable within the history limits. Recent inactive incident state has a separate 4,096-row limit. This policy is independent of installed app data, version backups, saved permissions and Studio conversations.
 
 Apps can also [report a local problem](sdk.md#reporting-an-issue) using one of four approved reasons. Only the owning app can close its report through the SDK. It has no access to Lab’s trusted approvals or other applications’ incidents.
+
+## Gateway activity
+
+Routine events are summarized per installed service. A burst of observations updates the existing aggregate. The long-term event timeline belongs to the app. A failed endpoint, a backed-up queue or inaccessible repository appears with a link to the affected service in **Connections → Gateway**. Dismissing an issue suppresses the same open condition. Recovery clears it. A later recurrence can raise a new issue.
+
+Use **Delivery and diagnostics** for call times, totals, duplicates, failed deliveries, discard counts, connected clients, retained bytes and a bounded audit. Opening a chart does not trigger a new repository observation.

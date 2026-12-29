@@ -18,6 +18,16 @@ The host checks app identity, contract, version, input, active resource, policy 
 
 Stop a suspected app, revoke grants and withdraw published copies. Check waiting approvals and Activity in the affected profile. If a credential may have escaped, revoke or rotate it at the provider before removing its Lab reference. Review remote effects directly. A cancelled request may already have incurred a charge. An installed app that has legitimately received a value can copy it into its own storage or include it in another separately approved request. Lab does not provide whole-program information-flow control. Revocation prevents further access and cannot erase past disclosures.
 
+## External access
+
+Keep the Gateway disabled unless you need it. Start with one read-only operation and a short lifetime. Approving a client gives the holder of its local Windows-user registration the selected operations. An application label is not an executable signature. Treat all local software with your Windows account rights as part of this trust boundary. Use separate Windows accounts where OS-level isolation is required.
+
+Lab uses a per-profile authenticated pipe, per-registration challenge proofs and optional signed loopback HTTP. It rejects browser-originated API calls. The Gateway never offers a remote listener, arbitrary command execution, renderer APIs, authentication tokens or direct SQL. A caller can still disclose the data you shared with it. Review an assistant's own model provider and privacy settings before granting access.
+
+Repository observers are optional. Inspect the proposed folder and fields, keep machine-local hooks out of source control and use the agent's own trust review. Lab minimizes observations before durable storage. The library stores ordinary application records locally in SQLite. Queued hook observations, configuration backups and client secrets use Windows user protection. These protections do not replace disk encryption or managed endpoint controls.
+
+Review [permissions and protocols](docs/gateway.md), [what Pulse collects](docs/developer-pulse.md) and [the Work boundary](docs/profiles.md). For an unexpected registration, revoke it, review the checkout configuration and inspect the app's retained data. Do not send profile files, hook payloads, secrets or raw activity when reporting a problem.
+
 ## Implementation and verification
 
 Guest views run with sandboxing, context isolation, no Node integration and a narrow validated bridge. The host rejects arbitrary paths, processes and network access. The document parser runs in a separate disposable sandbox without the application preload. See [architecture](docs/architecture.md), [policy](docs/profiles.md), [provider access](docs/providers.md) and [verification](docs/verification.md) for the controls, tests and limits.

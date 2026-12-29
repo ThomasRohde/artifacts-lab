@@ -208,13 +208,20 @@ else {
           },
         )
       })
-      if (!queued && (process.argv.includes('--lab-login')||process.argv.includes('--lab-gateway-wake')) && !policy.background) {
+      if (
+        !queued &&
+        (process.argv.includes('--lab-login') || process.argv.includes('--lab-gateway-wake')) &&
+        !policy.background
+      ) {
         app.quit()
         return
       }
       tray = new Tray(join(__dirname, 'icons', 'lab.ico'))
       lab = new Lab(policy, notifier(tray, profile, !!testRoot, npm), isolatedRoot, npm)
-      if(process.argv.includes('--lab-gateway-wake')&&(!lab.broker.gateway.router.settings.wake||!lab.broker.gateway.router.settings.enabled||npm)){
+      if (
+        process.argv.includes('--lab-gateway-wake') &&
+        (!lab.broker.gateway.router.settings.wake || !lab.broker.gateway.router.settings.enabled || npm)
+      ) {
         app.quit()
         return
       }

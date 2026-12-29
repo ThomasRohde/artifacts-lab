@@ -23,7 +23,8 @@ export const areas: Record<string, Domain> = Object.fromEntries(
     'Online services': 'web services repositories',
     'Connected devices': 'devices',
     'Application data': 'settings data cache search secrets',
-    'My applications': 'capabilities connections permissions diagnostics testing apps datasets actions gateway',
+    'My applications':
+      'capabilities connections permissions diagnostics testing apps datasets actions gateway',
     Automation: 'events automations schedule background',
   }).flatMap(([domain, keys]) => keys.split(' ').map((k) => [k, domain as Domain])),
 )

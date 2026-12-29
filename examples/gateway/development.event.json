@@ -1,0 +1,12 @@
+{
+  "agent": "Codex",
+  "phase": "PostToolUse",
+  "session": "studio-example",
+  "tool": "Shell",
+  "category": "Tests",
+  "durationMs": 742,
+  "outcome": "failure",
+  "tests": 3,
+  "failedTests": 1,
+  "evidence": "Test summary"
+}

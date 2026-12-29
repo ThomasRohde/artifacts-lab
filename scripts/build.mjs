@@ -5,11 +5,15 @@ import { build as render } from 'vite'
 mkdirSync('dist', { recursive: true })
 buildNative()
 const examples = {}
-for (const name of ['pulse','journal']) {
- const read=f=>readFileSync('apps/'+name+'/'+f,'utf8').replaceAll('\r\n','\n')
- examples[name]={manifest:JSON.parse(read('manifest.json')),tsx:read('app.tsx'),css:read('styles.css')}
+for (const name of ['pulse', 'journal']) {
+  const read = (f) => readFileSync('apps/' + name + '/' + f, 'utf8').replaceAll('\r\n', '\n')
+  examples[name] = {
+    manifest: JSON.parse(read('manifest.json')),
+    tsx: read('app.tsx'),
+    css: read('styles.css'),
+  }
 }
-writeFileSync('dist/examples.json',JSON.stringify(examples))
+writeFileSync('dist/examples.json', JSON.stringify(examples))
 mkdirSync('dist/reader', { recursive: true })
 for (const file of ['pdf.mjs', 'pdf.worker.mjs'])
   copyFileSync('node_modules/pdfjs-dist/build/' + file, 'dist/reader/' + file)
@@ -34,7 +38,7 @@ for (const [source, dest] of [
   ['desktop/guest', 'guest-test'],
   ['desktop/preload', 'preload'],
   ['desktop/main', 'main'],
-  ['gateway/read-worker','gateway-reader'],
+  ['gateway/read-worker', 'gateway-reader'],
 ]) {
   if (existsSync('src/' + source + '.ts'))
     await build({ ...host, entryPoints: ['src/' + source + '.ts'], outfile: 'dist/' + dest + '.cjs' })

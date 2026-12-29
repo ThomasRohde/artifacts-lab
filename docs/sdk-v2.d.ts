@@ -478,6 +478,7 @@ interface Lab {
  readonly apps: Lab_apps
  readonly actions: Lab_actions
  readonly datasets: Lab_datasets
+ readonly gateway: Lab_gateway
  readonly automations: Lab_automations
  readonly events: Lab_events
  readonly background: Lab_background
@@ -728,6 +729,32 @@ interface Lab_datasets {
  write(input: { name: string; version: number; provider?: string; revision: number; mode: "append" | "replace"; rows: Array<{ [field: string]: unknown }> }, options?: LabOptions): Promise<{ revision: number; updated: number }>
  /** Withdraw published data · datasets.withdraw v1 */
  withdraw(input: { name: string }, options?: LabOptions): Promise<null>
+}
+interface Lab_gateway {
+ /** Read app service · gateway.query v1 */
+ query<T = unknown>(input: { name: string; input?: { [field: string]: unknown }; version?: number }, options?: LabOptions): Promise<T>
+ /** Run a local action · gateway.action v1 */
+ action<T = unknown>(input: { name: string; input?: { [field: string]: unknown }; id?: string; version?: number; correlation?: string }, options?: LabOptions): Promise<T>
+ /** Record an event · gateway.emit v1 */
+ emit<T = unknown>(input: { name: string; input?: { [field: string]: unknown }; id?: string; version?: number; correlation?: string }, options?: LabOptions): Promise<T>
+ /** Publish a change · gateway.publish v1 */
+ publish<T = unknown>(input: { name: string; input?: { [field: string]: unknown }; id?: string; version?: number; correlation?: string }, options?: LabOptions): Promise<T>
+ /** Check integrations · gateway.inspect v1 */
+ inspect<T = unknown>(options?: LabOptions): Promise<T>
+ /** Read a private stream · gateway.history v1 */
+ history<T = unknown>(input: { name: string; input?: { [field: string]: unknown } }, options?: LabOptions): Promise<T>
+ /** Manage collection · gateway.configure v1 */
+ configure<T = unknown>(input: { command: "connect" | "test" | "pause" | "resume" | "repair" | "remove" | "exclude" | "retention" | "clear" | "export"; name?: string; agent?: "Codex" | "Claude Code" | "Copilot" | "Antigravity"; repository?: string; days?: number; tools?: Array<string>; session?: string; sequence?: number; before?: number; files?: boolean; deleteHistory?: boolean }, options?: LabOptions): Promise<T>
+ /** Find programmable apps · gateway.discover v1 */
+ discover(options?: LabOptions): Promise<Array<{ id: string; name: string; capabilities: Array<{ name: string; kind: string; version: number; title: string }> }>>
+ /** Use another app · gateway.consume v1 */
+ consume<T = unknown>(input: { provider: string; name: string; version: number; op: "query" | "resource" | "subscribe"; input?: { [field: string]: unknown }; cursor?: number }, options?: LabOptions): Promise<T>
+ /** Stop following an app · gateway.unfollow v1 */
+ unfollow(input: { provider: string; name: string }, options?: LabOptions): Promise<null>
+ /** Send to another app · gateway.invoke v1 */
+ invoke<T = unknown>(input: { provider: string; name: string; version: number; op: "invoke" | "emit"; input: { [field: string]: unknown }; id?: string }, options?: LabOptions): Promise<T>
+ /** Clear test events · gateway.resetPreview v1 */
+ resetPreview(options?: LabOptions): Promise<null>
 }
 interface Lab_automations {
  /** Create an automation · automations.schedule v1 */

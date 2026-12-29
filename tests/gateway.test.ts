@@ -1,7 +1,10 @@
 import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
+import {validate} from '../src/contracts/schema'
+import {serviceHints} from '../src/core/prompt'
 import assert from 'node:assert/strict'
 import {sample,fixture,tool} from './gateway-support'
-import {surface} from '../src/contracts/surface'
+import {surface,inputOf} from '../src/contracts/surface'
 import {EventStore} from '../src/gateway/store'
 import {DatabaseSync} from 'node:sqlite'
 import {Router} from '../src/gateway/router'
@@ -128,4 +131,100 @@ test('delivery stays compact, interrupted hooks and queue pressure are actionabl
  assert.equal(issues().length,1)
  f.router.settings.enabled=false;resumed.update()
  assert.equal(issues().length,0)
+})
+
+test('stable replay identity, reverse-order duration pairing and scoped updates',async t=>{
+ const f=fixture();t.after(f.close)
+ const {router,app}=f
+ const a=f.client('cli',['activity','save','notes','events']),b=f.client('cli',['save','notes'])
+ a.grants.forEach(g=>{g.repository='a'})
+ b.grants.forEach(g=>{g.repository='b'})
+ router.register(a);router.register(b)
+ const now=Date.now()
+ const input={...tool,operation:'task1'}
+ const after={op:'emit',name:'activity',app,input,meta:{id:'post',at:now}}
+ await router.call(a,after)
+ await router.call(a,{...after,input:{...input,phase:'PreToolUse'},meta:{id:'pre',at:now-120}})
+ const history=await router.call(a,{app,op:'query',name:'events'})
+ assert.equal(history.items[1].data.durationMs,120)
+ assert.equal((await router.call(a,{...after,input:Object.fromEntries(Object.entries(input).reverse())})).duplicate,true)
+ await assert.rejects(router.call(a,{...after,input:{...input,durationMs:120}}),/fresh event/)
+ await assert.rejects(router.call(a,{...after,meta:{...after.meta,cause:'new'}}),/fresh event/)
+ const save={op:'invoke',app,name:'save',input:{label:'priority',note:'alpha'}}
+ await router.call(a,save)
+ await router.call(b,{...save,input:{...save.input,note:'beta'}})
+ const read={op:'query',app,name:'notes'}
+ assert.equal((await router.call(a,read)).items[0].data.note,'alpha')
+ assert.equal((await router.call(b,read)).items[0].data.note,'beta')
+ assert.equal((await router.call(a,{...read,input:{repository:'b'}})).items.length,0)
+ const hidden=f.install('Hidden',{...sample,capabilities:sample.capabilities.map(c=>({...c,discoverable:false}))})
+ assert.throws(()=>router.grant(hidden,'activity'))
+ assert.equal(router.owner(hidden,{op:'query',name:'summary'}).count,0)
+})
+test('retention is effective during incremental cleanup, including subscriptions',async t=>{
+ const f=fixture();t.after(f.close)
+ const {router,app}=f,r=f.client('cli',['activity','changed','summary'])
+ router.register(r)
+ const s=router.service(app),source=s.spec.capabilities[0]
+ router.store.atomic(()=>{
+ for(let i=0;i<600;i++)router.store.write(s,source,{id:r.id},tool)
+ })
+ f.db.db.prepare('UPDATE gw_events SET received=? WHERE app=?').run(Date.now()-40*86400000,app)
+ router.sweep()
+ assert.ok(router.store.size(app).rows>0)
+ assert.equal((await router.call(r,{app,name:'summary',op:'query'})).count,0)
+ assert.deepEqual((await router.call(r,{app,name:'changed',op:'subscribe'})).items,[])
+ router.sweep()
+ assert.equal(router.store.size(app).rows,0)
+})
+
+test('parameterized lookups require the right scalar and apply exact values as data',async t=>{
+ const f=fixture();t.after(f.close)
+ const find={name:'find',kind:'query',handler:'latest',source:'save',title:'Find a note',description:'By label',version:1,findBy:[{field:'label',parameter:'key',type:'string'}]}
+ const spec=surface.parse({...sample,capabilities:[...sample.capabilities,find]})
+ for(const param of [{parameter:'session'},{field:'other'},{type:'boolean'},{parameter:'constructor'}]){
+ assert.throws(()=>surface.parse({...sample,capabilities:[...sample.capabilities,{...find,findBy:[{...find.findBy[0],...param}]}]}))
+ }
+ const app=f.install('Lookups',spec),r=f.client('cli',['find','save'],app)
+ f.router.register(r)
+ const query={op:'query',app,name:'find'}
+ await assert.rejects(f.router.call(r,query))
+ await assert.rejects(f.router.call(r,{...query,input:{key:42}}))
+ for(const label of ["Ann's list","Ann's list 2"])await f.router.call(r,{app,name:'save',op:'invoke',input:{label,note:'For '+label}})
+ const read=await f.router.call(r,{...query,input:{key:"Ann's list"}})
+ assert.deepEqual(read.items.map((v:{data:{label:string}})=>v.data.label),["Ann's list"])
+})
+
+test('Studio hints, the guide and the example events validate with the shipped parser',()=>{
+ const guide=readFileSync('docs/programmable-apps.md','utf8')
+ const declaration=guide.split('```json')[1].split('```')[0]
+ const hints=serviceHints.split('\n').find(l=>l.startsWith('{"version"'))!
+ for(const raw of [declaration,hints]){
+ const service=surface.parse(JSON.parse(raw))
+ assert(service.capabilities.some(c=>c.kind==='event'))
+ }
+ for(const [name,operation] of [['journal','build.finished'],['pulse','development.event']]){
+ const spec=surface.parse(JSON.parse(readFileSync('apps/'+name+'/manifest.json','utf8')).gateway)
+ const source=spec.capabilities.find(c=>c.name===operation)!
+ validate(inputOf(source),JSON.parse(readFileSync('examples/gateway/'+operation+'.json','utf8')))
+ }
+})
+
+test('Work permits only administratively named services and cannot elevate collection or export',async t=>{
+ const f=fixture('Work',JSON.stringify({background:true,gateway:{clients:['cli','http','mcp','repository'],capabilities:['summary','activity','download'],retentionDays:3}}))
+ t.after(f.close)
+ for(const kind of ['http','mcp','repository'] as const)assert.equal(f.router.allowed(kind),false)
+ assert.equal(f.router.days(f.router.service(f.app)),3)
+ const sibling=f.install('Similar name',sample)
+ f.db.policy.gateway!.capabilities=[f.app+'/summary','activity','download']
+ assert.throws(()=>f.router.register(f.client('cli',['summary'],sibling)))
+ const read=f.client('cli',['summary'])
+ f.router.register(read)
+ assert.equal((await f.router.call(read,{op:'query',app:f.app,name:'summary'})).count,0)
+ assert.throws(()=>f.router.register(f.client('cli',['activity'])))
+ assert.throws(()=>f.router.owner(f.app,{op:'emit',name:'activity',input:tool}))
+ const spec=surface.parse({...sample,capabilities:[...sample.capabilities,{name:'download',version:1,title:'Report',description:'Summary',kind:'action',handler:'report',source:'activity',sensitivity:'sensitive'}]})
+ f.install('Updated',spec,f.app);f.router.sync()
+ assert.throws(()=>f.router.register(f.client('cli',['download'])))
+ assert.throws(()=>f.router.owner(f.app,{op:'invoke',name:'download'}))
 })

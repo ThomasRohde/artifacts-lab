@@ -2,6 +2,12 @@
 
 An app describes a capability such as reading calendar events. The host chooses how to implement it in the current profile. A contract describes the operation. A connection identifies a particular source or destination. A grant authorizes a particular use. These are three separate decisions.
 
+## Providing a capability
+
+[The Gateway](gateway.md) routes a request in the opposite direction. A reviewed app declares typed storage operations in the [manifest](programmable-apps.md). Installation records a stable app ID and the normalized declaration. The active profile owns one registry, event store, authenticated pipe and optional loopback listener. CLI, MCP, HTTP, hooks and cross-app requests enter the [same router](../src/gateway/router.ts). Transport adapters cannot ask the host to run arbitrary code.
+
+The broker verifies the credential, profile policy, installed declaration fingerprint, requested version, operation, grant, optional checkout and service state. A read can select only a declared source. Larger analytic reads run on demand in a bounded read-only worker. A write commits the receipt and derived notices together. No app needs a hidden Electron window. A closed window, suspended service, revoked client, disabled interface and missing host have distinct recovery paths. [Decision 003](decisions/0003-programmable-apps.md) records the alternatives.
+
 ## Activity and attention
 
 The [broker](../src/core/broker.ts) supplies trusted operation metadata to the [classifier](../src/core/classify.ts). The profile’s [activity store](../src/core/activity.ts) indexes the sanitized event and updates current issues in the same SQLite transaction. A history query reads a bounded page in the host. Pending approvals join current issues from the broker at read time. No approval is reconstructed from history. [Notice delivery](../src/core/notices.ts) consumes the same list and can withdraw a notice without changing the underlying event. [Activity and diagnostics](activity.md) describes the user actions, correlation, retention and limits.

@@ -29,7 +29,16 @@ export type Policy = {
   device: boolean
   profile: Profile
   managed: boolean
-  gateway?: { clients: string[]; capabilities: string[]; repositories: string[]; http: boolean; mcp: boolean; collection: boolean; export: boolean; retentionDays: number }
+  gateway?: {
+    clients: string[]
+    capabilities: string[]
+    repositories: string[]
+    http: boolean
+    mcp: boolean
+    collection: boolean
+    export: boolean
+    retentionDays: number
+  }
   providers: Provider[]
   copilotLogin?: string
   copilotHost: string

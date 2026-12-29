@@ -10,11 +10,14 @@ export type State = { id: string; blocked: boolean; available: boolean }
 export const serviceHints = `Programmable apps use manifest.gateway (separate from capabilities) with host-managed, window-independent handlers. Do not write a server, callbacks, scripts, credentials or integration configuration. The user connects approved clients in Connections → Gateway and can send synthetic events with Test Gateway in Studio. No access on install.
 Example gateway object for a Codex dashboard:
 {"version":1,"background":true,"retentionDays":30,"capabilities":[{"kind":"event","name":"development.event","version":1,"title":"Record activity","description":"Receive minimized development metadata.","handler":"append","preset":"development"},{"kind":"query","name":"development.summary","version":1,"title":"Current totals","description":"Count observed events, tools and reported outcomes.","handler":"summary","source":"development.event"},{"kind":"action","name":"notes.create","version":1,"title":"Add a note","description":"Save a release note.","handler":"append","inputSchema":{"type":"object","properties":{"text":{"type":"string","maxLength":160}},"required":["text"],"additionalProperties":false}}]}
-For other events use a closed inputSchema like notes.create instead of preset. Use stable dotted names, positive integer versions, sensitivity private or sensitive. Never add keys like outputSchema. Lab generates read input and output contracts. Set discoverable:false for private UI-only reads. A query or resource reads one declared stored source via list, latest, summary, groups (groupBy a declared field, session, repository, day or hour), or distribution. An action can append or upsert (key names a required string field). A topic with handler publish and closed inputSchema is an outgoing event. For automatic change notifications set notify:[{topic:"items.changed"}] on a write and declare that topic with required string source and integer sequence only. No raw application storage is exposed.
+For other events use a closed inputSchema like notes.create instead of preset. Use stable dotted names, positive integer versions, sensitivity private or sensitive. Never add keys like outputSchema. Lab generates read input and output contracts. Set discoverable:false for private UI-only reads. A query or resource reads one declared stored source via list, latest, summary, groups (groupBy a declared field, session, repository, day or hour), or distribution. For exact lookup add findBy:[{field:"label",parameter:"tag",type:"string"}] on a query over a stream with string label. It requires input:{tag:"..."} at read time. An action can append or upsert (key names a required string field). A topic with handler publish and closed inputSchema is an outgoing event. For automatic change notifications set notify:[{topic:"items.changed"}] on a write and declare that topic with required string source and integer sequence only. No raw application storage is exposed.
 Declare UI operations in capabilities.required/optional, e.g. gateway.query, gateway.history, gateway.inspect, gateway.configure. Use await lab.gateway.query<{count:number;tools:number;success:number;failure:number}>({name:"development.summary",input:{from:Date.now()-86400000}}). lab.gateway.history<{items:{at:number;data:Record<string,unknown>}[]}>({name:"development.event",input:{limit:50}}) returns records newest first. Other filters include to, before (sequence), session, repository, category, tool and outcome. Refresh on lab.events.subscribe(event=>{if(event==="gateway")void reload()}). lab.gateway.configure({command:"connect",name:"development.event"}) only from a trusted button in the installed app, for a development preset. Never invent outcomes when hooks omit them. Other apps use gateway.discover then gateway.consume or gateway.invoke by provider ID, name and version after review. Keep preview separate. Use visible controls for collection and removal.`
 
 const domainHints: [RegExp, string][] = [
-  [/\b(gateway|programmable|webhooks?|receive\w* (?:external |tool |execution )*events?|incoming|outgoing|subscrib\w* to|expos\w*|hooks?|external (?:agents?|clients?|apps?|tools?)|developer pulse|telemetry|codex (?:tools?|activity)|local api|mcp server)\b/i,'gateway'],
+  [
+    /\b(gateway|programmable|webhooks?|receive\w* (?:external |tool |execution )*events?|incoming|outgoing|subscrib\w* to|expos\w*|hooks?|external (?:agents?|clients?|apps?|tools?)|developer pulse|telemetry|codex (?:tools?|activity)|local api|mcp server)\b/i,
+    'gateway',
+  ],
   [/\b(quota|allowance|resets?|tokens?|subscription|usage|entitlement)\b/i, 'ai.usage'],
   [
     /\b(invoices?|orders?|ledger|tracker|budget|inventory|expenses?|records?|database|collections?|indexing)\b/i,
@@ -106,7 +109,7 @@ export function catalogueContext(
 ) {
   const terms = words(text),
     matches = domainHints.filter(([test]) => test.test(text)).flatMap(([, keys]) => keys.split(' '))
-  if(source.manifest.gateway)matches.push('gateway')
+  if (source.manifest.gateway) matches.push('gateway')
   const declared = new Set(intents(source.manifest).map(intentId))
   const core = [
     'data.get',
@@ -127,7 +130,7 @@ export function catalogueContext(
             : core.includes(c.id)
               ? 40
               : matches.some((k) => c.id.startsWith(k))
-                ? (c.id.startsWith('gateway.')?32:20) + relevant(terms, c.name)
+                ? (c.id.startsWith('gateway.') ? 32 : 20) + relevant(terms, c.name)
                 : relevant(terms, c.name + ' ' + c.id)
       return { c, score }
     })
@@ -175,7 +178,7 @@ export function catalogueContext(
     }
   }
   const helpers = [
-    selected.some(id=>id.startsWith('gateway.')) ? serviceHints : '',
+    selected.some((id) => id.startsWith('gateway.')) ? serviceHints : '',
     selected.some((id) => id === 'data.query' || id === 'data.transaction') ? namespace('data') : '',
     selected.some((id) => /^(datasets|actions)\./.test(id)) ? namespace('sharing') : '',
   ]

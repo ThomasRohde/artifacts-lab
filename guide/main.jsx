@@ -13,17 +13,18 @@ import searchDoc from './5.ogg'
 import dashboard from './6.ogg'
 import billing from './7.ogg'
 import upgrade from './8.ogg'
+import pulse from './9.ogg'
 import './styles.css'
 import './course.css'
-const tracks = [start, edit, access, quota, morning, searchDoc, dashboard, billing, upgrade]
+const tracks = [start, edit, access, quota, morning, searchDoc, dashboard, billing, upgrade, pulse]
 const params = new URLSearchParams(location.search)
 const profile = params.get('profile') === 'Work' ? 'Work' : 'Personal'
 document.title = 'Lab Guide · ' + profile
 document.documentElement.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light'
 const storageKey = 'guide.v1.' + profile
 const fmt = (t) => '0:' + String(Math.floor(t)).padStart(2, '0')
-const paths = ['Start', 'Use apps', 'Connect']
-const help = [0, 4, 15, 21, 23, 24, 25, 27, 28]
+const paths = ['Start', 'Use apps', 'Connect', 'Gateway']
+const help = [0, 4, 15, 21, 23, 24, 25, 27, 28, topics.findIndex(t=>t[1]==='How do I connect a repository?')]
 const match = (q, t) =>
   q
     .trim()
@@ -665,7 +666,7 @@ function App() {
                       onClick={() => {
                         if (Math.floor(i / 3) !== n)
                           select(
-                            [0, 1, 2].map((j) => n * 3 + j).find((j) => !s.done.includes(j)) ?? n * 3,
+                            [0, 1, 2].map((j) => n * 3 + j).find((j) => j < lessons.length && !s.done.includes(j)) ?? n * 3,
                           )
                       }}
                     >

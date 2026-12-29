@@ -460,19 +460,31 @@ export function Permissions({ p }: { p: Project }) {
   )
 }
 import { GatewayPanel } from './Gateway'
-export function Connections({ permissions, services,gateway }: { permissions: boolean; services: boolean;gateway?:string }) {
+export function Connections({
+  permissions,
+  services,
+  gateway,
+}: {
+  permissions: boolean
+  services: boolean
+  gateway?: string
+}) {
   const { s, pop } = useLab(),
-    [tab, pick] = useState(gateway?'Gateway':permissions ? 'Permissions' : services ? 'Services' : 'Agents')
+    [tab, pick] = useState(
+      gateway ? 'Gateway' : permissions ? 'Permissions' : services ? 'Services' : 'Agents',
+    )
   return (
     <main className="scroll">
       <div className="page manage">
         <Heading title="Connections">
-          {tab!=='Gateway'&&<button className="secondary" disabled={s.discovering} onClick={() => call('refresh', null)}>
-            {s.discovering ? <Spin /> : <RefreshCw />}Refresh
-          </button>}
+          {tab !== 'Gateway' && (
+            <button className="secondary" disabled={s.discovering} onClick={() => call('refresh', null)}>
+              {s.discovering ? <Spin /> : <RefreshCw />}Refresh
+            </button>
+          )}
         </Heading>
         <div className="tabs">
-          {['Agents', 'Services', 'Gateway','Permissions', 'Sharing'].map((t) => (
+          {['Agents', 'Services', 'Gateway', 'Permissions', 'Sharing'].map((t) => (
             <button key={t} aria-pressed={tab === t} onClick={() => pick(t)}>
               {t}
             </button>
@@ -492,7 +504,9 @@ export function Connections({ permissions, services,gateway }: { permissions: bo
           <ServiceHub>
             <Servers />
           </ServiceHub>
-        ) : tab==='Gateway'?<GatewayPanel initial={gateway}/>:tab === 'Permissions' ? (
+        ) : tab === 'Gateway' ? (
+          <GatewayPanel initial={gateway} />
+        ) : tab === 'Permissions' ? (
           available(s).length ? (
             available(s).map((p) => (
               <div className="row" key={p.id}>
