@@ -1,11 +1,14 @@
 # Test the previous shipped setup, cached in-app update, relaunch, and shortcut continuity.
 # Only temporary roots are accepted. No real pins, profiles or Windows registry entries.
+param(
+  [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Previous='3.0.0',
+  [switch]$Preprovision
+)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\ui-automation.ps1"
 $repo=Split-Path $PSScriptRoot -Parent
 $build=Get-Content -LiteralPath "$repo\out\build.json" -Raw | ConvertFrom-Json
-$previous='3.0.0'
-if($build.version -eq $previous -or !$build.githubRelease){throw 'Build a GitHub patch first.'}
+if([version]$build.version -le [version]$Previous -or !$build.githubRelease){throw 'Build a GitHub patch first.'}
 $fixture=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-patch-$([guid]::NewGuid().ToString('N'))")
 $priorEnv=$env:ARTIFACTS_LAB_TEST_ROOT
 $env:ARTIFACTS_LAB_TEST_ROOT=$fixture
@@ -69,6 +72,12 @@ try {
   $hash=(Get-FileHash -LiteralPath $candidate).Hash
   Test-FixtureSetup $candidate '/S' 3
   if($wsh.CreateShortcut($primary).TargetPath -ne $old){throw 'Silent upgrade changed registration'}
+  if($Preprovision){
+    # A previous npx launch can have provisioned this exact build already.
+    Test-FixtureSetup $candidate '/S /ProvisionOnly' 0
+    if(!(Test-Path -LiteralPath $exe) -or $wsh.CreateShortcut($primary).TargetPath -ne $old){throw 'Provision-only changed registration or failed to stage the new version'}
+    Set-Content -LiteralPath "$profile\host-version.txt" -Value $build.version -NoNewline
+  }
   $wizard=Start-Process -FilePath $candidate -ArgumentList "/LabUpdateFrom=$previous" -WorkingDirectory $cache -PassThru -WindowStyle Hidden
   $deadline=(Get-Date).AddSeconds(100)
   while(!$wizard.HasExited -and (Get-Date) -lt $deadline) {
@@ -104,10 +113,15 @@ try {
   & node --import tsx "$repo\tests\patch-library.mjs" verify
   if($LASTEXITCODE){throw 'Library did not survive update'}
   $report=[ordered]@{from=$previous;to=$build.version;build=$build.build;sha256=$hash;events=@('Branded Start identity present before first launch','Silent upgrade refused','In-app update without a second wizard or confirmation','Reopened Personal automatically','Retained previous runtime','Rebound Start and taskbar fixtures','Work untouched','App, data, draft and new Studio controls verified')}
-  $report | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\patch-setup-$($build.version).json"
+  $report['preprovisioned']=[bool]$Preprovision
+  $suffix=if($Preprovision){"-preprovisioned-from-$Previous"}elseif($PSBoundParameters.ContainsKey('Previous')){"-from-$Previous"}else{''}
+  $report | ConvertTo-Json | Set-Content -LiteralPath "$repo\evidence\patch-setup-$($build.version)$suffix.json"
   $report.events
 }finally{
-  if($wizard -and !$wizard.HasExited){$null=$wizard.CloseMainWindow()}
+  if($wizard -and !$wizard.HasExited -and $wizard.Path -eq $candidate -and $candidate.StartsWith("$fixture\Profiles\Personal\Updates\")){
+    $null=$wizard.CloseMainWindow()
+    if(!$wizard.WaitForExit(5000)){$wizard.Kill(); $null=$wizard.WaitForExit(5000)}
+  }
   if($app -and !$app.HasExited -and $app.Path -eq $exe){Stop-LabTest $app}
   $env:ARTIFACTS_LAB_TEST_ROOT=$priorEnv
 }

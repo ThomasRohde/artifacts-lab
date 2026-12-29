@@ -28,7 +28,7 @@ jobs:
       - name: Validate release scripts and synthetic profiles
         shell: pwsh
         run: |
-          Get-ChildItem tests/registry/*.ps1,apps/*/pc/*.ps1,scripts/sign-update.ps1,scripts/test-registry-pair.ps1,tests/package-switch.ps1 | ForEach-Object {
+          Get-ChildItem tests/registry/*.ps1,apps/*/pc/*.ps1,scripts/sign-update.ps1,scripts/test-registry-pair.ps1,tests/package-switch.ps1,tests/patch-setup.ps1 | ForEach-Object {
             $errorsFound=$null
             $null=[Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$errorsFound)
             if($errorsFound){throw $errorsFound}

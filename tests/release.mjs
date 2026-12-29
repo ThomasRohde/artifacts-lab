@@ -148,7 +148,8 @@ try {
   assert.equal(meta.githubRelease, true)
   const guide = packed('dist', 'ui', 'guide', 'guide.js')
   const lessons = JSON.parse(readFileSync('guide/lessons.json', 'utf8'))
-  assert.equal(lessons.length, 10)
+  assert.equal(lessons.length, 11)
+  assert.match(lessons[10][0][2], /Tune my PC/)
   for (const index of lessons.keys()) {
     const audio = readFileSync('guide/' + index + '.ogg')
     assert.ok(

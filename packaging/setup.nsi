@@ -281,8 +281,9 @@ locked:
   IfSilent normalSetup
   StrCmp $Choice "upgrade" 0 normalSetup
   StrCmp $Migration "no" 0 normalSetup
-  StrCpy $0 $Installed 2
-  StrCmp $0 "2." 0 normalSetup
+  ; Lab 2.0 introduced Update & restart. Later versions also confirm in Lab.
+  ${VersionCompare} "$Installed" "2.0.0" $0
+  StrCmp $0 "2" normalSetup
   StrCmp $R0 "/LabUpdateFrom=$Installed" 0 normalSetup
   ${GetParent} "$ProfileVersion" $0
   StrCmp $EXEDIR "$0\Updates" 0 normalSetup
