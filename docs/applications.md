@@ -1,4 +1,8 @@
-# Try four apps together
+# Example apps
+
+In **Library → Examples**, open a first-party app to inspect it or install a copy. [Tune my PC](tune-my-pc.md), [Process Lens](../apps/processes) and [Toolbox](../apps/toolbox) use [PC Access](pc-access.md). Running native code requires separate approval. Developer Pulse and Build Journal show how to [connect apps and clients](gateway.md). You can leave both native execution and the Gateway unused.
+
+## Try four apps together
 
 Each folder under [apps](../apps) has a public manifest, TSX and CSS. These apps use the same SDK as a Studio project. Run `npm run apps` after [building](../README.md#run-from-source) or use the prepared `Applications` folder. In **Library → Import an app**, choose one `.artifact.json`, try the preview, review **Install**, then open it from Library or Start. Repeat for the other three. Install all participants in one profile.
 

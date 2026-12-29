@@ -11,6 +11,10 @@ npx artifacts-lab@{{version}} --profile work
 
 Use Windows x64 and x64 Node.js 22 or later with npm and npx. The default profile is Personal. Work opens directly into its own library and respects the administrator’s policy. Local apps and the narrated guide (F1) work without an AI account. Coding agents are optional and need their own permitted services.
 
+## Optional PC Access
+
+Open **Library → Examples** for Tune my PC, Process Lens and Toolbox. These apps ask before running Windows programs. Only approve code you trust with your Windows account. Even an inspection program can change files and use the network. The desktop includes its own execution helper. Individual operations may need a permitted local interpreter. Work blocks native execution by default. See [PC Access](https://github.com/ThomasRohde/artifacts-lab/blob/v{{version}}/docs/pc-access.md).
+
 ## What npm installs
 
 Approve both `artifacts-lab@{{version}}` and `@trohde/artifacts-lab-win32-x64@{{version}}` on your registry. npm handles authentication, registry access, proxy and CA configuration. The Windows dependency includes the desktop runtime, so first use requires a large transfer. No lifecycle scripts, external installer downloads, Git or administrator privileges are required. The launcher checks the publisher signature and file hashes. Windows executables are currently unsigned by Authenticode. Respect Windows and company controls.

@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.1.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.0)
+
+* Explore local storage in Tune my PC. Review verified candidates, recycle and restore items, compare actual disk space and inspect Windows diagnostics.
+* Give SDK 2 apps optional [PC Access](docs/pc-access.md). Approve a program once or remember the exact reviewed operation. Use separate Windows elevation when necessary.
+* Package scripts and helpers in Studio, compare updates, stream progress, stop jobs, revoke access and publish fixed reports with separate Gateway permissions.
+* Keep the in-app Update & restart confirmation when upgrading a 3.x installation, including a build already present through npm.
+* Try Process Lens and Toolbox from Examples, and use the new narrated Guide lesson. See the [release notes](docs/release-3.1.0.md) before granting native access.
+
 ## [3.0.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.0.0)
 
 * Connect a selected repository to Developer Pulse. Explore sessions, failed tests, retries, tool timings and activity by day and hour. Start in practice mode or install your own copy.

@@ -105,7 +105,9 @@ Queries accept `from` inclusive and `to` exclusive in Unix milliseconds, `limit`
 
 **Write handlers** append or upsert a record. Upserts require a nonempty string key of at most 200 characters. It is shared within the service, operation, schema version and repository scope. `report` returns timestamped totals for a selected stream and `test` checks local repository links. A topic with `handler: "publish"` can be published by the owner. `notify` emits a small notice with `source` and `sequence` in the write transaction. Optionally add `when` conditions or a positive `threshold` for every Nth match. Use `on: "repository.removed"` only on a topic whose payload contains the repository ID.
 
-The broker derives read and result schemas. Do not supply an arbitrary output schema. Inspect actual schemas in Studio or through `capabilities`, MCP or OpenAPI. A write receipt contains `id`, `sequence`, `receivedAt` and `duplicate`. An event envelope also includes its app, name, version, original `at`, source client ID, optional repository and session, correlation, cause and validated data. Identity and repository scope are assigned by Lab.
+A sensitive **action** can also name a fixed PC operation using `handler: "pc"`, `operation` and a closed `resultSchema`. The client sends an empty object. Only registered CLI, HTTP and MCP clients qualify. Lab asks for PC Access scoped to that client. No app script runs in the Gateway simulator. See [the working capacity report](pc-access.md#background-and-gateway).
+
+For storage operations the broker derives read and result schemas. Inspect actual schemas in Studio or through `capabilities`, MCP or OpenAPI. A write receipt contains `id`, `sequence`, `receivedAt` and `duplicate`. An event envelope also includes its app, name, version, original `at`, source client ID, optional repository and session, correlation, cause and validated data. Identity and repository scope are assigned by Lab.
 
 ## SDK calls
 

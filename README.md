@@ -2,19 +2,19 @@
 
 Build a Windows app by describing it. Try it in Studio, install it with its own window and Start shortcut, then let other apps use the pieces you choose to share.
 
-[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v3.0.0/Artifacts-Lab-3.0.0-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.0.0) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
+[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v3.1.0/Artifacts-Lab-3.1.0-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.0) · [Upgrade from 1.x](docs/migration.md) · [Example apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
 
 ![The compact Library with four installed apps and a prompt for the next one](docs/images/library-2.png)
 
 ## Install on Windows
 
-Run the [3.0.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v3.0.0/Artifacts-Lab-3.0.0-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run one of these commands on Windows x64.
+Run the [3.1.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v3.1.0/Artifacts-Lab-3.1.0-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run one of these commands on Windows x64.
 
 ```powershell
 npx artifacts-lab                       # Personal by default
 npx artifacts-lab --profile work
 npx artifacts-lab --profile personal
-npx artifacts-lab@3.0.0 --profile work
+npx artifacts-lab@3.1.0 --profile work
 ```
 
 npm resolves [artifacts-lab](https://www.npmjs.com/package/artifacts-lab) and [@trohde/artifacts-lab-win32-x64](https://www.npmjs.com/package/@trohde/artifacts-lab-win32-x64) at the same exact version from your configured registry. The Windows package includes the entire desktop, about 140 MB compressed. Installation works with lifecycle scripts disabled and requires no GitHub connection. Start shortcuts and profile data live outside the npm cache.
@@ -23,9 +23,17 @@ For an npm update, quit the profile from the tray and use `npx artifacts-lab@lat
 
 **Moving from 1.x?** Back up your library and read the [migration guide](docs/migration.md) before running setup. Apps from 1.x need a manual installation and conversion.
 
-**Updating from 2.x?** SDK 2 apps keep working. Choose **Settings → Check for updates → Update & restart**. On older builds, accept **2.3.2** first, then check again for **3.0**. On **2.0.0**, choose **Download update → Quit & open setup → Update → Open Lab**. You can also run the [3.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.0.0) directly after quitting Lab.
+**Updating from 2.x or 3.0?** SDK 2 apps keep working. Choose **Settings → Check for updates → Update & restart**. On older builds, accept **2.3.2** first, then check again for **3.1**. On **2.0.0**, choose **Download update → Quit & open setup → Update → Open Lab**. You can also run the [3.1 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.0) directly after quitting Lab.
 
 When you open an older app from Library or Start, Lab checks it on this PC. Choose **Update & open** if offered to keep using your app with the same data and settings. Choose **Preview first** to try it in Studio. Apps that need a new connection or a manual change offer **Review in Studio**.
+
+## Find out what's using your disk
+
+Open **Library → Examples → Tune my PC**. Choose a folder, review the scan and watch the storage map grow. Drill into a large project, check which outputs can be rebuilt and verify the exact items before moving anything to the Recycle Bin. **History** shows what happened, actual changes to disk space and available restores.
+
+Try **Process Lens** for a Windows process snapshot or **Toolbox** to check installed developer tools. To make your own, ask Studio to “show me how much space each project uses, with a folder picker and a Stop button.” [PC Access](docs/pc-access.md) lets the app package reviewed Windows operations alongside its interface.
+
+**Only run code you trust.** Even an inspection script runs with your Windows account’s rights. Choose **Allow once** for a first run. Installation never grants native execution. [What Tune checks and protects](docs/tune-my-pc.md) · [Permissions](docs/profiles.md)
 
 ## See a development session as it happens
 
@@ -93,6 +101,7 @@ Keep the same environment variable to reopen that library. The importable applic
 
 | Task | Read |
 | --- | --- |
+| Use Windows programs and scripts | [PC Access](docs/pc-access.md), [Tune my PC](docs/tune-my-pc.md), [Work controls](docs/profiles.md#native-code-in-work) |
 | Give an app a local API or a Codex feed | [Programmable apps](docs/programmable-apps.md), [Gateway](docs/gateway.md), [Developer Pulse](docs/developer-pulse.md) |
 | Connect an account, choose a model, understand the bill | [Agents and AI](docs/providers.md) and [services](docs/services.md) |
 | Approve an operation or manage a Work profile | [Profiles and permissions](docs/profiles.md) and [security](SECURITY.md) |
@@ -100,7 +109,7 @@ Keep the same environment variable to reopen that library. The importable applic
 | Build, check and package an app | [Developer guide](docs/sdk.md), [capabilities](docs/reference.md), [types](docs/sdk-v2.d.ts), [gallery](docs/components.md) |
 | Use private data, publish a view or run on a schedule | [Data and composition](docs/data.md) and [automations](docs/automation.md) |
 | Understand and extend the host | [Architecture and adapters](docs/architecture.md) and [machine-readable contracts](docs/catalog.json) |
-| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-3.0.0.md) and [changelog](CHANGELOG.md) |
+| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-3.1.0.md) and [changelog](CHANGELOG.md) |
 
 ## Privacy and licence
 

@@ -10,6 +10,8 @@ Choose the profile in the title bar first. In **Library → Examples**, install 
 
 **A name such as Codex identifies a registration. It does not certify the executable using it.** Local credentials are protected for this Windows user. Software already running with that user's full authority could invoke an approved helper. Keep its scope narrow. Use separate Windows accounts for mutually untrusted software. Personal and Work separate app capabilities, storage, ports, credentials and policy inside Lab. They do not provide OS account separation.
 
+For Windows data, see [Tune's capacity report](pc-access.md#background-and-gateway). This sensitive action has a fixed program, no client arguments and its own native permission per client. Revoking a registration stops its pending PC Access. The Gateway never offers a generic command interface.
+
 ## Try Build Journal
 
 Approve `build.finished`, `build.summary`, `notes.create` and `build.changed` for the command line. In PowerShell, use the generated path and client ID. These examples use the first default registration of this type. If you have more than one, include `--client` with the ID shown in Lab. Replacing a revoked default requires an explicit selection.

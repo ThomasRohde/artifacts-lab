@@ -4,7 +4,8 @@ The editor supplies React, hooks, UI components and the typed global `lab`. Star
 
 | Look up | Reference |
 | --- | --- |
-| Operations, access, effects, billing, examples and recovery | [127 capabilities](reference.md) |
+| Operations, access, effects, billing, examples and recovery | [143 capabilities](reference.md) |
+| Windows scripts, executables and bundled helpers | [PC Access](pc-access.md) and [Tune my PC](tune-my-pc.md) |
 | Signatures including option bags, types, hooks, helpers and UI props | [SDK declarations](sdk-v2.d.ts) |
 | Exact schemas, versions, bounds and availability requirements | [Catalogue JSON](catalog.json) |
 | Interactive examples | **Explorer → Components** and the [47 component recipes](components.md) |

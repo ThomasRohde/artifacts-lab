@@ -1,5 +1,39 @@
 # Windows verification
 
+## 3.1.0 · PC Access and Tune my PC
+
+Windows x64, Node 25.9.0, Electron 45.8.2, 29 December 2026. Run from a checkout with dependencies, Electron and the [Windows build tools](packaging.md). Use a standard Windows user for interactive tests. Keep private measurements, logs, project data and live views out of release assets.
+
+| Journey | Observed result |
+| --- | --- |
+| Studio to installed app | One Personal Codex subscription turn in Studio generated a new PowerShell operation. After source review, the isolated preview required an explicit live test. The installed app then honored a denial independently and returned the same logical processor count as Node after a single approval. No saved permission. |
+| General execution | Windows PowerShell, PowerShell 7, Node, Python and an executable accepted structured Unicode input. A recursive PowerShell app counted 36 files and 1,440,630 bytes with three progress updates. Changed inputs required review. Cancel, timeout, output limits, descendant cleanup and revocation passed. Process Lens and Toolbox needed independent decisions. |
+| Account boundary | In an isolated test Windows showed UAC for one administrator check. The next check ran as a standard user. Neither persisted a grant. Synthetic Work rejected Personal approvals and required an approved app, build, operation, program digest and runtime. No employer policy or machine configuration was changed. |
+| Gateway | A closed Tune installation returned the fixed three-number capacity result only after client and native approval. Extra input, another client and revoked access failed. A read-only query cannot request a PC program. |
+| Measurement | A disposable tree with 124 file entries, 91 directories and 135,614,497 logical bytes matched an independent count. Windows reported 82,245,376 allocated bytes in the sparse-file run. Elapsed time across two runs was 1.52 and 2.30 seconds. The tests cover Unicode, long paths, overlapping roots, a hard link, a junction and locked files. |
+| Cleanup | Recycled and restored 19,922,968 bytes. A separate linked compiler cache left the outside file intact. Changed, locked, redirected, unverified and tracked items were kept. Permanent removal of a separate 8 MiB fixture was verified by checking the filesystem. Available space rose by 8 MiB in one run and about 6.9 MiB in another. Free space measures activity across the drive. |
+| Desktop | Decline, scan, search, drill down, review, recycle, close, reopen, restore, rescan, Windows diagnostics and history passed. A separate npm check operated on a disposable cache only. Startup pause and restore used a synthetic shortcut. The read-only checks covered local drives, CPU, memory, processes, installed software, startup, network and local update information. |
+| Distribution | All nine example apps and the Guide opened from the packaged Windows build. Toolbox ran a supervised Node version check. The release test checks all eleven narration tracks, native helper hashes, the app icon and publisher verification. |
+| Setup | The 3.0.0 update reopened Personal without a second wizard. The 2.3.2 bridge also worked with the new runtime already provisioned. Both retained the old program, installed data and unsent Studio draft, refreshed the Start and taskbar fixtures and left Work unchanged. A silent attempt to replace the registration was refused. |
+
+Run these on a disposable test desktop. The Tune suite exercises actual Windows Recycle Bin and permanent removal on its **own generated fixtures**. It also reads system diagnostics. The independent elevation test requires the operator at the keyboard. Never accept a prompt for an unexpected program.
+
+```powershell
+npm run check
+npm run lint
+npm test
+npm run build
+npm run test:pc:ci
+npm run test:pc
+npm run test:tune
+npm run test:guide
+npm run test:visual
+# Optional, with an operator to review the UAC prompt
+node --import tsx tests/pc-elevation.mjs --uac
+```
+
+[Studio generation](../tests/pc-studio-live.mjs) is an opt-in subscription test and stays out of CI. Review the generated source independently. [Packaging and channel checks](npm-release.md) require the signed Windows build. Windows policies, filesystems, application control and provider availability can differ on other machines.
+
 ## 3.0.0 · Programmable apps
 
 Windows x64, Node 25.9.0, Electron 45.8.2, 29 December 2026. All public examples and the README image use fictional data. Keep hook captures, agent configuration, per-profile databases, test logs and actual observations out of the release.

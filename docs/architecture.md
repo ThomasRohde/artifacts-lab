@@ -4,9 +4,11 @@ An app describes a capability such as reading calendar events. The host chooses 
 
 ## Providing a capability
 
+An optional [PC Access adapter](../src/core/pc.ts) validates named operations and binds an approval to an exact build, executable, arguments, helpers and context. [LabPc.exe](../packaging/WindowsPc.cs) starts a supervised job with private streams. The guest renderer never gets Node access. A user who approves native code trusts it with their Windows account. [Decision 004](decisions/0004-pc-access.md) describes the boundary and [the SDK guide](pc-access.md) covers authoring.
+
 [The Gateway](gateway.md) routes a request in the opposite direction. A reviewed app declares typed storage operations in the [manifest](programmable-apps.md). Installation records a stable app ID and the normalized declaration. The active profile owns one registry, event store, authenticated pipe and optional loopback listener. CLI, MCP, HTTP, hooks and cross-app requests enter the [same router](../src/gateway/router.ts). Transport adapters cannot ask the host to run arbitrary code.
 
-The broker verifies the credential, profile policy, installed declaration fingerprint, requested version, operation, grant, optional checkout and service state. A read can select only a declared source. Larger analytic reads run on demand in a bounded read-only worker. A write commits the receipt and derived notices together. No app needs a hidden Electron window. A closed window, suspended service, revoked client, disabled interface and missing host have distinct recovery paths. [Decision 003](decisions/0003-programmable-apps.md) records the alternatives.
+The broker verifies the credential, profile policy, installed declaration fingerprint, requested version, operation, grant, optional checkout and service state. A read can select only a declared source. Larger analytic reads run on demand in a bounded read-only worker. A storage write commits the receipt and derived notices together. A declared native action uses a second, client-specific Windows approval. Native effects are outside the storage transaction and cannot be rolled back by the Gateway. No app needs a hidden Electron window. A closed window, suspended service, revoked client, disabled interface and missing host have distinct recovery paths. [Decision 003](decisions/0003-programmable-apps.md) records the alternatives.
 
 ## Activity and attention
 

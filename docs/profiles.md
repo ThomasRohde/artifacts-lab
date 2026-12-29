@@ -37,6 +37,10 @@ Turn on **Offer YOLO mode** to make it available. Enabling it requires a second,
 
 Check **Connections** for accounts, linked apps and shared content. Revoke a reader or withdraw a snapshot there. To retire a service, disconnect it and remove any saved credentials. Also review any data that was copied to an app, a publication or an external destination earlier. In-progress local requests are cancelled where possible. A previously delivered external action may still complete.
 
+## Native approvals
+
+In **Permissions**, inspect the Windows program, scope, runtime and recent decisions. Revoke a single operation to change its scope on the next request, or turn off PC Access to clear the app’s native grants and stop active PC jobs. An app update invalidates remembered native grants for its previous build. Preview and installed decisions are separate. **YOLO** has an additional, explicit Personal opt-in for native programs in the current window. Read [PC Access](pc-access.md) before enabling it.
+
 ## Data retention
 
 **Local data & policy** shows the storage location. In Personal choose 30, 60, 90 or 365 days for automatic history and 7, 14, 30 or 90 days for unused previews. Cleanup runs on launch. Current installed data, manual saves, protected upgrade originals and the previous release have separate protection. Review [backup and recovery](migration.md) before deleting a project.
@@ -69,6 +73,30 @@ The Work Copilot integration uses `Work\Copilot` for its base, `Work\Account` fo
 The Gateway starts disabled. Each profile has its own registrations, Windows helper, pipe, optional loopback instance, protected retry files and local history. Registrations use install IDs and contract fingerprints. Changing profiles never moves a client. A repository hook names its originating profile explicitly. Open that profile's **Connections → Gateway** to review access.
 
 Work starts with no allowed Gateway clients. See the [example policy](enterprise.md#local-development-activity) for the client type, repository, collection, operation, retention and transport limits. Enabling one app's query leaves unrelated apps and the agent's own MCP tools unchanged. Work never enables Gateway YOLO. A user cannot widen a machine policy in the app.
+
+## Native code in Work
+
+PC Access starts disabled. A managed Work installation can enable reviewed named programs with the optional `pc` property of its existing machine policy. This example deliberately grants nothing. Configure through the organization’s normal change process.
+
+```json
+{
+  "pc": {
+    "enabled": false,
+    "applications": [],
+    "elevated": false,
+    "background": false,
+    "locations": [],
+    "audit": "minimal",
+    "retentionDays": 7
+  }
+}
+```
+
+To allow a build, the administrator must enable PC Access and provide a matching entry in `applications`. Each entry has an `app` UUID, a full installed build `hash`, a list of named `operations`, approved `runtimes` and an `executables` array of lowercase SHA-256 digests of the resolved Windows programs. Use separate entries for different combinations. Verify source and digests independently. Pinning an interpreter alone cannot restrict the script it runs. The app ID and hash must match too. Plan for reapproval when the app or interpreter updates. Review the [policy schema](../src/core/pc-spec.ts).
+
+Work never grants PC YOLO, inline programs or the Personal native picker. The ordinary policy and separate PC switches must both permit background execution. Elevation also requires a fresh Windows decision. A nonempty `locations` restriction denies all current PC programs. Programs run as the user, and the host cannot establish an enforceable directory boundary for general programs. An empty list means no path confinement. Keep PC Access disabled if process isolation, network limits or file access controls are required and the organization has not independently enforced them.
+
+Recent native history is capped at 500 operations per profile. Personal keeps up to 30 days. Work allows 1–90 days, default 7. Summary records contain an app ID, operation, runtime, timing, outcome, execution context and elevation. Minimal mode replaces operation and runtime with generic labels. This concerns the broker’s native history. App-owned records, Windows event logs, developer source and ordinary Activity have separate lifetimes. Native processes can reach anything readable by the Windows account, including other same-user profile files. Use separate Windows identities where that would be unacceptable.
 
 ## Protection limits
 

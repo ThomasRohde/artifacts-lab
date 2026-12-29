@@ -2,6 +2,8 @@
 
 Closing an app closes its renderer. Its approved automations can continue. Closing the Lab window leaves the profile in the tray. **Quit** from the tray stops that host, its windows and its automations. Nothing runs while Lab is fully exited. No Windows service is installed.
 
+Named PC Access operations can take part in an approved workflow when the app and the operation both permit background use. They require a separate native approval. A foreground permission cannot authorize a schedule. Keep the workflow deadlines below in mind. See [PC Access](pc-access.md#background-and-gateway).
+
 ## Try it without sending anything
 
 1. Install a background-capable app such as [Morning Brief](applications.md). Use the fictional editorial snapshot. Open **Schedule**, choose a time and leave external AI and optional publication off. Select **Schedule delivery**. Check the proposed steps before accepting.
