@@ -9,7 +9,7 @@ import {failure,fingerprint} from './store'
 
 export function mcpChannel(router:Router,r:Registration,socket:Socket,send:(value:unknown)=>void){
  const server=new Server({name:'artifacts-lab',version:'3.0.0'},{capabilities:{tools:{listChanged:true},resources:{listChanged:true,subscribe:true}}})
- const subscriptions=new Set<string>()
+ const subscriptions=new Map<string,()=>void>()
  const map=()=>router.list(r).flatMap(app=>app.capabilities.map(c=>{
  const suffix=fingerprint([app.id,c.name,c.version]).slice(0,12)
  const key='lab_'+c.name.replace(/[^A-Za-z0-9_]/g,'_').slice(0,36)+'_v'+c.version+'_'+suffix
@@ -66,9 +66,9 @@ export function mcpChannel(router:Router,r:Registration,socket:Socket,send:(valu
  server.setRequestHandler(SubscribeRequestSchema,async req=>{
  const {app,cap,uri}=find(req.params.uri)
  if(!r.grants.some(g=>g.app===app&&g.name===cap.name&&g.mode==='always'))throw new McpError(ErrorCode.InvalidRequest,'A subscription requires standing access.')
- subscriptions.add(uri);return {}
+ if(!subscriptions.has(uri))subscriptions.set(uri,router.follow(r.id,app,cap.name));return {}
  })
- server.setRequestHandler(UnsubscribeRequestSchema,async req=>{subscriptions.delete(req.params.uri);return {}})
+ server.setRequestHandler(UnsubscribeRequestSchema,async req=>{subscriptions.get(req.params.uri)?.();subscriptions.delete(req.params.uri);return {}})
  const waiting=new Set<string>()
  let timer:ReturnType<typeof setTimeout>|undefined
  const changes=(app:string)=>{
@@ -83,7 +83,7 @@ export function mcpChannel(router:Router,r:Registration,socket:Socket,send:(valu
  }
  router.listeners.add(changes)
  const transport:Transport={async start(){},async send(value){send(value)},async close(){socket.end()}}
- socket.once('close',()=>{if(timer)clearTimeout(timer);router.listeners.delete(changes);transport.onclose?.()})
+ socket.once('close',()=>{if(timer)clearTimeout(timer);for(const stop of subscriptions.values())stop();router.listeners.delete(changes);transport.onclose?.()})
  void server.connect(transport).catch(()=>socket.destroy())
  return (value:unknown)=>{
  safeJSON(value,524288)

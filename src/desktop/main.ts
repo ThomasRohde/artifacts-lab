@@ -86,6 +86,7 @@ else {
   app.on('second-instance', (_e, argv, _cwd, data) => {
     const d = data as typeof request
     if (d?.profile !== profile) return
+    if (argv.includes('--lab-gateway-wake')) return
     if (d.version !== request.version || Boolean(d.npm) !== npm) {
       launchReceipt(d.receipt, 'conflict')
       conflict = true
@@ -117,6 +118,7 @@ else {
   app.on('before-quit', () => {
     if (lab) {
       lab.closing = true
+      lab.external.close()
       lab.notices.close()
       lab.broker.flows.shutdown()
       lab.studio.pauseAll()
@@ -206,12 +208,16 @@ else {
           },
         )
       })
-      if (!queued && process.argv.includes('--lab-login') && !policy.background) {
+      if (!queued && (process.argv.includes('--lab-login')||process.argv.includes('--lab-gateway-wake')) && !policy.background) {
         app.quit()
         return
       }
       tray = new Tray(join(__dirname, 'icons', 'lab.ico'))
       lab = new Lab(policy, notifier(tray, profile, !!testRoot, npm), isolatedRoot, npm)
+      if(process.argv.includes('--lab-gateway-wake')&&(!lab.broker.gateway.router.settings.wake||!lab.broker.gateway.router.settings.enabled||npm)){
+        app.quit()
+        return
+      }
       tray.on('click', () => lab.open())
       let signature = ''
       lab.onIssues = (issues) => {

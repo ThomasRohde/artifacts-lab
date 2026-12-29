@@ -459,19 +459,20 @@ export function Permissions({ p }: { p: Project }) {
     </div>
   )
 }
-export function Connections({ permissions, services }: { permissions: boolean; services: boolean }) {
+import { GatewayPanel } from './Gateway'
+export function Connections({ permissions, services,gateway }: { permissions: boolean; services: boolean;gateway?:string }) {
   const { s, pop } = useLab(),
-    [tab, pick] = useState(permissions ? 'Permissions' : services ? 'Services' : 'Agents')
+    [tab, pick] = useState(gateway?'Gateway':permissions ? 'Permissions' : services ? 'Services' : 'Agents')
   return (
     <main className="scroll">
       <div className="page manage">
         <Heading title="Connections">
-          <button className="secondary" disabled={s.discovering} onClick={() => call('refresh', null)}>
+          {tab!=='Gateway'&&<button className="secondary" disabled={s.discovering} onClick={() => call('refresh', null)}>
             {s.discovering ? <Spin /> : <RefreshCw />}Refresh
-          </button>
+          </button>}
         </Heading>
         <div className="tabs">
-          {['Agents', 'Services', 'Permissions', 'Sharing'].map((t) => (
+          {['Agents', 'Services', 'Gateway','Permissions', 'Sharing'].map((t) => (
             <button key={t} aria-pressed={tab === t} onClick={() => pick(t)}>
               {t}
             </button>
@@ -491,7 +492,7 @@ export function Connections({ permissions, services }: { permissions: boolean; s
           <ServiceHub>
             <Servers />
           </ServiceHub>
-        ) : tab === 'Permissions' ? (
+        ) : tab==='Gateway'?<GatewayPanel initial={gateway}/>:tab === 'Permissions' ? (
           available(s).length ? (
             available(s).map((p) => (
               <div className="row" key={p.id}>

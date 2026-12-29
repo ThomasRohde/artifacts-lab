@@ -11,7 +11,7 @@ export class GatewayAdapter{
  readonly router:Router
  private preview?:Router
  private pending=new Map<string,ReturnType<typeof setTimeout>>()
- private watching=new Map<string,{request:Request;owner:string;topic:string;hash:string;cursor:number}>()
+ private watching=new Map<string,{request:Request;owner:string;topic:string;hash:string;cursor:number;dispose:()=>void}>()
  constructor(readonly env:Environment){
  this.router=new Router(env.db)
  this.router.listeners.add(app=>this.changed(app,'installed'))
@@ -21,6 +21,7 @@ export class GatewayAdapter{
  this.preview=undefined
  for(const handle of this.pending.values())clearTimeout(handle)
  this.pending.clear()
+ for(const item of this.watching.values())item.dispose()
  this.watching.clear()
  }
  private changed(app:string,scope:'preview'|'installed'){
@@ -36,12 +37,12 @@ export class GatewayAdapter{
  try{
  const s=this.router.service(owner),c=s.spec.capabilities.find(x=>x.name===topic&&x.kind==='topic')
  if(!c||s.fingerprint!==hash||!r.host.allowed(r.caller.appId,r.action!)||this.env.db.get('project',r.caller.appId)?.installed?.hash!==r.caller.hash){
- this.watching.delete(id);continue
+ entry.dispose();this.watching.delete(id);continue
  }
  if(this.router.state(s)!=='available'||!this.router.allowed('artifact'))continue
  const page=this.router.store.since(s,c,entry.cursor)
  if(page.items.length){entry.cursor=page.cursor;this.env.hooks.event?.(r.caller.appId,'installed','gateway:'+topic)}
- }catch{this.watching.delete(id)}
+ }catch{entry.dispose();this.watching.delete(id)}
  }
  },100))
  }
@@ -87,8 +88,12 @@ export class GatewayAdapter{
  if(q.op==='subscribe'&&r.action&&r.host.allowed(r.caller.appId,r.action)){
  const key=r.caller.appId+':'+r.action
  if(!this.watching.has(key)&&this.watching.size>=256)stop('LIMIT')
- this.watching.set(key,{request:r,owner:s.id,topic:c.name,hash:s.fingerprint,cursor:(value as {cursor:number}).cursor})
- r.caller.session?.addEventListener('abort',()=>{if(this.watching.get(key)?.request===r)this.watching.delete(key)},{once:true})
+ this.watching.get(key)?.dispose()
+ const session=r.caller.session
+ const abort=()=>{const v=this.watching.get(key);if(v?.request===r){v.dispose();this.watching.delete(key)}}
+ const dispose=()=>session?.removeEventListener('abort',abort)
+ this.watching.set(key,{request:r,owner:s.id,topic:c.name,hash:s.fingerprint,cursor:(value as {cursor:number}).cursor,dispose})
+ session?.addEventListener('abort',abort,{once:true})
  }
  return value
  }
@@ -97,6 +102,12 @@ export class GatewayAdapter{
  const spec=r.manifest.gateway
  const id=r.contract.id.slice('gateway.'.length)
  const {name,input,id:eventId,version,correlation}=r.input
+ if(id==='unfollow'){
+ if(!simulation)for(const [id,v] of this.watching){
+ if(v.request.caller.appId===app&&v.owner===r.input.provider&&v.topic===name){v.dispose();this.watching.delete(id)}
+ }
+ return null
+ }
  if(id==='discover'){
  if(simulation||!this.router.allowed('artifact')||!this.router.settings.enabled)return []
  this.router.sync()
@@ -123,7 +134,8 @@ export class GatewayAdapter{
  if(!source)stop('UNSUPPORTED','Choose a declared record stream.')
  const read:Capability={name:'history',kind:'query',handler:'list',title:'Private records',description:'Read this stream',source:source.name,version:1,sensitivity:'private',discoverable:false}
  validate(inputOf(read),input||{})
- return router.store.read(s,read,input||{})
+ router.limit('owner:'+app)
+ return router.read(s,read,input||{},undefined,r.caller.signal)
  }
  const op=({query:'query',action:'invoke',emit:'emit',publish:'publish'} as Record<string,Command['op']>)[id]
  return router.owner(app,{op,name,input,version,meta:{id:eventId,correlation}},r.caller.signal)

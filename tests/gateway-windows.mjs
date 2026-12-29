@@ -135,3 +135,29 @@ test('repository integration preserves existing hooks, minimizes sensitive input
  assert.equal(await call(host.exe,args,{...next,tool_use_id:'call-3'}),'')
  assert.equal(router.owner(app,{op:'query',name:'summary'}).count,2)
 })
+
+test('simultaneous live Windows pipes and HTTP listeners keep identical app names isolated',async t=>{
+ const p=fixture(),w=fixture('Work',JSON.stringify({background:true,gateway:{clients:['cli','http'],http:true,capabilities:['activity','events'],collection:true}}))
+ t.after(p.close);t.after(w.close)
+ const activate=async(f,profile)=>{
+ const a=f.client('cli',['activity','events']),b=f.client('http',['events'])
+ await f.host.provision(a);await f.host.provision(b);await f.http.open()
+ const run=(args,input)=>call(f.host.exe,['--profile',profile,'--json',...args],input).then(JSON.parse)
+ return {a,run}
+ }
+ const [a,b]=await Promise.all([activate(p,'Personal'),activate(w,'Work')])
+ assert.notEqual(p.host.name,w.host.name)
+ assert.notEqual(p.http.port,w.http.port)
+ await Promise.all([a.run(['emit',p.app,'activity','--stdin'],{...tool,session:'p'}),b.run(['emit',w.app,'activity','--stdin'],{...tool,session:'w'})])
+ for(const via of [[],['--http']]){
+ const query=['query','observatory','events',...via]
+ assert.deepEqual((await a.run(query)).items.map(v=>v.data.session),['p'])
+ assert.deepEqual((await b.run(query)).items.map(v=>v.data.session),['w'])
+ }
+ await assert.rejects(a.run(['query',w.app,'events']))
+ await assert.rejects(b.run(['query',p.app,'events']))
+ await assert.rejects(b.run(['apps','--client',a.a.id]))
+ await assert.rejects(a.run(['apps','--client',b.a.id]))
+ await assert.rejects(call(w.host.exe,['apps','--profile','Personal']))
+ await assert.rejects(w.host.provision(w.client('mcp',['events'])))
+})

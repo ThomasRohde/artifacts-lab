@@ -58,6 +58,29 @@ static partial class LabGateway {
  if(!Regex.IsMatch(pipe,@"^ArtifactsLab-[a-f0-9]{32}\z"))throw new InvalidDataException();
  key=ProtectedData.Unprotect(Convert.FromBase64String(Get(registration,"credential")),Bytes(profile+"|"+client),DataProtectionScope.CurrentUser);
  }
+ // Wake is an installer-only, per-profile opt-in. The executable contains
+ // Electron's integrity record for app.asar. Only a fixed version directory,
+ // executable name and command line may be launched, never a client-supplied path.
+ static bool Wake(){
+ if(hook||kind!="cli"&&kind!="mcp")return false;
+ var wake=Child(registration,"wake");
+ var build=Get(wake,"build");var sha=Get(wake,"sha");var expiry=Get(wake,"expires");
+ long expires;
+ if(!Regex.IsMatch(build,@"^\d+\.\d+\.\d+-[a-f0-9]{12}\z")||!long.TryParse(expiry,out expires)||expires!=0&&Now()>=expires)return false;
+ if(!Equal(Sign("wake|"+profile+"|"+client+"|"+pipe+"|"+build+"|"+sha+"|"+expiry),Get(wake,"proof")))return false;
+ var isolated=Environment.GetEnvironmentVariable("ARTIFACTS_LAB_TEST_ROOT");
+ var program=String.IsNullOrEmpty(isolated)?Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData):isolated;
+ var dir=Path.Combine(program,"Programs","Artifacts Lab","Versions",build);
+ var exe=Path.Combine(dir,"Artifacts Lab.exe");
+ if(!File.Exists(exe)||(File.GetAttributes(exe)&FileAttributes.ReparsePoint)!=0||(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return false;
+ using(var fileStream=File.Open(exe,FileMode.Open,FileAccess.Read,FileShare.Read))
+ using(var digest=SHA256.Create()){
+ if(!Equal(sha,BitConverter.ToString(digest.ComputeHash(fileStream)).Replace("-","").ToLowerInvariant()))return false;
+ using(var p=Process.Start(new ProcessStartInfo(exe,"--lab-profile="+profile+" --lab-background --lab-gateway-wake"){
+ UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=dir
+ })){return p!=null;}
+ }
+ }
  sealed class Channel:IDisposable {
  public NamedPipeClientStream Wire;
  public StreamReader Reader;
@@ -65,7 +88,11 @@ static partial class LabGateway {
  public Channel(int ms){
  Wire=new NamedPipeClientStream(".",pipe,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification);
  try{
- Wire.Connect(ms);
+ try{Wire.Connect(ms);}
+ catch(TimeoutException){
+ if(!Wake())throw;
+ Wire.Connect(timeout);
+ }
  Reader=new StreamReader(Wire,Utf8,false,4096,true);
  Writer=new StreamWriter(Wire,Utf8,4096,true){NewLine="\n",AutoFlush=true};
  string nonce=Id();

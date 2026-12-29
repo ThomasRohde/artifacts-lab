@@ -44,6 +44,7 @@ function App() {
     [page, setPage] = useState<Page>('Library'),
     [focus, focusOn] = useState<{ target?: string; key: number }>({ key: 0 }),
     [services, showServices] = useState(false),
+    [gateway,showGateway]=useState<string>(),
     [permissions, showPermissions] = useState(false),
     [current, pick] = useState(''),
     [panel, setPanel] = useState<Panel>()
@@ -90,11 +91,12 @@ function App() {
       showPermissions(
         next === 'Connections' && (dialog === 'permissions' || dialog === 'permissionsList'),
       )
+      showGateway(next==='Connections'&&dialog==='gateway'?id||'*':undefined)
       showServices(next === 'Connections' && dialog === 'services')
       const link =
         dialog?.startsWith('issue:') || dialog?.startsWith('flow:') || dialog?.startsWith('history:')
       focusOn((x) => ({ target: link ? dialog : undefined, key: x.key + 1 }))
-      pop(link || dialog === 'permissionsList' || dialog === 'services' ? undefined : dialog, id)
+      pop(link || dialog==='gateway'||dialog === 'permissionsList' || dialog === 'services' ? undefined : dialog, id)
     },
     [pop],
   )
@@ -308,7 +310,8 @@ function App() {
             <Explorer />
           ) : page === 'Connections' ? (
             <Connections
-              key={permissions ? 'permissions' : services ? 'services' : 'connections'}
+              key={gateway||(permissions ? 'permissions' : services ? 'services' : 'connections')}
+              gateway={gateway}
               permissions={permissions}
               services={services}
             />

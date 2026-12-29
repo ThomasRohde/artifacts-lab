@@ -11,6 +11,7 @@ import {
   Settings2,
   X,
   Import,
+  Blocks,
   Pin,
   ArrowUpRight,
   PanelTop,
@@ -471,11 +472,12 @@ function HeadingRow({
   find: (e: KeyboardEvent<HTMLInputElement>) => void
   any: boolean
 }) {
-  const { s, go } = useLab()
+  const { s, go,pop } = useLab()
   return (
     <div className="heading">
       <h1>Library</h1>
       <div className="grow" />
+      {s.policy.localPackages && <button className="secondary gw-examples" onClick={()=>pop('examples')}><Blocks size={15}/> Examples</button>}
       {any && s.policy.localPackages && (
         <Glyph
           icon={Import}

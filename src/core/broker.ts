@@ -791,6 +791,9 @@ export class Broker {
     // Keep an early selection failure separate from a failure *after*
     // binding to a specific physical endpoint, file grant or account.
     const trace = (code?: ActivityFacts['code']) => {
+      // Gateway maintains a bounded per-client audit and a single Activity
+      // rollup. Refreshing a dashboard must never journal each chart read.
+      if (!code && /^gateway\.(query|history|inspect|discover|action|publish|emit|consume|resetPreview)$/.test(id))return
       const i = r.input
       const requestedScope = opaque(
         c.workflow,

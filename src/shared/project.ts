@@ -17,6 +17,7 @@ export const icons = [
   'sun',
   'pencil',
   'pulse',
+  'trace',
   'coffee',
   'book',
   'bolt',

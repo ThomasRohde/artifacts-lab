@@ -6,6 +6,7 @@ export type ActivitySource =
   | 'permission'
   | 'studio'
   | 'queue'
+  | 'gateway'
   | 'build'
   | 'flow'
   | 'app'
@@ -33,6 +34,9 @@ export type ActivityFacts = {
   selection?: string
   session?: string
   report?: ReportReason
+  gateway?: 'hooks'|'queue'|'endpoint'|'aggregate'
+  delivered?:number
+  repositories?:number
   flow?: string
   run?: string
   task?: string
@@ -72,6 +76,7 @@ export type IssueAction =
   | 'View in Studio'
   | 'Review request'
   | 'Review queue'
+  | 'Review Gateway'
   | 'Review'
   | 'Open Library'
   | 'Diagnostics'

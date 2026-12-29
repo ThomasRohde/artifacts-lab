@@ -1,0 +1,143 @@
+{
+  "sdkVersion": 2,
+  "name": "Build Journal",
+  "description": "A shared build log and release notebook. Follow a tool stream from another installed app with your permission.",
+  "icon": "notebook",
+  "tone": "copper",
+  "dataVersion": 1,
+  "checks": [
+    ".journal",
+    "main",
+    "header"
+  ],
+  "capabilities": {
+    "required": [
+      "gateway.query",
+      "gateway.action"
+    ],
+    "optional": [
+      "gateway.discover",
+      "gateway.consume",
+      "gateway.unfollow"
+    ]
+  },
+  "gateway": {
+    "version": 1,
+    "background": true,
+    "maxEvents": 10000,
+    "retentionDays": 90,
+    "capabilities": [
+      {
+        "kind": "event",
+        "name": "build.finished",
+        "title": "Record build",
+        "description": "Receive a build label and its outcome.",
+        "handler": "append",
+        "version": 1,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "success",
+                "failure"
+              ]
+            }
+          },
+          "required": [
+            "label",
+            "outcome"
+          ],
+          "additionalProperties": false
+        },
+        "notify": [
+          {
+            "topic": "build.changed"
+          }
+        ]
+      },
+      {
+        "kind": "topic",
+        "name": "build.changed",
+        "title": "New build",
+        "description": "Receive a pointer when a new build is saved.",
+        "handler": "publish",
+        "version": 1,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "maxLength": 48
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "source",
+            "sequence"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "kind": "query",
+        "name": "build.summary",
+        "title": "Build summary",
+        "description": "Count builds and reported outcomes.",
+        "handler": "summary",
+        "version": 1,
+        "source": "build.finished"
+      },
+      {
+        "kind": "query",
+        "name": "build.list",
+        "title": "Recent builds",
+        "description": "List recent build labels and outcomes.",
+        "handler": "list",
+        "version": 1,
+        "source": "build.finished"
+      },
+      {
+        "kind": "action",
+        "name": "notes.create",
+        "title": "Add a note",
+        "description": "Save a short note for a future release.",
+        "handler": "append",
+        "version": 1,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 320
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "kind": "query",
+        "name": "notes.list",
+        "title": "Release notes",
+        "description": "Read the latest notes in this journal.",
+        "handler": "list",
+        "version": 1,
+        "source": "notes.create",
+        "sensitivity": "sensitive"
+      }
+    ]
+  }
+}

@@ -60,6 +60,7 @@ export class Loopback {
  this.nonce.clear();this.port=0
  if(existsSync(this.endpoint))unlinkSync(this.endpoint)
  }
+ connected(id:string){return [...this.sessions.values()].filter(x=>x===id).length}
  get streams(){return this.sessions.size}
  private async handle(req:IncomingMessage,res:ServerResponse){
  const router=this.host.router
@@ -86,10 +87,11 @@ export class Loopback {
  let size=0
  req.setTimeout(8000,()=>req.destroy())
  for await(const piece of req){size+=piece.length;if(size>524288)fail('LIMIT','Request too large.');pieces.push(piece)}
+ req.setTimeout(0)
  const body=Buffer.concat(pieces)
  const digest=createHash('sha256').update(body).digest('hex')
  const expected=mac(key,[router.policy.profile,this.generation,method,path,time,salt,digest].join('|'))
- if(!same(proof,expected)||this.nonce.has(id+salt))fail('DENIED','Request authentication failed.')
+ if(Math.abs(Date.now()-Number(time))>30000||!same(proof,expected)||this.nonce.has(id+salt))fail('DENIED','Request authentication failed.')
  const now=Date.now()
  for(const [k,v] of this.nonce){if(v>=now)break;this.nonce.delete(k)}
  if(this.nonce.size>=12000)fail('BUSY','Try again later.')
@@ -152,11 +154,12 @@ export class Loopback {
  },100)
  }
  router.listeners.add(changed)
+ const untrack=router.follow(r.id,app,q.name!)
  const heartbeat=setInterval(()=>{
  try{router.current(r);if(router.state(router.service(app))!=='available'||res.writableLength>1048576)throw Error();res.write(': connected\n\n')}
  catch{res.end()}
  },15000)
- res.once('close',()=>{clearInterval(heartbeat);if(busy)clearTimeout(busy);router.listeners.delete(changed)})
+ res.once('close',()=>{untrack();clearInterval(heartbeat);if(busy)clearTimeout(busy);router.listeners.delete(changed)})
  push(initial);changed(app)
  }
 }

@@ -91,12 +91,14 @@ export async function assemble() {
   mkdirSync(dist)
   for (const f of [
     'main.cjs',
+    'gateway-reader.cjs',
     'native.json',
     'preload.cjs',
     'guest-preload.cjs',
     'ui',
     'icons',
     'lab.d.ts',
+    'examples.json',
     'data.d.ts',
     'sharing.d.ts',
     'ui.d.ts',

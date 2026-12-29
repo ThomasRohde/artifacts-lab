@@ -1,3 +1,4 @@
+import { ExampleShelf, Trial, ServiceReview } from './Gateway'
 import { Original, OpenUpgrade } from './Migration'
 import { scenarios } from '../contracts/basics'
 import { InstallDisclosure } from './Published'
@@ -199,6 +200,8 @@ function AppMenu({ p }: { p: Project }) {
             <PencilLine />
             Edit in Studio<kbd>Ctrl E</kbd>
           </button>
+          {p.installed?.manifest.gateway&&<button onClick={()=>go('Connections',id,'gateway')}><ArrowRightLeft/>Gateway access</button>}
+          {p.manifest.gateway&&<button onClick={()=>pop('trial',id)}><Play/>Test service</button>}
           {p.installed && (
             <button
               onClick={() => {
@@ -299,6 +302,7 @@ function Install({ p }: { p: Project }) {
           </div>
         )}
         <InstallDisclosure p={p} />
+        <ServiceReview p={p}/>
         <label className="check">
           <input type="checkbox" checked={desktop} onChange={(e) => toggle(e.target.checked)} />
           Add a desktop shortcut
@@ -626,6 +630,7 @@ export function Dialogs() {
   if (!panel) return null
   const { name, id, version, media, before } = panel
   const p = s.projects.find((x) => x.id === id && !x.archived)
+  if(name==='examples')return <ExampleShelf/>
   if (name === 'profile')
     return (
       <Modal title="Choose profile">
@@ -678,6 +683,7 @@ export function Dialogs() {
   }
   if (media) return <Photo m={media} before={before} />
   if (!p || !id) return null
+  if(name==='trial')return <Trial p={p}/>
   if (name === 'menu') return <AppMenu p={p} />
   if (name === 'openUpgrade' && p.upgrade && p.installed) return <OpenUpgrade p={p} />
   if (name === 'install') return <Install p={p} />

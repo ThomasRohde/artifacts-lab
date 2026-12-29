@@ -46,8 +46,10 @@ export class PipeHost {
  private sockets=new Map<Socket,string>()
  private draining=new Set<string>()
  private cleanups=new Set<()=>void>()
+ wake?:{build:string;sha:string}
  private installed=false
  private tick?:ReturnType<typeof setInterval>
+ heartbeat=()=>{}
  private closed=false
  public mcp?:(r:Registration,s:Socket,send:(value:unknown)=>void)=>(value:unknown)=>void
  public otherClose?:(id?:string)=>void
@@ -65,7 +67,19 @@ export class PipeHost {
  const exe=readFileSync(this.binary())
  localFolder(this.root)
  regular(this.exe)
- if(!existsSync(this.exe)||!readFileSync(this.exe).equals(exe))replace(this.exe,exe)
+ if(!existsSync(this.exe)||!readFileSync(this.exe).equals(exe)){
+ // An older MCP process can still hold its image open. Keep the public path stable.
+ try{replace(this.exe,exe)}catch(e){
+ if(!existsSync(this.exe))throw e
+ const prior=this.exe+'.'+uid()+'.old'
+ renameSync(this.exe,prior)
+ try{replace(this.exe,exe)}catch(error){renameSync(prior,this.exe);throw error}
+ }
+ }
+ for(const name of readdirSync(this.root))if(/^LabGateway\.exe\.[0-9a-f]{32}\.old$/.test(name)){
+ const file=join(this.root,name)
+ try{regular(file);unlinkSync(file)}catch{/* in use until a client disconnects */}
+ }
  replace(join(this.root,'profile.json'),JSON.stringify({profile:this.router.policy.profile}))
  this.router.store.set('pipe',this.name)
  this.installed=true
@@ -92,7 +106,7 @@ export class PipeHost {
  fail('UNAVAILABLE','The profile endpoint is busy. Restart this profile.')
  }
  server.on('error',()=>this.stop())
- this.tick=setInterval(()=>{this.router.sync();this.router.flush();this.drainPending()},10000)
+ this.tick=setInterval(()=>{this.router.maintenance();this.router.sync();this.router.flush();this.drainPending();this.heartbeat()},10000)
  this.tick.unref()
  this.drainPending()
  }
@@ -106,9 +120,14 @@ export class PipeHost {
  }
  close(){this.closed=true;this.stop()}
  private file(id:string){return join(this.root,hex.parse(id)+'.json')}
- private record(r:Registration,credential:string){
+ private record(r:Registration,credential:string,key=this.keys.get(r.id)){
  const target=r.grants[0]
- return JSON.stringify({id:r.id,type:r.type,pipe:this.name,profile:this.router.policy.profile,credential,
+ let wake:unknown
+ if(key&&this.wake&&this.router.settings.enabled&&this.router.settings.wake&&this.router.policy.background&&this.router.allowed(r.type)&&r.enabled&&(r.type==='cli'||r.type==='mcp')&&r.grants.some(g=>this.router.permitted(r,g))){
+ const {build,sha}=this.wake,expires=String(r.expires||0)
+ wake={build,sha,expires,proof:mac(key,['wake',this.router.policy.profile,r.id,this.name,build,sha,expires].join('|'))}
+ }
+ return JSON.stringify({id:r.id,type:r.type,pipe:this.name,profile:this.router.policy.profile,credential,wake,
   ...(r.type==='repository'?{app:target.app,name:target.name,version:target.version,agent:r.agent,directory:r.directory,excluded:r.excluded,files:r.files,paused:!r.enabled||!this.router.settings.enabled||this.router.settings.paused.includes(target.app)||!this.router.allowed(r.type)||!this.router.permitted(r,target)}:{})})
  }
  async provision(r:Registration){
@@ -120,7 +139,7 @@ export class PipeHost {
  r.sealed=await this.cipher.seal(secret.toString('base64'))
  this.router.register(r)
  try{
- writeFileSync(this.file(id),this.record(r,credential),{flag:'wx'})
+ writeFileSync(this.file(id),this.record(r,credential,secret),{flag:'wx'})
  this.keys.set(id,secret)
  if(r.type!=='repository'){
  const path=join(this.root,r.type+'.default')
@@ -215,7 +234,8 @@ export class PipeHost {
  }catch(e){send({error:failure(e)});socket.end()}
  },100)
  }
- unsubscribe=()=>{if(timer)clearTimeout(timer);this.router.listeners.delete(deliver)}
+ const untrack=this.router.follow(client.id,service.id,parsed.name!)
+ unsubscribe=()=>{untrack();if(timer)clearTimeout(timer);this.router.listeners.delete(deliver)}
  this.router.listeners.add(deliver);deliver(service.id)
  }
  }catch(e){send({error:failure(e)})}

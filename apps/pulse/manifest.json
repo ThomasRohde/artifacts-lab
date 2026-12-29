@@ -1,0 +1,444 @@
+{
+  "sdkVersion": 2,
+  "name": "Developer Pulse",
+  "description": "See agent sessions, tool performance and failures across your repositories. Connect individual Git checkouts on this PC.",
+  "icon": "trace",
+  "tone": "charcoal",
+  "dataVersion": 1,
+  "checks": [
+    ".pulse",
+    "main",
+    "nav"
+  ],
+  "capabilities": {
+    "required": [
+      "gateway.query",
+      "gateway.inspect",
+      "gateway.history"
+    ],
+    "optional": [
+      "gateway.configure",
+      "gateway.action",
+      "gateway.publish"
+    ]
+  },
+  "gateway": {
+    "version": 1,
+    "background": true,
+    "retentionDays": 180,
+    "maxEvents": 160000,
+    "capabilities": [
+      {
+        "kind": "event",
+        "name": "development.event",
+        "version": 1,
+        "title": "Development activity",
+        "description": "Receive one minimized lifecycle observation from a connected producer.",
+        "handler": "append",
+        "preset": "development",
+        "notify": [
+          {
+            "topic": "session.started",
+            "when": [
+              {
+                "field": "phase",
+                "equals": "SessionStart"
+              }
+            ]
+          },
+          {
+            "topic": "session.completed",
+            "when": [
+              {
+                "field": "phase",
+                "equals": "SessionEnd"
+              }
+            ]
+          },
+          {
+            "topic": "build.failed",
+            "when": [
+              {
+                "field": "category",
+                "equals": "Build"
+              },
+              {
+                "field": "outcome",
+                "equals": "failure"
+              }
+            ]
+          },
+          {
+            "topic": "threshold.exceeded",
+            "when": [
+              {
+                "field": "outcome",
+                "equals": "failure"
+              }
+            ],
+            "threshold": 5
+          },
+          {
+            "topic": "tool.completed",
+            "when": [
+              {
+                "field": "phase",
+                "equals": "PostToolUse"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "topic",
+        "name": "session.started",
+        "version": 1,
+        "title": "Session started",
+        "description": "A new agent session started.",
+        "handler": "publish",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "maxLength": 48
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "source",
+            "sequence"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "kind": "topic",
+        "name": "session.completed",
+        "version": 1,
+        "title": "Session ended",
+        "description": "The client reported an end to a session.",
+        "handler": "publish",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "maxLength": 48
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "source",
+            "sequence"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "kind": "topic",
+        "name": "build.failed",
+        "version": 1,
+        "title": "Build failed",
+        "description": "A build reported a failure.",
+        "handler": "publish",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "maxLength": 48
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "source",
+            "sequence"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "kind": "topic",
+        "name": "threshold.exceeded",
+        "version": 1,
+        "title": "Failure milestone",
+        "description": "Five more failures in the same repository.",
+        "handler": "publish",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "maxLength": 48
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "source",
+            "sequence"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "kind": "topic",
+        "name": "tool.completed",
+        "version": 1,
+        "title": "Tool completed",
+        "description": "A tool finished. Read the activity query for details.",
+        "handler": "publish",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "maxLength": 48
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "source",
+            "sequence"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "kind": "topic",
+        "name": "integration.disconnected",
+        "version": 1,
+        "title": "Repository removed",
+        "description": "A repository integration was removed from this app.",
+        "handler": "publish",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "repository"
+          ],
+          "additionalProperties": false
+        },
+        "on": "repository.removed"
+      },
+      {
+        "kind": "query",
+        "name": "development.summary",
+        "version": 1,
+        "title": "Development summary",
+        "description": "Totals and measured coverage. Filter a half-open local period with from and to in Unix milliseconds.",
+        "handler": "summary",
+        "source": "development.event"
+      },
+      {
+        "kind": "query",
+        "name": "development.repositories",
+        "version": 1,
+        "title": "Repositories",
+        "description": "Compare activity by checkout ID. Resolve names with integration health.",
+        "handler": "groups",
+        "source": "development.event",
+        "groupBy": "repository"
+      },
+      {
+        "kind": "query",
+        "name": "development.sessions",
+        "version": 1,
+        "title": "Sessions",
+        "description": "Session activity including observed starts and ends, grouped by private session ID.",
+        "handler": "groups",
+        "source": "development.event",
+        "groupBy": "session"
+      },
+      {
+        "kind": "query",
+        "name": "development.activity",
+        "version": 1,
+        "title": "Activity timeline",
+        "description": "Read the newest observations. Use next as before to page back. Times are Unix milliseconds.",
+        "handler": "list",
+        "source": "development.event",
+        "sensitivity": "sensitive"
+      },
+      {
+        "kind": "query",
+        "name": "development.failures",
+        "version": 1,
+        "title": "Reported failures",
+        "description": "Find failed tools and tests, with evidence when reported. Unknown outcomes are excluded.",
+        "handler": "list",
+        "source": "development.event",
+        "where": [
+          {
+            "field": "outcome",
+            "equals": "failure"
+          }
+        ],
+        "sensitivity": "sensitive"
+      },
+      {
+        "kind": "query",
+        "name": "development.toolStatistics",
+        "version": 1,
+        "title": "Tool statistics",
+        "description": "Rank completed tools by frequency, observed duration and outcome.",
+        "handler": "groups",
+        "source": "development.event",
+        "groupBy": "tool",
+        "where": [
+          {
+            "field": "phase",
+            "equals": "PostToolUse"
+          }
+        ]
+      },
+      {
+        "kind": "query",
+        "name": "development.categories",
+        "version": 1,
+        "title": "Operations",
+        "description": "Compare completed operations by the kind of work performed.",
+        "handler": "groups",
+        "source": "development.event",
+        "groupBy": "category",
+        "where": [
+          {
+            "field": "phase",
+            "equals": "PostToolUse"
+          }
+        ]
+      },
+      {
+        "kind": "query",
+        "name": "development.agents",
+        "version": 1,
+        "title": "Agents",
+        "description": "Group the selected observations by coding agent.",
+        "handler": "groups",
+        "source": "development.event",
+        "groupBy": "agent"
+      },
+      {
+        "kind": "query",
+        "name": "development.durations",
+        "version": 1,
+        "title": "Latency distribution",
+        "description": "Median, p95 and p99 of measured operations, in milliseconds.",
+        "handler": "distribution",
+        "source": "development.event"
+      },
+      {
+        "kind": "query",
+        "name": "development.buckets",
+        "version": 1,
+        "title": "Activity over time",
+        "description": "Relative time buckets from a starting timestamp. Choose a width in milliseconds.",
+        "handler": "groups",
+        "source": "development.event",
+        "groupBy": "interval"
+      },
+      {
+        "kind": "query",
+        "name": "development.calendar",
+        "version": 1,
+        "title": "Activity by day",
+        "description": "Observation counts by local calendar day.",
+        "handler": "groups",
+        "source": "development.event",
+        "groupBy": "day"
+      },
+      {
+        "kind": "query",
+        "name": "development.hours",
+        "version": 1,
+        "title": "Activity by hour",
+        "description": "Counts per hour in local time.",
+        "handler": "groups",
+        "source": "development.event",
+        "groupBy": "hour"
+      },
+      {
+        "kind": "query",
+        "name": "development.integrationHealth",
+        "version": 1,
+        "title": "Integration health",
+        "description": "Read repository labels and collection status without file paths.",
+        "handler": "health"
+      },
+      {
+        "kind": "resource",
+        "name": "development.snapshot",
+        "version": 1,
+        "title": "Current activity",
+        "description": "Read totals across the retained time period.",
+        "handler": "summary",
+        "source": "development.event"
+      },
+      {
+        "kind": "action",
+        "name": "bookmarks.create",
+        "version": 1,
+        "title": "Save bookmark",
+        "description": "Save a private reference to an observed session.",
+        "handler": "append",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 72,
+              "minLength": 1
+            },
+            "session": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "kind": "action",
+        "name": "reports.generate",
+        "version": 1,
+        "title": "Generate report",
+        "description": "Generate a dated, aggregate-only report for the chosen period.",
+        "handler": "report",
+        "source": "development.event"
+      },
+      {
+        "kind": "action",
+        "name": "integrations.test",
+        "version": 1,
+        "title": "Test integrations",
+        "description": "Verify approved local repository helpers. No records are added.",
+        "handler": "test"
+      }
+    ]
+  }
+}

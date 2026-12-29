@@ -1,5 +1,5 @@
 import {basename,join,resolve} from 'node:path'
-import {existsSync,lstatSync,readFileSync,realpathSync,unlinkSync,writeFileSync} from 'node:fs'
+import {lstatSync,readFileSync,realpathSync,unlinkSync,writeFileSync} from 'node:fs'
 import {events} from '../contracts/surface'
 import type {Registration} from './router'
 import {fail,fingerprint} from './store'
@@ -114,6 +114,10 @@ export class RepositoryLinks{
  }
  if(current(dir).raw!==raw)fail('CHANGED','Access has stopped. The hook file changed during removal. Try again.')
  if(next===null)unlinkSync(file);else if(next!==raw)replace(file,next)
+ }
+ const router=this.host.router,s=router.services.get(r.grants[0]?.app)
+ if(s&&!router.settings.paused.includes(s.id))for(const topic of s.spec.capabilities.filter(c=>c.on==='repository.removed')){
+ try{router.owner(s.id,{op:'publish',name:topic.name,input:{repository:r.repository}})}catch{/* A notification never prevents removal. */}
  }
  delete r.directory;delete r.backup;delete r.installedHash
  this.host.router.clients.delete(r.id)

@@ -129,6 +129,9 @@ function ReviewItem({ issue: x, focused }: { issue: Issue; focused: boolean }) {
         case 'Review run':
           go('Automations', x.appId, x.flow ? 'flow:' + x.flow : undefined)
           break
+        case 'Review Gateway':
+          go('Connections', x.appId, 'gateway')
+          break
         case 'Connections':
           go('Connections', undefined, x.type === 'Connections' ? 'services' : undefined)
           break

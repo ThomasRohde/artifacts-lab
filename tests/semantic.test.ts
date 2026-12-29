@@ -67,3 +67,12 @@ test('reference is selected from contracts, excludes sensitive state, permits on
   const c = catalogueContext(resolve('dist'), 'Write a grocery list', starter, [state], extra)
   assert.ok(c.selected.includes('documents.extract'))
 })
+
+test('programmable service brief retrieves the host-managed manifest and SDK operations',()=>{
+ const s=catalogueContext(resolve('dist'),'Build a dashboard that receives tool execution events from Codex, stores them locally, displays daily activity and exposes a query allowing another agent to retrieve a development summary.',starter)
+ for(const op of ['query','history','inspect','configure'])assert.ok(s.selected.includes('gateway.'+op))
+ assert.match(s.reference,/manifest\.gateway/)
+ assert.match(s.reference,/"preset":"development"/)
+ const lookup=catalogueContext(resolve('dist'),'add a release notes panel',starter,[],['gateway'])
+ assert.match(lookup.reference,/gateway\.consume/)
+})

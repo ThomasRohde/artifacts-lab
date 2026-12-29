@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto'
+import type {Reads} from './reads'
 import {z} from 'zod'
 import {inputOf,outputOf,description,type Capability} from '../contracts/surface'
 import {safeJSON,validate} from '../contracts/schema'
@@ -29,6 +29,7 @@ export type Metrics={received:number;delivered:number;duplicates:number;dropped:
 const empty=():Metrics=>({received:0,delivered:0,duplicates:0,dropped:0,failed:0,calls:0,last:0,latency:0})
 const slug=(name:string)=>name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
 export class Router{
+ reader?:Reads
  readonly store:EventStore
  private transient=new Set<Registration>()
  async authorizedApp(r:Registration,q:Command,signal:AbortSignal){
@@ -38,6 +39,13 @@ export class Router{
  readonly clients=new Map<string,Registration>()
  readonly counters=new Map<string,Metrics>()
  readonly services=new Map<string,Service>()
+ private activeStreams=new Map<symbol,{client:string;app:string;name:string}>()
+ follow(client:string,app:string,name:string){
+ const key=Symbol()
+ this.activeStreams.set(key,{client,app,name})
+ return ()=>{this.activeStreams.delete(key)}
+ }
+ subscriptions(client:string){return [...this.activeStreams.values()].filter(s=>s.client===client).map(s=>s.name)}
  readonly listeners=new Set<(app:string)=>void>()
  settings:Settings
  private buckets=new Map<string,{time:number;available:number}>()
@@ -51,6 +59,17 @@ export class Router{
  opened=(_id:string)=>false
  invalidate=(_client?:string)=>{}
  review?:Review
+ probe?:(r:Registration)=>Promise<void>
+ async probeAll(app:string,scope?:string,signal?:AbortSignal,review?:()=>void){
+ if(!this.probe)return
+ const clients=[...this.clients.values()].filter(r=>r.type==='repository'&&!r.revoked&&r.enabled&&r.grants[0]?.app===app&&(!scope||r.repository===scope))
+ this.limit('test:'+app,Math.min(300,Math.max(1,clients.length)*60))
+ for(const item of clients){
+ signal?.throwIfAborted();review?.()
+ try{this.current(item);await this.probe(item);delete item.error}catch{item.error='Review repository connection'}
+ }
+ this.dirty=true
+ }
  constructor(readonly db:Registry,readonly sandbox?:EventStore){
  this.store=sandbox||new EventStore(db.db)
  this.settings=this.store.get<Settings>('settings',{enabled:false,http:false,wake:false,retention:30,paused:[],days:{},yolo:[]})
@@ -60,6 +79,13 @@ export class Router{
  this.sync()
  }
  get policy(){return this.db.policy}
+ maintenance(){
+ const now=Date.now()
+ if(this.expiredAt<=now)this.sweep()
+ for(const r of this.clients.values())if(r.enabled&&r.expires&&r.expires<=now){
+ r.enabled=false;this.invalidate(r.id);this.dirty=true;this.changed()
+ }
+ }
  sync(){
  if(this.sandbox||this.revision===this.db.projectsRevision)return
  this.revision=this.db.projectsRevision
@@ -243,7 +269,16 @@ export class Router{
  }
  if(this.expiredAt<Date.now())this.sweep()
  progress?.(0)
- const result=this.run(s,c,q,r,grant.repository,signal)
+ if(c.handler==='test'){
+ const check=()=>{this.current(r);if(!r.grants.includes(grant)||!this.permitted(r,grant)||this.state(s)!=='available')fail('CHANGED','Access changed.')}
+ await this.probeAll(s.id,grant.repository,signal,check)
+ check()
+ }
+ const result=await this.run(s,c,q,r,grant.repository,signal)
+ if(c.kind==='query'||c.kind==='resource'||c.handler==='report'){
+ this.current(r);signal?.throwIfAborted()
+ if(!r.grants.includes(grant)||!this.permitted(r,grant)||this.state(s)!=='available')fail('CHANGED','Access changed during the read.')
+ }
  this.record(r,s,c,'OK',start,q.batch?.length);progress?.(1)
  return result
  }catch(e){this.record(r,s,c,failure(e).code,start);throw e}
@@ -255,7 +290,18 @@ export class Router{
  if(this.settings.paused.includes(id)&&['emit','batch'].includes(q.op))fail('UNAVAILABLE','Collection is paused.')
  if(!this.sandbox&&this.policy.profile==='Work'&&(c.preset&&!this.policy.gateway?.collection||c.handler==='report'&&!this.policy.gateway?.export))fail('DENIED','This operation is restricted by Work policy.')
  this.limit('owner:'+id,q.batch?.length)
+ if(c.handler==='test'&&this.probe)return this.probeAll(id,undefined,signal).then(()=>this.run(s,c,q,undefined,undefined,signal))
  return this.run(s,c,q,undefined,undefined,signal)
+ }
+ read(s:Service,c:Capability,input:Record<string,unknown>,scope?:string,signal?:AbortSignal):any{
+ if(this.reader&&this.store.size(s.id).rows>=2048){
+ return this.reader.run({service:s,contract:c,input,scope},signal).then(value=>{
+ signal?.throwIfAborted()
+ if(this.service(s.id).fingerprint!==s.fingerprint)fail('CHANGED','The service changed while reading.')
+ return value
+ })
+ }
+ return this.store.read(s,c,input,scope)
  }
  run(s:Service,c:Capability,q:Command,client?:Registration,scope?:string,signal?:AbortSignal){
  signal?.throwIfAborted()
@@ -270,7 +316,7 @@ export class Router{
  const integrations=[...this.clients.values()].filter(r=>r.type==='repository'&&!r.revoked&&r.grants.some(g=>g.app===s.id)&&(!scope||r.repository===scope)).map(r=>({id:r.repository!,name:r.label,type:r.agent||'Repository',last:r.lastEvent||null,status:r.error||(!r.enabled?'Paused':r.lastEvent?'Receiving':'Waiting for first event')}))
  const out={integrations};validate(outputOf(c,s.spec),out);return out
  }
- if(c.kind==='query'||c.kind==='resource'||c.handler==='report')return this.store.read(s,c,input,scope)
+ if(c.kind==='query'||c.kind==='resource'||c.handler==='report')return this.read(s,c,input,scope,signal)
  const batch=q.op==='batch'?q.batch:[{input,meta:q.meta}]
  if(!batch)fail('INVALID','Send a nonempty batch.')
  if(client?.type==='repository'&&batch.some(e=>e.input.agent!==client.agent||client.excluded?.includes(String(e.input.tool))||!client.files&&e.input.references))fail('DENIED','This field is outside the collection policy.')
