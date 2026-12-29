@@ -25,7 +25,7 @@ Development and validation of [2.0.0](https://github.com/ThomasRohde/artifacts-l
 
 ## Release boundary
 
-The stable Windows distribution uses GitHub Latest. The launch targets fresh installations and does not depend on a 1.x rollout. Keep the distinct x64 filename and manual backup and conversion path. See [the verified path](packaging.md#update-trust-and-the-major-boundary).
+The installer uses GitHub Latest. The independent [npm channel](enterprise.md) resolves both packages from the configured registry. The launch targets fresh installations and does not depend on a 1.x rollout. Keep the distinct x64 filename and manual backup and conversion path. See [the verified path](packaging.md#update-trust-and-the-major-boundary).
 
 ## 01 · Contracts and first vertical slice
 

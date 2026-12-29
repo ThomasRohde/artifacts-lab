@@ -159,19 +159,23 @@ function Test-Upgrades {
       if(!$client.WaitForExit(260000) -or $client.ExitCode){throw "Concurrent launch failed: $(Get-Content $state\*.err)"}
     }
     if(@(Get-ChildItem -LiteralPath "$program\Versions" -Directory).Count -ne 1){throw 'Concurrent extraction left partial files'}
+    # The two new windows share default bounds. Activate each profile before
+    # asking UI Automation for the content of a completely occluded window.
+    Open-Shortcut (Assert-Link Work)
     $work=Get-Desktop Work
+    Stop-LabTest $work Work
+    Open-Shortcut (Assert-Link Personal)
     $personal=Get-Desktop Personal
     if($work.Id -eq $personal.Id){throw 'Profiles share a host'}
     Stop-LabTest $personal
-    Stop-LabTest $work Work
     Invoke-Data seed Work
     Invoke-Data seed Personal
     Invoke-Package @('artifacts-lab','--profile','work') 'baseline'
     $work=Get-Desktop Work
     New-AppLink $work
+    Assert-Channel $work Work
     Invoke-Package @('artifacts-lab','--profile','personal') 'baseline'
     $personal=Get-Desktop Personal
-    Assert-Channel $work Work
     Assert-Channel $personal Personal
     # Close to the tray and target each running host separately.
     foreach($item in @($work,$personal)){
@@ -188,6 +192,8 @@ function Test-Upgrades {
     Set-RegistryMode 'latest'
     Invoke-Package @('artifacts-lab@latest','--profile','work') 'baseline' 'Quit Work from the tray'
     if($work.HasExited){throw 'The running program was replaced'}
+    Open-Shortcut (Assert-Link Work)
+    $work=Get-Desktop Work
     Stop-LabTest $work Work
     Invoke-Data check Work
     Set-LabBuild $b

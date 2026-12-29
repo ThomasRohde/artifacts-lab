@@ -2,23 +2,28 @@
 
 Build a Windows app by describing it. Try it in Studio, install it with its own window and Start shortcut, then let other apps use the pieces you choose to share.
 
-[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.2.2/Artifacts-Lab-2.2.2-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.2) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
+[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.3.0/Artifacts-Lab-2.3.0-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.0) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
 
 ![The compact Library with four installed apps and a prompt for the next one](docs/images/library-2.png)
 
 ## Install on Windows
 
-Run the [2.2.2 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.2.2/Artifacts-Lab-2.2.2-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run the following command on Windows x64.
+Run the [2.3.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.3.0/Artifacts-Lab-2.3.0-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run one of these commands on Windows x64.
 
 ```powershell
-npx artifacts-lab
+npx artifacts-lab                       # Personal by default
+npx artifacts-lab --profile work
+npx artifacts-lab --profile personal
+npx artifacts-lab@2.3.0 --profile work
 ```
 
-The [npm launcher](https://www.npmjs.com/package/artifacts-lab) reuses the verified Windows build or downloads it from GitHub on first use (about 140 MB). Both launch methods share your apps and settings. For a Start entry and in-app updates, use the [installer](docs/packaging.md#launch-from-npm).
+npm resolves [artifacts-lab](https://www.npmjs.com/package/artifacts-lab) and [artifacts-lab-win32-x64](https://www.npmjs.com/package/artifacts-lab-win32-x64) at the same exact version from your configured registry. The Windows package includes the entire desktop, about 140 MB compressed. Installation works with lifecycle scripts disabled and requires no GitHub connection. Start shortcuts and profile data live outside the npm cache.
+
+For an npm update, quit the profile from the tray and use `npx artifacts-lab@latest --profile work` or `--profile personal`. Your registry controls what is available. You can reopen a cached installation with `npx --offline artifacts-lab --profile work` or use the **Artifacts Lab · Work (npm)** Start shortcut. See [enterprise deployment, offline prerequisites and troubleshooting](docs/enterprise.md).
 
 **Moving from 1.x?** Back up your library and read the [migration guide](docs/migration.md) before running setup. Version 2 requires a manual installation and app conversion.
 
-On **2.0.1 through 2.1.1**, go to **Settings → Check for updates → Update & restart**. On **2.0.0**, choose **Download update → Quit & open setup → Update → Open Lab** instead.
+For installer launches on **2.0.1 and later in 2.x**, go to **Settings → Check for updates → Update & restart**. On **2.0.0**, choose **Download update → Quit & open setup → Update → Open Lab** instead.
 
 When you open an older app from Library or Start, Lab checks it on this PC. Choose **Update & open** if offered to keep using your app with the same data and settings. Choose **Preview first** to try it in Studio. Apps that need a new connection or a manual change offer **Review in Studio**.
 
@@ -79,7 +84,7 @@ Keep the same environment variable to reopen that library. The four importable a
 | Build, check and package an app | [Developer guide](docs/sdk.md), [capabilities](docs/reference.md), [types](docs/sdk-v2.d.ts), [gallery](docs/components.md) |
 | Use private data, publish a view or run on a schedule | [Data and composition](docs/data.md) and [automations](docs/automation.md) |
 | Understand and extend the host | [Architecture and adapters](docs/architecture.md) and [machine-readable contracts](docs/catalog.json) |
-| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-2.2.2.md) and [changelog](CHANGELOG.md) |
+| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-2.3.0.md) and [changelog](CHANGELOG.md) |
 
 ## Privacy and licence
 

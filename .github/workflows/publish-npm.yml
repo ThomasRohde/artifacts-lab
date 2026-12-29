@@ -1,15 +1,13 @@
-name: Publish npm launcher
+name: Publish npm distribution
 run-name: ${{ github.event_name == 'release' && 'Publish' || 'Rehearse' }} npm · ${{ github.ref_name }}
 
 on:
   release:
     types: [published, released]
-  # Manual runs only verify. They never perform a registry write.
   workflow_dispatch:
 
 permissions: {}
 
-# Serialize both a release's notifications and late maintenance releases.
 concurrency:
   group: artifacts-lab-npm
   queue: max
@@ -17,19 +15,22 @@ concurrency:
 jobs:
   prepare:
     if: >-
-      github.repository == 'ThomasRohde/artifacts-lab' &&
+      github.repository == 'ThomasRohde/artifacts-lab' && github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v') &&
       (github.event_name == 'workflow_dispatch' ||
-        (github.event.release.draft == false && github.event.release.prerelease == false &&
-         github.ref_type == 'tag' && startsWith(github.ref_name, 'v')))
+        (github.event.release.draft == false && github.event.release.prerelease == false))
     runs-on: windows-latest
     timeout-minutes: 15
     permissions:
       contents: read
     outputs:
       version: ${{ steps.pack.outputs.version }}
-      integrity: ${{ steps.pack.outputs.integrity }}
-      tag: ${{ steps.pack.outputs.tag }}
-      publish: ${{ steps.pack.outputs.publish }}
+      launcher: ${{ steps.pack.outputs.launcher }}
+      payload: ${{ steps.pack.outputs.payload }}
+      payload_publish: ${{ steps.pack.outputs.payload_publish }}
+      launcher_publish: ${{ steps.pack.outputs.launcher_publish }}
+      payload_tag: ${{ steps.pack.outputs.payload_tag }}
+      launcher_tag: ${{ steps.pack.outputs.launcher_tag }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,36 +41,44 @@ jobs:
           node-version: '26.15.1'
           package-manager-cache: false
       - run: node --test tests/npm-release.test.mjs
-      - name: Verify the signed Windows release and pack only the launcher
+      - name: Check both publisher signatures and inspect both packed archives
         id: pack
         run: npm run package:npm --ignore-scripts -- --from-github
-      - name: Transfer the checked tarball
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: launcher-${{ github.run_attempt }}
-          path: ${{ steps.pack.outputs.archive }}
+          name: verified-pair-${{ github.run_attempt }}
+          path: ${{ steps.pack.outputs.folder }}
+          compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
-  registry:
+  isolation:
     needs: prepare
-    if: >-
-      github.ref_type == 'tag' &&
-      ((github.event_name == 'release' && needs.prepare.outputs.publish == 'true') ||
-       (github.event_name == 'workflow_dispatch' && needs.prepare.outputs.publish == 'false'))
+    uses: ./.github/workflows/registry-check.yml
+    permissions:
+      contents: read
+    with:
+      artifact: ${{ needs.prepare.outputs.artifact }}
+
+  registry:
+    needs: [prepare, isolation]
+    if: needs.isolation.outputs.checked == 'true'
     environment: npm
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     permissions:
       id-token: write
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
-      INTEGRITY: ${{ needs.prepare.outputs.integrity }}
-      DIST_TAG: ${{ needs.prepare.outputs.tag }}
-      ARCHIVE: artifacts-lab-${{ needs.prepare.outputs.version }}.tgz
+      LAUNCHER: ${{ needs.prepare.outputs.launcher }}
+      PAYLOAD: ${{ needs.prepare.outputs.payload }}
+      PUBLISH_PAYLOAD: ${{ needs.prepare.outputs.payload_publish }}
+      PUBLISH_LAUNCHER: ${{ needs.prepare.outputs.launcher_publish }}
+      PAYLOAD_TAG: ${{ needs.prepare.outputs.payload_tag }}
+      LAUNCHER_TAG: ${{ needs.prepare.outputs.launcher_tag }}
     steps:
-      # No source checkout, install hooks, repository scripts or stored npm credentials here.
+      # No source checkout, repository scripts, install hooks or npm token.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
@@ -78,47 +87,60 @@ jobs:
         with:
           artifact-ids: ${{ needs.prepare.outputs.artifact }}
           merge-multiple: true
-      - name: Verify the transfer and package identity
+      - name: Check both archives before requesting any publication
         shell: pwsh
         run: |
-          if ($env:VERSION -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
-          $hash = (Get-FileHash -LiteralPath $env:ARCHIVE -Algorithm SHA512).Hash
-          $actual = 'sha512-' + [Convert]::ToBase64String([Convert]::FromHexString($hash))
-          if ($actual -cne $env:INTEGRITY) { throw 'Archive integrity mismatch' }
-          $pkg = tar.exe -xOf $env:ARCHIVE package/package.json | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $pkg.name -cne 'artifacts-lab' -or $pkg.version -cne $env:VERSION -or $pkg.scripts -or $pkg.private) { throw 'Unexpected package' }
-          if ($env:NODE_AUTH_TOKEN -or $env:NPM_TOKEN -or !$env:ACTIONS_ID_TOKEN_REQUEST_URL) { throw 'Expected GitHub OIDC' }
-      - name: Exercise npm trust without publishing an existing version
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        run: |
-          # npm performs the OIDC exchange before rejecting an already published version,
-          # even on a dry run. Never print verbose auth output or ignore other errors.
-          $log = npm publish "./$env:ARCHIVE" --dry-run --loglevel=verbose --ignore-scripts --access public --registry=https://registry.npmjs.org/ 2>&1 | Out-String
-          if ($log -notmatch 'oidc Successfully retrieved and set token') { throw 'npm did not confirm the GitHub OIDC exchange' }
-          if ($LASTEXITCODE -ne 0 -and $log -notmatch 'cannot publish over the previously published versions') { throw 'Unexpected npm dry-run error' }
-          Write-Host 'npm accepted the GitHub identity. Dry run only.'
-          exit 0
-      - name: Publish the verified launcher with provenance
-        if: github.event_name == 'release' && needs.prepare.outputs.publish == 'true'
-        shell: pwsh
-        run: |
-          if ($env:GITHUB_REF -cne "refs/tags/v$env:VERSION" -or $env:DIST_TAG -cnotin @('latest','maintenance')) { throw 'Release mismatch' }
-          npm publish "./$env:ARCHIVE" --ignore-scripts --access public --provenance --tag $env:DIST_TAG --registry=https://registry.npmjs.org/
-          if ($LASTEXITCODE -ne 0) { throw 'npm publish failed' }
-      - name: Confirm the public version, integrity and distribution tag
-        if: github.event_name == 'release'
-        shell: pwsh
-        run: |
-          for ($i = 1; $i -le 24; $i++) {
-            try {
-              $data = Invoke-RestMethod 'https://registry.npmjs.org/artifacts-lab' -Headers @{'Cache-Control'='no-cache'} -TimeoutSec 10
-              $published = $data.versions.($env:VERSION)
-              if ($published -and $published.dist.integrity -ceq $env:INTEGRITY -and $data.'dist-tags'.($env:DIST_TAG) -ceq $env:VERSION) {
-                Write-Host "Verified artifacts-lab@$env:VERSION on npm ($env:DIST_TAG)."
-                exit 0
-              }
-            } catch { Write-Host 'Waiting for npm registry metadata.' }
-            Start-Sleep -Seconds 10
+          if($env:VERSION -cnotmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF -cne "refs/tags/v$env:VERSION"){throw 'Invalid version'}
+          if($env:NODE_AUTH_TOKEN -or $env:NPM_TOKEN -or !$env:ACTIONS_ID_TOKEN_REQUEST_URL){throw 'Expected GitHub OIDC'}
+          foreach($name in 'artifacts-lab-win32-x64','artifacts-lab'){
+            $win=$name -eq 'artifacts-lab-win32-x64'
+            $sri=if($win){$env:PAYLOAD}else{$env:LAUNCHER}
+            $file="$name-$env:VERSION.tgz"
+            $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA512).Hash
+            if(('sha512-'+[Convert]::ToBase64String([Convert]::FromHexString($hash))) -cne $sri){throw 'Archive integrity mismatch'}
+            $pkg=tar.exe -xOf $file package/package.json | ConvertFrom-Json
+            if($LASTEXITCODE -or $pkg.name -cne $name -or $pkg.version -cne $env:VERSION -or $pkg.scripts -or $pkg.private -or $pkg.optionalDependencies){throw 'Invalid package'}
+            if($win){
+              if($pkg.dependencies -or ($pkg.os -join ',') -cne 'win32' -or ($pkg.cpu -join ',') -cne 'x64'){throw 'Invalid platform'}
+            }elseif($pkg.dependencies.'artifacts-lab-win32-x64' -cne $env:VERSION -or @($pkg.dependencies.psobject.Properties).Count -ne 1){throw 'Invalid dependency'}
           }
-          throw 'Public registry verification timed out'
+      - name: Publish and retrieve Windows first, then publish and retrieve the launcher
+        shell: pwsh
+        run: |
+          $reg='https://registry.npmjs.org'
+          foreach($name in 'artifacts-lab-win32-x64','artifacts-lab'){
+            $win=$name -eq 'artifacts-lab-win32-x64'
+            $sri=if($win){$env:PAYLOAD}else{$env:LAUNCHER}
+            $shouldPublish=if($win){$env:PUBLISH_PAYLOAD}else{$env:PUBLISH_LAUNCHER}
+            $tag=if($win){$env:PAYLOAD_TAG}else{$env:LAUNCHER_TAG}
+            $file="$name-$env:VERSION.tgz"
+            if($shouldPublish -cnotin 'true','false'){throw 'Publication plan missing'}
+            if($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'){
+              # Only rehearse with packages that already exist byte for byte.
+              if($shouldPublish -ne 'false'){throw 'Dry runs require existing versions'}
+              $log=npm publish "./$file" --dry-run --loglevel=verbose --ignore-scripts --access public "--registry=$reg/" 2>&1 | Out-String
+              if($log -notmatch 'oidc Successfully retrieved and set token'){throw 'npm did not confirm the GitHub OIDC exchange'}
+              if($LASTEXITCODE -and $log -notmatch 'cannot publish over the previously published versions'){throw 'Unexpected dry run failure'}
+              Write-Host "Verified npm trust for $name"
+            }elseif($env:GITHUB_EVENT_NAME -eq 'release' -and $shouldPublish -eq 'true'){
+              if($tag -cnotin 'latest','maintenance'){throw 'Invalid release tag'}
+              npm publish "./$file" --ignore-scripts --access public --provenance --tag $tag "--registry=$reg/"
+              if($LASTEXITCODE){throw "Publishing $name failed"}
+            }
+            $version=$null
+            for($i=0;$i -lt 24;$i++){
+              try{
+                $item=Invoke-RestMethod "$reg/$name" -Headers @{'Cache-Control'='no-cache'} -TimeoutSec 15
+                $version=$item.versions.($env:VERSION)
+                if($version -and (!$tag -or $item.'dist-tags'.$tag -ceq $env:VERSION)){break}
+              }catch{Write-Host 'Waiting for registry metadata.'}
+              Start-Sleep -Seconds 8
+            }
+            if(!$version -or ($tag -and $item.'dist-tags'.$tag -cne $env:VERSION) -or $version.dist.integrity -cne $sri -or $version.dist.tarball -cne "$reg/$name/-/$file"){throw "Mismatch on registry for $name"}
+            $copy=Join-Path $env:RUNNER_TEMP $file
+            Invoke-WebRequest "$reg/$name/-/$file" -MaximumRedirection 0 -OutFile $copy
+            $actual='sha512-'+[Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $copy -Algorithm SHA512).Hash))
+            if($actual -cne $sri){throw "Public tarball mismatch for $name"}
+            Write-Host "Verified public $name@$env:VERSION against isolated test bytes"
+          }
+          exit 0

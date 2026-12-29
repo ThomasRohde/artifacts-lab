@@ -25,6 +25,15 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: node --test tests/npm-release.test.mjs
+      - name: Validate release scripts and synthetic profiles
+        shell: pwsh
+        run: |
+          Get-ChildItem tests/registry/*.ps1,scripts/sign-update.ps1,tests/package-switch.ps1 | ForEach-Object {
+            $errorsFound=$null
+            $null=[Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$errorsFound)
+            if($errorsFound){throw $errorsFound}
+          }
+          node --import tsx tests/registry-seed.ts
       - run: npm run build
       - run: npm run docs:check
       - run: npm run apps

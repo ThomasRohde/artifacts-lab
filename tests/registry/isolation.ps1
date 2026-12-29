@@ -117,17 +117,7 @@ function Complete-NetworkAudit {
   foreach($entry in @(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4688;StartTime=$auditStart} -Oldest -ErrorAction SilentlyContinue)){
     $fields=Get-EventFields $entry
     $binary=[IO.Path]::GetFileName($fields.NewProcessName)
-    if($binary -match '^(node|Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|esbuild|copilot|codex|claude|agy)\.exe -FilterHashtable @{LogName='Microsoft-Windows-DNS-Client/Operational';StartTime=$auditStart;Id=3006,3008,3010} -ErrorAction SilentlyContinue
-  $unexpected=@(foreach($row in $dns){
-    if(!$processes.ContainsKey([int]$row.ProcessId)){continue}
-    $data=Get-EventFields $row
-    if($data.QueryName -match '(^|\.)(github\.com|githubusercontent\.com|npmjs\.org)\.?$'){ $data.QueryName }
-  })
-  if($unexpected.Count){throw "Unexpected DNS queries: $($unexpected | Sort-Object -Unique)"}
-  Write-Check "Recorded $($events.Count) scoped WFP events. Zero external product or npm connection attempts. Zero GitHub or public npm lookups."
-  & $node "$PSScriptRoot\controls.mjs" after "$reports\controls.json"
-  if($LASTEXITCODE){throw 'Deny controls failed at test end'}
-} -or $processes.ContainsKey([int]$fields.ProcessId)){
+    if($binary -match '^(node|Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|esbuild|copilot|codex|claude|agy)\.exe$' -or $processes.ContainsKey([int]$fields.ProcessId)){
       $processes[[int]$fields.NewProcessId]=$binary
     }
   }
@@ -135,6 +125,7 @@ function Complete-NetworkAudit {
   if('Artifacts Lab.exe' -notin $processes.Values -or 'setup.exe' -notin $processes.Values){throw 'Process audit did not see both setup and Lab'}
   $dns=Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-DNS-Client/Operational';StartTime=$auditStart;Id=3006,3008,3010} -ErrorAction SilentlyContinue
   $unexpected=@(foreach($row in $dns){
+    if(!$processes.ContainsKey([int]$row.ProcessId)){continue}
     $data=Get-EventFields $row
     if($data.QueryName -match '(^|\.)(github\.com|githubusercontent\.com|npmjs\.org)\.?$'){ $data.QueryName }
   })

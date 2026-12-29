@@ -1,5 +1,9 @@
 # Windows verification
 
+## Registry-only deployment from 2.3.0
+
+Follow [the distribution checks](npm-release.md) for a signed pair. Run [the real npx and desktop harness](../tests/registry/check.ps1) once against the draft and once against verified public tarballs. Local loopback tests establish registry behavior. Only the separate hosted Windows test establishes external network isolation. It uploads registry, operating-system audit, timing and negative-control evidence. Older results below describe their named releases.
+
 ## Public npm launcher 2.2.0
 
 The [npm release](https://www.npmjs.com/package/artifacts-lab/v/2.2.0) is an 11,019-byte launcher for the original signed-checksum Windows build `2.2.0-e8181207af8f`. Its published tarball and local candidate matched byte for byte. The [launcher tests](../tests/npm-launcher.test.ts) cover signature checks, permitted redirects, short, oversized and modified downloads and temporary file cleanup.

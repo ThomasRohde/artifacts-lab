@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.3.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.0)
+
+* Install through your approved npm registry. The exact Windows dependency includes the desktop and a signed runtime inventory.
+* Open Work directly with `npx artifacts-lab --profile work`. Work skips discovery of prohibited agents.
+* The npm Start entry and Settings follow the active profile and channel. Use your terminal to update npm copies. Windows Setup retains its own registration and signed GitHub updates.
+
 ## [2.2.2](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.2) · 29 December 2026
 
 * Fixed a blank window when Windows starts an installed app from a shortcut and shows it later. The app now displays its content when the window becomes visible, without requiring you to resize it.

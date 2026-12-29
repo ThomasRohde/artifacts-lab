@@ -9,6 +9,9 @@ on:
         required: true
         type: string
   workflow_call:
+    outputs:
+      checked:
+        value: ${{ jobs.blocked.outputs.checked }}
     inputs:
       artifact:
         type: string
@@ -144,6 +147,8 @@ jobs:
       (needs.candidate.result == 'success' || inputs.artifact != '')
     runs-on: windows-latest
     timeout-minutes: 25
+    outputs:
+      checked: ${{ steps.passed.outputs.checked }}
     permissions: {}
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -170,3 +175,6 @@ jobs:
           path: ${{ runner.temp }}/lab-network-evidence
           if-no-files-found: error
           retention-days: 14
+      - id: passed
+        shell: pwsh
+        run: Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'checked=true'
