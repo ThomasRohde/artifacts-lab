@@ -24,10 +24,17 @@ app.setPath('userData', root)
 app.setPath('sessionData', root)
 app.setPath('crashDumps', join(root, 'CrashDumps'))
 app.setAppUserModelId(hostAppId(profile, isolatedRoot))
+const route = (argv: string[]) => argv.find((s) => /^--lab-app=[a-f0-9-]{36}$/.test(s))?.slice(10)
+let queued = route(process.argv)
+// A hidden shortcut start can leave Chromium treating the revealed app as
+// covered, suppressing frames even when both renderers report visible.
+// This feature is process-wide. Keep normal Lab and tray launches unchanged.
+const directApp = process.platform === 'win32' && queued
 app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp')
 app.commandLine.appendSwitch(
   'disable-features',
-  'FileSystemAccessAPI,WebBluetooth,WebUSB,WebSerial,DirectSockets,WebOTP',
+  (directApp ? 'CalculateNativeWinOcclusion,' : '') +
+    'FileSystemAccessAPI,WebBluetooth,WebUSB,WebSerial,DirectSockets,WebOTP',
 )
 protocol.registerSchemesAsPrivileged(
   ['lab-shell', 'artifact'].map((scheme) => ({
@@ -35,9 +42,7 @@ protocol.registerSchemesAsPrivileged(
     privileges: { standard: true, secure: true, supportFetchAPI: true },
   })),
 )
-const route = (argv: string[]) => argv.find((s) => /^--lab-app=[a-f0-9-]{36}$/.test(s))?.slice(10)
 let lab: Lab, tray: Tray | undefined
-let queued = route(process.argv)
 function launch(id?: string) {
   if (!id) {
     lab.open()

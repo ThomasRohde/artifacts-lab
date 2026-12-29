@@ -204,7 +204,8 @@ for($trial=1;$trial -le $ColdStarts;$trial++){
    Start-Sleep -Milliseconds 100
   }while((Get-Date) -lt $deadline)
   if(!$hidden){throw 'Expected a hidden Daybreak window for the delayed reveal test'}
-  Start-Sleep -Milliseconds 1900
+  $delayMs=if($trial % 4 -eq 0){5000}else{1900}
+  Start-Sleep -Milliseconds $delayMs
   if(![LabInteractiveFixture]::FindHidden($hidden.Id,'Daybreak',$false)){throw 'Daybreak became visible before the delayed reveal'}
  }
  $deadline=(Get-Date).AddSeconds(30)
@@ -217,7 +218,8 @@ for($trial=1;$trial -le $ColdStarts;$trial++){
  if(!$appHost){throw 'Could not open independent Daybreak shortcut'}
  if($delayed -and $appHost.Id -ne $hidden.Id){throw 'The hidden process was replaced'}
  $null=Get-LabElement $appHost 'Reuse Continuity roast'
- if($delayed){Add-Proof 'Revealed the hidden shortcut window after 1.9 seconds. The saved brew rendered without resizing or relaunching.'}
+ if($delayed){Add-Proof "Revealed the hidden shortcut window after $delayMs ms. The saved brew rendered without resizing or relaunching."}
+ if($Cirro -and $delayed) { & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo ".local\revealed-$trial.png") -WindowId $appHost.MainWindowHandle.ToInt64() -Title 'Daybreak' | Out-Host }
  Add-Proof 'Started Daybreak directly from its Windows desktop shortcut with no running Lab or Studio window. Saved brew still present.'
  if($Cirro -and $trial -eq 1) { & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo .local\independent.png) -WindowId $appHost.MainWindowHandle.ToInt64() -Title 'Daybreak' | Out-Host }
  $appHost.CloseMainWindow() | Out-Null
