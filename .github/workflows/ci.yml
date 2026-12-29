@@ -35,5 +35,6 @@ jobs:
           }
           node --import tsx tests/registry-seed.ts
       - run: npm run build
+      - run: npm run test:gateway
       - run: npm run docs:check
       - run: npm run apps

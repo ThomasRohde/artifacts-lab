@@ -129,7 +129,9 @@ test('npm entry point has no network, package manager or downloader dependency',
     'node:path',
     'node:timers/promises',
   ])
-  assert.equal((source.match(/\bspawn(?:Sync)?\(/g) || []).length, 2)
+  assert.equal((source.match(/\bspawn(?:Sync)?\(/g) || []).length, 3)
+  assert.match(source, /spawnSync\(cli,/)
+  assert.match(source, /resources\/LabGateway\.exe/)
   assert.match(source, /spawnSync\(setup,/)
   assert.match(source, /spawn\(join\(runtime, executable\)/)
 })

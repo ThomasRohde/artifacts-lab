@@ -1,0 +1,295 @@
+import {randomUUID} from 'node:crypto'
+import {z} from 'zod'
+import {inputOf,outputOf,description,type Capability} from '../contracts/surface'
+import {safeJSON,validate} from '../contracts/schema'
+import type {Registry} from '../core/registry'
+import {EventStore,fail,failure,fingerprint,meta,type Service} from './store'
+
+export const clientType=z.enum(['cli','mcp','http','repository','artifact'])
+export type ClientType=z.infer<typeof clientType>
+export type Decision='always'|'ask'|'deny'
+export type Grant={app:string;fingerprint:string;name:string;version:number;mode:Decision;repository?:string}
+export type Registration={
+ id:string;label:string;type:ClientType;grants:Grant[];enabled:boolean;created:number;last?:number;expires?:number
+ sealed?:string;repository?:string;directory?:string;agent?:string;files?:boolean;consumer?:string;consumerHash?:string
+ error?:string;lastEvent?:number;revoked?:number;excluded?:string[];backup?:string;installedHash?:string
+}
+export const command=z.object({
+ op:z.enum(['apps','status','clients','capabilities','query','resource','invoke','emit','publish','subscribe','batch']),
+ app:z.string().min(1).max(128).optional(),name:z.string().min(1).max(48).optional(),version:z.number().int().positive().optional(),
+ input:z.record(z.string(),z.unknown()).optional(),meta:meta.optional(),cursor:z.number().int().nonnegative().optional(),
+ repository:z.string().max(100).optional(),
+ batch:z.array(z.object({input:z.record(z.string(),z.unknown()),meta:meta.optional()}).strict()).min(1).max(100).optional(),
+}).strict()
+export type Command=z.infer<typeof command>
+export const kinds={query:'query',invoke:'action',emit:'event',publish:'topic',resource:'resource',subscribe:'topic',batch:'event'} as const
+export type Review=(r:{client:Registration;service:Service;capability:Capability;signal?:AbortSignal})=>Promise<'once'|'always'|'deny'>
+export type Settings={enabled:boolean;http:boolean;wake:boolean;retention:number;paused:string[];days:Record<string,number>;yolo:string[]}
+export type Metrics={received:number;delivered:number;duplicates:number;dropped:number;failed:number;calls:number;last:number;latency:number}
+const empty=():Metrics=>({received:0,delivered:0,duplicates:0,dropped:0,failed:0,calls:0,last:0,latency:0})
+const slug=(name:string)=>name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+export class Router{
+ readonly store:EventStore
+ private transient=new Set<Registration>()
+ async authorizedApp(r:Registration,q:Command,signal:AbortSignal){
+ this.transient.add(r)
+ try{return await this.call(r,q,signal)}finally{this.transient.delete(r)}
+ }
+ readonly clients=new Map<string,Registration>()
+ readonly counters=new Map<string,Metrics>()
+ readonly services=new Map<string,Service>()
+ readonly listeners=new Set<(app:string)=>void>()
+ settings:Settings
+ private buckets=new Map<string,{time:number;available:number}>()
+ private dirty=false
+ private pending=0
+ private revision=-1
+ private windowOnly=new Set<string>()
+ private expiredAt=0
+ private audit:{client:string;app:string;name:string;result:string;at:number;count:number}[]=[]
+ changed=()=>{}
+ opened=(_id:string)=>false
+ invalidate=(_client?:string)=>{}
+ review?:Review
+ constructor(readonly db:Registry,readonly sandbox?:EventStore){
+ this.store=sandbox||new EventStore(db.db)
+ this.settings=this.store.get<Settings>('settings',{enabled:false,http:false,wake:false,retention:30,paused:[],days:{},yolo:[]})
+ for(const r of this.store.get<Registration[]>('clients',[]))this.clients.set(r.id,r)
+ this.audit=this.store.get('audit',[])
+ for(const [k,v] of Object.entries(this.store.get<Record<string,Metrics>>('counters',{})))this.counters.set(k,v)
+ this.sync()
+ }
+ get policy(){return this.db.policy}
+ sync(){
+ if(this.sandbox||this.revision===this.db.projectsRevision)return
+ this.revision=this.db.projectsRevision
+ const prev=[...this.services.values()]
+ this.services.clear()
+ for(const p of this.db.all('project')){
+ const v=p.installed?.manifest
+ if(!p.archived&&v?.sdkVersion===2&&v.gateway){
+ this.services.set(p.id,{id:p.id,name:v.name,spec:v.gateway,fingerprint:fingerprint(v.gateway)})
+ }
+ }
+ const changed=prev.filter(s=>this.services.get(s.id)?.fingerprint!==s.fingerprint)
+ if(changed.length){
+ this.settings.yolo=[]
+ this.save()
+ this.invalidate()
+ }
+ if(this.expiredAt<Date.now())this.sweep()
+ }
+ sweep(){
+ this.expiredAt=Date.now()+60000
+ for(const s of this.services.values())this.store.trim(s.id,s.spec.maxEvents,this.days(s))
+ }
+ days(s:Service){return Math.min(this.settings.days[s.id]||this.settings.retention,s.spec.retentionDays,this.policy.gateway?.retentionDays||365)}
+ metrics(app:string){
+ if(!this.counters.has(app))this.counters.set(app,empty())
+ return this.counters.get(app)!
+ }
+ flush(){
+ if(!this.dirty)return
+ this.store.atomic(()=>{
+ this.store.set('audit',this.audit)
+ this.store.set('clients',[...this.clients.values()])
+ this.store.set('counters',Object.fromEntries(this.counters))
+ })
+ this.dirty=false
+ }
+ save(){
+ this.store.set('settings',this.settings)
+ this.dirty=true;this.flush();this.changed()
+ }
+ allowed(type:ClientType){
+ const p=this.policy,policy=p.gateway
+ if(p.profile==='Work'&&(!policy?.clients.includes(type)||type==='http'&&!policy.http||type==='mcp'&&!policy.mcp||type==='repository'&&!policy.collection))return false
+ return type!=='artifact'||p.sharing
+ }
+ state(s:Service){
+ if(!this.settings.enabled)return 'disabled'
+ if(this.settings.paused.includes(s.id))return 'suspended'
+ if(!(this.policy.background&&s.spec.background)&&!this.opened(s.id))return 'window closed'
+ return 'available'
+ }
+ service(id:string){
+ this.sync()
+ const s=this.services.get(id)
+ if(!s)fail('UNAVAILABLE','Open an installed Gateway app.')
+ return s
+ }
+ grant(app:string,name:string,mode:Decision='always',repository?:string):Grant{
+ const s=this.service(app),cap=s.spec.capabilities.find(c=>c.name===name)
+ if(!cap)fail('UNDECLARED','Choose a published capability.')
+ return {app,name,version:cap.version,fingerprint:s.fingerprint,mode,...(repository?{repository}:{})}
+ }
+ register(r:Registration){
+ if(!this.allowed(r.type)||!r.grants.length||this.clients.has(r.id)||this.clients.size>=100)fail('DENIED','Check the client, permissions and profile policy.')
+ if(!r.grants.every(g=>this.permitted(r,g)))fail('DENIED','A permission is blocked or out of date.')
+ this.clients.set(r.id,r);this.save()
+ }
+ current(r:Registration){
+ this.sync()
+ if(!this.settings.enabled||!this.allowed(r.type)||!r.enabled||r.revoked||(this.clients.get(r.id)!==r&&!this.transient.has(r))||r.expires&&r.expires<=Date.now()||r.type==='http'&&!this.settings.http)fail('DENIED','Review this client in Connections → Gateway.')
+ if(r.consumer){
+ const p=this.db.get('project',r.consumer)
+ if(!p||p.archived||!p.installed||r.consumerHash!==p.installed.hash)fail('DENIED','Review the updated client application.')
+ }
+ if(r.type==='repository'&&this.policy.profile==='Work'&&!this.policy.gateway?.repositories.some(p=>p.toLowerCase()===r.directory?.toLowerCase()))fail('DENIED','Repository unavailable under Work policy.')
+ }
+ permitted(r:Registration,g:Grant){
+ const s=this.services.get(g.app),p=this.policy
+ const c=s?.spec.capabilities.find(k=>k.name===g.name&&g.version===k.version)
+ if(!s||!c||s.fingerprint!==g.fingerprint||g.mode==='deny')return false
+ if(r.type==='repository'&&(!c.preset||c.kind!=='event'||!r.repository||g.mode!=='always'))return false
+ if(p.profile==='Work'){
+ if(!p.gateway?.capabilities.includes(c.name)&&!p.gateway?.capabilities.includes(s.id+'/'+c.name))return false
+ if(c.preset&&!p.gateway.collection||c.handler==='report'&&!p.gateway.export)return false
+ }
+ return true
+ }
+ list(r:Registration){
+ this.current(r)
+ return [...this.services.values()].map(s=>({
+ id:s.id,name:s.name,alias:slug(s.name),state:this.state(s),
+ capabilities:s.spec.capabilities.filter(c=>c.discoverable&&r.grants.some(g=>g.app===s.id&&g.name===c.name&&this.permitted(r,g))).map(c=>description(c,s.spec))
+ })).filter(s=>s.capabilities.length)
+ }
+ resolve(r:Registration,id?:string){
+ const names=new Set(r.grants.filter(g=>this.permitted(r,g)).map(g=>g.app))
+ if(id&&names.has(id))return this.service(id)
+ const found=[...this.services.values()].filter(s=>names.has(s.id)&&id&&[slug(s.name),s.name].includes(id))
+ if(found.length>1)fail('AMBIGUOUS','Several apps match. Choose the installation ID from apps.')
+ if(!found.length)fail('DENIED','Select an app authorized for this client.')
+ return found[0]
+ }
+ revoke(id:string){
+ const r=this.clients.get(id)
+ if(!r)return
+ r.enabled=false;r.revoked=Date.now();delete r.sealed
+ this.settings.yolo=this.settings.yolo.filter(k=>k!==id)
+ this.invalidate(id)
+ if(r.type!=='repository'||!r.directory)this.clients.delete(id)
+ this.save()
+ }
+ forget(app:string,erase:boolean){
+ for(const r of [...this.clients.values()])if(r.consumer===app||r.grants.some(g=>g.app===app)){
+ r.grants=r.grants.filter(g=>g.app!==app)
+ if(!r.grants.length||r.consumer===app)this.revoke(r.id)
+ else this.invalidate(r.id)
+ }
+ if(erase){
+ this.store.clear(app);this.counters.delete(app);this.audit=this.audit.filter(x=>x.app!==app)
+ delete this.settings.days[app];this.settings.paused=this.settings.paused.filter(id=>id!==app)
+ }
+ this.save()
+ }
+ status(app?:string){
+ this.sync()
+ return {profile:this.policy.profile,enabled:this.settings.enabled,pending:this.pending,
+ services:[...this.services.values()].filter(s=>!app||s.id===app).map(s=>({id:s.id,name:s.name,state:this.state(s),days:this.days(s),...this.store.size(s.id),...this.metrics(s.id)})),recent:this.audit.filter(x=>!app||x.app===app)}
+ }
+ private record(r:Registration,s:Service,c:Capability,result:string,start:number,n=1){
+ const now=Date.now(),m=this.metrics(s.id),previous=this.audit[0]
+ if(previous&&previous.app===s.id&&previous.client===r.id&&previous.name===c.name&&previous.result===result&&now-previous.at<300000){previous.at=now;previous.count+=n}
+ else{this.audit.unshift({client:r.id,app:s.id,name:c.name,result,at:now,count:n});this.audit.length=Math.min(100,this.audit.length)}
+ m.calls++
+ m.latency=Math.round((performance.now()-start)*100)/100
+ if(result!=='OK')m.failed++
+ else{m.last=now;r.last=now;delete r.error}
+ this.dirty=true
+ }
+ limit(id:string,units=1){
+ const now=Date.now()
+ const b=this.buckets.get(id)||{time:now,available:300}
+ b.available=Math.min(300,b.available+(now-b.time)*0.12)
+ b.time=now
+ this.buckets.set(id,b)
+ if(b.available<units)fail('BUSY','Slow down and retry with the same event ID.')
+ b.available-=units
+ }
+ async call(r:Registration,raw:unknown,signal?:AbortSignal,progress?:(n:number)=>void){
+ signal?.throwIfAborted()
+ this.current(r)
+ safeJSON(raw,512000)
+ const q=command.parse(raw)
+ this.limit(r.id,q.batch?.length)
+ if(r.type==='repository'&&q.op==='status'){
+ const g=r.grants[0];if(!g||!this.permitted(r,g)||this.state(this.service(g.app))!=='available')fail('DENIED','Review this repository in Lab.')
+ return {profile:this.policy.profile,enabled:true}
+ }
+ if(r.type==='repository'&&q.op!=='emit'&&q.op!=='batch')fail('DENIED','Repository clients can only submit events.')
+ if(q.op==='status')return {profile:this.policy.profile,enabled:true,client:r.label,available:this.list(r).length}
+ if(q.op==='clients')return [{id:r.id,label:r.label,profile:this.policy.profile,permissions:this.list(r)}]
+ if(q.op==='apps')return this.list(r).map(({capabilities,...a})=>({...a,count:capabilities.length}))
+ const s=this.resolve(r,q.app)
+ if(q.op==='capabilities')return this.list(r).find(a=>a.id===s.id)?.capabilities||[]
+ const grant=r.grants.find(g=>g.app===s.id&&g.name===q.name&&this.permitted(r,g))
+ const c=s.spec.capabilities.find(x=>x.name===q.name&&x.version===grant?.version)
+ if(!grant||!c||c.kind!==kinds[q.op]||q.op==='publish'||q.version&&q.version!==c.version)fail('DENIED','This operation is outside the approved scope.')
+ const start=performance.now()
+ try{
+ if(q.op==='batch'){if(!q.batch)fail('INVALID','Send a batch.');for(const item of q.batch)validate(inputOf(c),item.input)}else if(q.op!=='subscribe') validate(inputOf(c),q.input||{})
+ if(this.state(s)!=='available')fail('UNAVAILABLE','Resume this app or open its window.')
+ if(grant.mode==='ask'&&!(this.policy.yolo&&this.policy.profile==='Personal'&&this.settings.yolo.includes(r.id)&&c.sensitivity!=='sensitive')){
+ if(!this.review||this.pending>=4||q.op==='subscribe')fail('APPROVAL','Review access in Connections.')
+ this.pending++
+ let decision
+ try{decision=await this.review({client:r,service:s,capability:c,signal})}finally{this.pending--}
+ this.current(r);signal?.throwIfAborted()
+ if(!r.grants.includes(grant)||!this.permitted(r,grant)||this.state(s)!=='available')fail('CHANGED','Access changed during review.')
+ if(decision==='deny')fail('DENIED','Access was declined.')
+ if(decision==='always'){grant.mode='always';this.save()}
+ }
+ if(this.expiredAt<Date.now())this.sweep()
+ progress?.(0)
+ const result=this.run(s,c,q,r,grant.repository,signal)
+ this.record(r,s,c,'OK',start,q.batch?.length);progress?.(1)
+ return result
+ }catch(e){this.record(r,s,c,failure(e).code,start);throw e}
+ }
+ owner(id:string,request:Command,signal?:AbortSignal){
+ const s=this.service(id),q=command.parse(request)
+ const c=s.spec.capabilities.find(c=>c.name===q.name)
+ if(!c||!Object.hasOwn(kinds,q.op)||c.kind!==kinds[q.op as keyof typeof kinds]||q.version&&q.version!==c.version)fail('UNDECLARED','Declare this operation in the app manifest.')
+ if(this.settings.paused.includes(id)&&['emit','batch'].includes(q.op))fail('UNAVAILABLE','Collection is paused.')
+ if(!this.sandbox&&this.policy.profile==='Work'&&(c.preset&&!this.policy.gateway?.collection||c.handler==='report'&&!this.policy.gateway?.export))fail('DENIED','This operation is restricted by Work policy.')
+ this.limit('owner:'+id,q.batch?.length)
+ return this.run(s,c,q,undefined,undefined,signal)
+ }
+ run(s:Service,c:Capability,q:Command,client?:Registration,scope?:string,signal?:AbortSignal){
+ signal?.throwIfAborted()
+ const a={id:client?.id||s.id,repository:client?.repository||scope}
+ const input=q.input||{}
+ if(q.op!=='batch'&&q.op!=='subscribe') validate(inputOf(c),input)
+ if(q.op==='subscribe'){
+ if(scope&&q.repository&&scope!==q.repository)fail('DENIED','Select the approved repository.')
+ return this.store.since(s,c,q.cursor||0,scope||q.repository)
+ }
+ if(['health','test'].includes(c.handler)){
+ const integrations=[...this.clients.values()].filter(r=>r.type==='repository'&&!r.revoked&&r.grants.some(g=>g.app===s.id)&&(!scope||r.repository===scope)).map(r=>({id:r.repository!,name:r.label,type:r.agent||'Repository',last:r.lastEvent||null,status:r.error||(!r.enabled?'Paused':r.lastEvent?'Receiving':'Waiting for first event')}))
+ const out={integrations};validate(outputOf(c,s.spec),out);return out
+ }
+ if(c.kind==='query'||c.kind==='resource'||c.handler==='report')return this.store.read(s,c,input,scope)
+ const batch=q.op==='batch'?q.batch:[{input,meta:q.meta}]
+ if(!batch)fail('INVALID','Send a nonempty batch.')
+ if(client?.type==='repository'&&batch.some(e=>e.input.agent!==client.agent||client.excluded?.includes(String(e.input.tool))||!client.files&&e.input.references))fail('DENIED','This field is outside the collection policy.')
+ const stats=this.metrics(s.id)
+ const results=this.store.atomic(()=>{
+ const values=batch.map(e=>{
+ signal?.throwIfAborted()
+ const out=this.store.write(s,c,a,e.input,e.meta)
+ validate(outputOf({...c,kind:'event'},s.spec),out)
+ return out
+ })
+ this.store.trim(s.id,s.spec.maxEvents,this.days(s),Date.now(),false)
+ return values
+ })
+ const fresh=results.filter(v=>!v.duplicate).length
+ stats.received+=batch.length;stats.delivered+=fresh;stats.duplicates+=batch.length-fresh
+ if(client&&c.kind==='event')client.lastEvent=Date.now()
+ this.dirty=true
+ if(fresh)for(const l of this.listeners)l(s.id)
+ return q.op==='batch'?{results}:results[0]
+ }
+}

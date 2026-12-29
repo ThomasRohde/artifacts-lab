@@ -19,6 +19,7 @@ export type Publication = {
 export type IntentManifest = {
   sdkVersion?: 2
   capabilities?: { required: Intent[]; optional: Intent[] }
+  gateway?: import('./surface').Surface
   publishes?: Publication[]
   background?: boolean
   automations?: { name: string; steps: string[] }[]

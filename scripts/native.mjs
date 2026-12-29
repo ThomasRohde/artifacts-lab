@@ -10,10 +10,10 @@ export function buildNative() {
   const fw = join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319')
   const metadata = join(process.env.SystemRoot, 'System32', 'WinMetadata')
   const files = {}
-  for (const name of ['Devices', 'Player', 'Audio']) {
+  for (const name of ['Devices', 'Player', 'Audio','Gateway']) {
     const exe = 'Lab' + name + '.exe'
     const refs =
-      name === 'Devices'
+      name==='Gateway'?['System.Security.dll']: name === 'Devices'
         ? []
         : [
             'System.Runtime.dll',

@@ -1,0 +1,137 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {join} from 'node:path'
+import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
+import {execFile} from 'node:child_process'
+import {createHash} from 'node:crypto'
+import {setTimeout as delay} from 'node:timers/promises'
+import {Client} from '@modelcontextprotocol/sdk/client/index.js'
+import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js'
+import {ResourceUpdatedNotificationSchema} from '@modelcontextprotocol/sdk/types.js'
+import {fixture,tool} from './gateway-support.ts'
+import {uid,mac} from '../src/gateway/pipe.ts'
+
+function call(exe,args,data){
+ return new Promise((ok,fail)=>{
+ const child=execFile(exe,args,{encoding:'utf8',timeout:15000,windowsHide:true},(e,out,err)=>e?fail(Object.assign(e,{out,err})):ok(out.trim()))
+ child.stdin.end(data?JSON.stringify(data):'')
+ })
+}
+test('real Windows helper, authenticated pipe and MCP stdio share one scope and withdraw active sessions',async t=>{
+ const f=fixture(),{host,app}=f
+ const mcp=new Client({name:'lab-acceptance',version:'1'},{capabilities:{}})
+ t.after(async()=>{await mcp.close();f.close()})
+ const cli=f.client('cli',['summary','activity','save','notes']),r=f.client('mcp',['summary','snapshot'])
+ await host.provision(cli)
+ await host.provision(r)
+ await assert.rejects(call(host.exe,['apps','--client',uid()]))
+ await assert.rejects(call(host.exe,['apps','--profile','work']))
+ assert.equal(JSON.parse(await call(host.exe,['apps','--json']))[0].id,app)
+ await call(host.exe,['emit',app,'activity','--stdin','--id','a1','--json'],tool)
+ await call(host.exe,['invoke','observatory','save','--stdin','--json'],{label:'Ø','note':'你好'})
+ assert.equal(JSON.parse(await call(host.exe,['query',app,'notes','--json'])).items[0].data.note,'你好')
+ const transport=new StdioClientTransport({command:host.exe,args:['mcp','--stdio','--client',r.id],stderr:'pipe'})
+ await mcp.connect(transport,{timeout:5000})
+ const list=await mcp.listTools()
+ assert.equal(list.tools.length,1)
+ assert.equal(list.tools[0].annotations.readOnlyHint,true)
+ const name=list.tools[0].name,progress=[]
+ const result=await mcp.callTool({name,arguments:{}},undefined,{onprogress:n=>progress.push(n.progress)})
+ assert.equal(result.structuredContent.count,1)
+ assert.deepEqual(progress,[0,1])
+ const resources=await mcp.listResources(),uri=resources.resources[0].uri
+ assert.equal(JSON.parse((await mcp.readResource({uri})).contents[0].text).failure,1)
+ let notified=false
+ mcp.setNotificationHandler(ResourceUpdatedNotificationSchema,e=>{if(e.params.uri===uri)notified=true})
+ await mcp.subscribeResource({uri})
+ await call(host.exe,['emit',app,'activity','--stdin','--id','a2'],tool)
+ await delay(350)
+ assert.equal(notified,true)
+ assert.equal((await mcp.callTool({name:'undeclared',arguments:{}})).isError,true)
+ host.revoke(r.id)
+ await delay(250)
+ await assert.rejects(mcp.listTools())
+ host.revoke(cli.id)
+ await assert.rejects(call(host.exe,['apps']))
+})
+test('HTTP loopback signature bound to instance, exact bytes and path. SSE replay, revocation and no browser origins',async t=>{
+ const f=fixture(),{http,host,app}=f
+ t.after(f.close)
+ const r=f.client('http',['summary','activity','changed'])
+ await host.provision(r);await http.open()
+ const endpoint=JSON.parse(readFileSync(join(host.root,'endpoint.json')))
+ const url='http://127.0.0.1:'+endpoint.port
+ function request(path,data,more={}){
+ const method=data?'POST':'GET',body=data?JSON.stringify(data):undefined,time=String(Date.now()),nonce=uid()
+ const digest=createHash('sha256').update(body||'').digest('hex')
+ const sig=mac(host.keys.get(r.id),['Personal',endpoint.instance,method,path,time,nonce,digest].join('|'))
+ return [url+path,{method,headers:{'Content-Type':'application/json',Authorization:'Lab '+r.id+':'+time+':'+nonce+':'+sig,...more},body,signal:AbortSignal.timeout(6000)}]
+ }
+ // node fetch sends sec-fetch-mode like a browser. Use a raw non-browser client.
+ const {request:send}=await import('node:http')
+ const run=([endpoint,options],sse=false)=>new Promise((ok,fail)=>{
+ const req=send(endpoint,{...options,headers:{...options.headers,'Content-Length':Buffer.byteLength(options.body||'')}},res=>{
+ if(sse)return ok(res)
+ let buf='';res.on('data',v=>buf+=v);res.on('end',()=>ok({code:res.statusCode,data:JSON.parse(buf)}))
+ })
+ req.on('error',fail);req.end(options.body)
+ })
+ const args=request('/v1/apps')
+ assert.equal((await run(args)).data[0].id,app)
+ assert.equal((await run(args)).code,403)
+ assert.equal((await run(request('/v1/apps',undefined,{Origin:'https://example.invalid'}))).code,403)
+ assert.equal((await run(request('/v1/apps',undefined,{Host:'example.invalid'}))).code,403)
+ assert.equal((await run(request('/v1/apps',undefined,{Authorization:'Lab none'}))).code,403)
+ assert.equal((await run(request('/v1/openapi.json'))).data.openapi,'3.1.0')
+ const path='/v1/apps/'+app
+ assert.equal((await run(request(path+'/events/activity',{...tool,extra:true}))).code,400)
+ assert.equal((await run(request(path+'/actions/save',{label:'x',note:'y'}))).code,403)
+ const stream=await run(request(path+'/subscriptions/changed',{cursor:0}),true)
+ const delta=new Promise(ok=>stream.once('data',d=>ok(d.toString())))
+ assert.equal((await run(request(path+'/events/activity',tool))).code,200)
+ assert.match(await delta,/event: change/)
+ assert.equal((await run(request(path+'/queries/summary',{}))).data.count,1)
+ assert.equal(JSON.parse(await call(host.exe,['query',app,'summary','--http','--json'])).count,1)
+ const closed=new Promise(ok=>stream.once('close',ok))
+ host.revoke(r.id);await closed
+ assert.equal(http.streams,0)
+ http.close()
+ assert.equal(existsSync(join(host.root,'endpoint.json')),false)
+})
+test('repository integration preserves existing hooks, minimizes sensitive input, recovers protected spool, stops collection',async t=>{
+ const f=fixture(),{app,links,host,router}=f;t.after(f.close)
+ const dir=join(f.base,'Demo Å repo'),file=join(dir,'.codex','hooks.json')
+ mkdirSync(join(dir,'.git'),{recursive:true});mkdirSync(join(dir,'.codex'))
+ const original='{\n "hooks": { "Stop": [{ "hooks": [{ "type":"command","command":"unrelated-observer" }] }] }\n}\n'
+ writeFileSync(file,original)
+ const r=await links.install(app,'activity',dir)
+ assert.equal(links.inspect(r),true)
+ await host.probe(r)
+ const args=['hook','--profile','personal','--client',r.id]
+ const payload={cwd:dir,hook_event_name:'PostToolUse',session_id:'private-session',tool_name:'Bash',tool_use_id:'call-1',tool_input:{command:'node --test # sensitive-command'},tool_response:'private-output\nℹ tests 3\nℹ suites 0\nℹ pass 2\nℹ fail 1\nℹ cancelled 0\n',prompt:'private-prompt',env:{X:'user-key'}}
+ assert.equal(await call(host.exe,args,payload),'')
+ assert.equal(await call(host.exe,args,{...payload,cwd:f.base,tool_use_id:'blocked'}),'')
+ const page=router.owner(app,{op:'query',name:'events'})
+ assert.equal(page.items.length,1)
+ assert.equal(page.items[0].data.outcome,'failure')
+ assert.equal(page.items[0].data.failedTests,1)
+ assert.doesNotMatch(JSON.stringify(page),/private-|user-key|node --test|sensitive-/)
+ host.stop()
+ r.enabled=false;host.refresh(r)
+ await call(host.exe,args,{...payload,tool_use_id:'private-while-paused'})
+ assert.equal(host.backlog(r.id).queued,0)
+ r.enabled=true;host.refresh(r)
+ const next={...payload,tool_use_id:'call-2'}
+ assert.equal(await call(host.exe,args,next),'')
+ assert.equal(await call(host.exe,args,next),'')
+ assert.equal(host.backlog(r.id).queued,2)
+ await host.start()
+ for(let n=0;n<40&&host.backlog(r.id).queued;n++)await delay(100)
+ assert.equal(host.backlog(r.id).queued,0)
+ assert.equal(router.owner(app,{op:'query',name:'summary'}).count,2)
+ assert.equal(router.metrics(app).duplicates,1)
+ await links.remove(r)
+ assert.equal(readFileSync(file,'utf8'),original)
+ assert.equal(await call(host.exe,args,{...next,tool_use_id:'call-3'}),'')
+ assert.equal(router.owner(app,{op:'query',name:'summary'}).count,2)
+})

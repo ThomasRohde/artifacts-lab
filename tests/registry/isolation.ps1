@@ -69,7 +69,7 @@ function Get-ConnectionEvidence([datetime]$From) {
   foreach($entry in $events){
     $fields=Get-EventFields $entry
     $binary=[IO.Path]::GetFileName($fields.Application)
-    if($binary -notmatch '^(node|Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|esbuild|copilot|codex|claude|agy|Artifacts-Lab-[0-9.]+-Setup-x64)\.exe$'){continue}
+    if($binary -notmatch '^(node|Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|LabGateway|esbuild|copilot|codex|claude|agy|Artifacts-Lab-[0-9.]+-Setup-x64)\.exe$'){continue}
     [pscustomobject]@{time=$entry.TimeCreated.ToString('o');event=$entry.Id;process=$binary;address=$fields.DestAddress;port=$fields.DestPort}
   }
 }
@@ -152,7 +152,7 @@ function Complete-NetworkAudit {
   foreach($entry in @(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4688;StartTime=$auditStart} -Oldest -ErrorAction SilentlyContinue)){
     $fields=Get-EventFields $entry
     $binary=[IO.Path]::GetFileName($fields.NewProcessName)
-    if($binary -match '^(node|Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|esbuild|copilot|codex|claude|agy)\.exe$' -or $processes.ContainsKey([int]$fields.ProcessId)){
+    if($binary -match '^(node|Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|LabGateway|esbuild|copilot|codex|claude|agy)\.exe$' -or $processes.ContainsKey([int]$fields.ProcessId)){
       $processes[[int]$fields.NewProcessId]=$binary
     }
   }

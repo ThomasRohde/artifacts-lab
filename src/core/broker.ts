@@ -1,4 +1,5 @@
 import type { ActivityFacts, RunningAction } from '../shared/activity'
+import {GatewayAdapter} from '../gateway/adapter'
 import { canReviewInPreview, playgroundId } from '../shared/explore'
 import { serviceIds } from '../contracts/services'
 import { Services } from './services'
@@ -87,6 +88,7 @@ export class Broker {
   private reviewing?: { id: string; signal: AbortSignal }
   private scenarios = new Map<string, string>()
   readonly publications: Publications
+  readonly gateway:GatewayAdapter
   readonly ai: Intelligence
   readonly flows: Automations
   readonly services: Services
@@ -99,6 +101,7 @@ export class Broker {
     public hooks: Hooks,
   ) {
     const env = (this.env = { db, mcp, gateway, hooks })
+    this.gateway=new GatewayAdapter(env)
     this.ai = new Intelligence(env)
     this.services = new Services(env)
     this.flows = new Automations(this)
@@ -127,6 +130,7 @@ export class Broker {
       desktopAdapter(env, this.files),
       listeningAdapter(env, this.files),
       this.publications.adapter(),
+      this.gateway.adapter(),
       this.flows.adapter(),
       ...this.ai.adapters(),
       ...this.services.adapters(),
@@ -907,7 +911,7 @@ export class Broker {
         if (this.permission(r, this.resolve(r, adapter)).action !== approval.action) stop('CHANGED')
         c.retain?.(dependency)
         caller.onDispatch?.(!!approval.metered)
-        audited = external && id !== 'app.attention'
+        audited = external && id !== 'app.attention' && !id.startsWith('gateway.')
         if (
           external &&
           !c.workflow &&
@@ -942,7 +946,7 @@ export class Broker {
       const fault = errorOf(e, redact(e))
       if (
         !r.declined &&
-        (audited || (scope === 'installed' && d.access !== 'private')) &&
+        (audited || (scope === 'installed' && d.access !== 'private' && !id.startsWith('gateway.'))) &&
         (c.appId === playgroundId || this.db.get('project', c.appId))
       )
         trace(fault.code)

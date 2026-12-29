@@ -132,7 +132,7 @@ export async function assemble() {
     join(root, 'node_modules', '@esbuild', 'win32-x64', 'esbuild.exe'),
     join(resources, 'esbuild.exe'),
   )
-  for (const name of ['LabDevices.exe', 'LabPlayer.exe', 'LabAudio.exe'])
+  for (const name of ['LabDevices.exe', 'LabPlayer.exe', 'LabAudio.exe','LabGateway.exe'])
     cpSync(join(root, 'dist', name), join(resources, name))
   const asar = join(resources, 'app.asar')
   await createPackage(staging, asar)

@@ -1,3 +1,4 @@
+import { surface } from '../contracts/surface'
 import { z } from 'zod'
 import { catalogue } from '../contracts/catalog'
 import { checkSchema, safeJSON, type Schema } from '../contracts/schema'
@@ -73,6 +74,7 @@ export const manifestFields = {
     })
     .strict()
     .optional(),
+  gateway: surface.optional(),
   publishes: z.array(publication).max(30).optional(),
   background: z.boolean().optional(),
   automations: z

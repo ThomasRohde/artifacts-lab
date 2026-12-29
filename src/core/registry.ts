@@ -53,6 +53,7 @@ type Kinds = {
 }
 export type Scope = 'preview' | 'installed'
 export class Registry {
+  projectsRevision = 0
   db: DatabaseSync
   activity: ActivityLog
   constructor(public policy: Policy) {
@@ -169,6 +170,7 @@ export class Registry {
     return result
   }
   put<K extends keyof Kinds>(kind: K, record: Kinds[K]): Kinds[K] {
+    if(kind==='project')this.projectsRevision++
     if (kind === 'activity' && !this.db.isTransaction) return this.atomic(() => this.put(kind, record))
     const app = 'appId' in record ? record.appId : kind === 'project' ? record.id : null
     this.db
@@ -178,6 +180,7 @@ export class Registry {
     return record
   }
   delete(kind: keyof Kinds, id: string) {
+    if(kind==='project')this.projectsRevision++
     this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, id)
   }
   all<K extends keyof Kinds>(kind: K, app?: string, limit = 100000): Kinds[K][] {
@@ -705,6 +708,7 @@ export class Registry {
         if (share.owner === id || share.target === id) this.delete('share', share.id)
       this.activity.forget(id)
       if (erase) {
+        this.projectsRevision++
         this.saveWindowState(id, undefined)
         this.clearData(id, 'installed')
         this.clearData(id, 'preview')

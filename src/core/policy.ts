@@ -22,6 +22,14 @@ const work = z
     attachments: z.boolean().default(false),
     sharing: z.boolean().default(false),
     background: z.boolean().default(false),
+    gateway:z.object({
+      clients:z.array(z.enum(['cli','mcp','http','repository','artifact'])).max(5).default([]),
+      capabilities:z.array(z.string().min(1).max(110)).max(256).default([]),
+      repositories:z.array(z.string().min(1).max(1024)).max(100).default([]),
+      http:z.boolean().default(false),mcp:z.boolean().default(false),
+      collection:z.boolean().default(false),export:z.boolean().default(false),
+      retentionDays:z.number().int().min(1).max(90).default(7),
+    }).strict().optional(),
   })
   .strict()
 
