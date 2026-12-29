@@ -196,3 +196,58 @@ test('removing a Studio API route interrupts the active turn, holds queued reque
   assert.ok(!JSON.stringify(db.all('activity')).includes(marker))
   assert.equal(calls, 1)
 })
+
+test('Studio serves PC Access to a storage brief, packages the native section, and never grants execution', async (t) => {
+  const { db, agent, studio, idle } = harness(t)
+  const replies: Omit<Turn, 'cwd'>[] = []
+  const ps = 'Write-LabResult @{cores=[Environment]::ProcessorCount}'
+  agent.turn = async (request) => {
+    replies.push(request)
+    return [
+      'A local diagnostic with a review step.',
+      '<<<manifest.json>>>',
+      JSON.stringify({
+        name: 'Custom diagnostics',
+        sdkVersion: 2,
+        capabilities: { required: ['pc.execute'] },
+        pc: {
+          operations: [
+            {
+              id: 'cores',
+              runtime: 'powershell',
+              access: 'read',
+              purpose: 'Read logical CPU count',
+              file: 'cpu.ps1',
+            },
+          ],
+        },
+      }),
+      '<<<app.tsx>>>',
+      'function App(){const [label,show]=useState("Check");return <button onClick={async()=>{try{const r=await lab.pc.execute("cores",{});show(r.simulated?"Simulation":JSON.stringify(r.data))}catch{show("Unavailable")}}}>{label}</button>}',
+      '<<<styles.css>>>',
+      'button{padding:10px}',
+      '<<<pc/cpu.ps1>>>',
+      ps,
+      '<<<end>>>',
+    ].join('\n')
+  }
+  const id = studio.create(
+    {
+      text: 'Build a Windows application that scans my computer, identifies large folders and helps me reclaim disk space. Add a CPU core check.',
+      media: [],
+    },
+    { provider: 'codex' },
+  )
+  await idle()
+  assert.equal(replies.length, 1)
+  assert.match(replies[0].system, /<<<pc\/scan\.ps1>>>/)
+  assert.match(replies[0].system, /lab\.pc\.execute/)
+  assert.match(replies[0].system, /Write-LabResult/)
+  assert.match(replies[0].system, /host approval/)
+  assert.doesNotMatch(replies[0].system, /ExecutionPolicy Bypass/i)
+  const p = db.require('project', id)
+  assert.ok(p.draftHash)
+  assert.equal(db.bundle(p.draftHash).source.native?.['cpu.ps1'], ps)
+  db.release(id, p.draftHash)
+  assert.equal(db.all('grant').length, 0)
+})

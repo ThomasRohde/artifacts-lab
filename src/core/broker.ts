@@ -1,5 +1,5 @@
 import type { ActivityFacts, RunningAction } from '../shared/activity'
-import { pcAdapter, pcBlocked, isExecution } from './pc'
+import { pcAdapter, pcBlocked, isExecution, pcScope } from './pc'
 import { GatewayAdapter } from '../gateway/adapter'
 import { canReviewInPreview, playgroundId } from '../shared/explore'
 import { serviceIds } from '../contracts/services'
@@ -65,6 +65,7 @@ type Pending = {
   finish: (approved: boolean) => void
 }
 type Flight = {
+  pc: boolean
   visible?: RunningAction
   abort: AbortController
   app: string
@@ -109,7 +110,51 @@ export class Broker {
     const env = (this.env = { db, mcp, gateway, hooks })
     this.gateway = new GatewayAdapter(env)
     let serial = 0
-    this.gateway.router.native = async ({ app, operation, check, scope, label, signal }) => {
+    this.gateway.router.nativeAvailable = (app, operation) => {
+      const project = this.db.get('project', app),
+        release = project?.installed,
+        policy = this.db.policy
+      if (
+        !hooks.pcHelper ||
+        !release ||
+        project?.pcDisabled ||
+        !policy.background ||
+        pcBlocked(policy, 'pc.execute', app, release.hash)
+      )
+        return false
+      const op = release.manifest.pc?.operations.find((o) => o.id === operation)
+      if (!op?.background || op.elevated || op.access !== 'read') return false
+      return (
+        policy.profile === 'Personal' ||
+        !!(
+          policy.pc?.background &&
+          policy.pc.applications.some(
+            (a) =>
+              a.app === app &&
+              a.hash === release.hash &&
+              a.operations.includes(op.id) &&
+              a.runtimes.includes(op.runtime),
+          )
+        )
+      )
+    }
+    this.gateway.router.retireNative = (registration, name) => {
+      for (const grant of this.db.all('grant')) {
+        const client = grant.pc?.client
+        if (client?.registration === registration && (!name || name === client.capability))
+          this.db.delete('grant', grant.id)
+      }
+    }
+    this.gateway.router.native = async ({
+      app,
+      operation,
+      check,
+      scope,
+      label,
+      signal,
+      registration,
+      capability,
+    }) => {
       check()
       const release = this.db.require('project', app).installed
       if (
@@ -125,7 +170,7 @@ export class Broker {
           target: 'background',
           windowId: 0,
           hash: release.hash,
-          externalPc: { scope, label, check },
+          externalPc: { scope, label, check, registration, capability },
           focused: () => false,
           delta: () => {},
           signal,
@@ -230,6 +275,30 @@ export class Broker {
   yolo() {
     return [...this.temporary.values()]
   }
+  private clearPcTrust(id: string) {
+    for (const [w, app] of this.temporary) if (app === id) this.nativeTrust.delete(w)
+  }
+  pcAccess(id: string, enabled: boolean) {
+    const p = this.db.require('project', id)
+    if (enabled === !p.pcDisabled) return
+    p.pcDisabled = enabled ? undefined : true
+    this.db.put('project', p)
+    if (!enabled) {
+      this.clearPcTrust(id)
+      if (this.reviewing?.id === id) this.reviewing = undefined
+      for (const f of this.running.values())
+        if (f.app === id && f.pc)
+          f.abort.abort(new CapabilityError('DENIED', 'PC Access was turned off.'))
+      for (const g of this.db.all('grant', id))
+        if (g.capability?.startsWith('pc.') && this.db.get('grant', g.id)) this.revoke(g.id)
+    }
+    for (const notify of this.gateway.router.catalogueListeners) notify()
+    this.db.log('info', enabled ? 'PC requests enabled' : 'PC Access turned off', '', id, {
+      facts: { source: 'permission', capability: 'pc.execute' },
+    })
+    this.hooks.accessChanged?.(id)
+    this.hooks.changed()
+  }
   temporaryGrant(c: Caller, on: boolean, includePc = false) {
     requireOption(this.db.policy, 'yolo')
     if (c.target !== 'installed' || c.signal.aborted)
@@ -237,8 +306,11 @@ export class Broker {
     if (on) {
       if (includePc) {
         this.current(c)
+        if (this.db.policy.profile !== 'Personal' || this.db.require('project', c.appId).pcDisabled)
+          stop('POLICY', 'PC Access is turned off.')
         this.nativeTrust.set(c.windowId, c.hash)
       }
+      if (!includePc) this.nativeTrust.delete(c.windowId)
       this.temporary.set(c.windowId, c.appId)
       const signal = c.session || c.signal
       signal.addEventListener(
@@ -283,7 +355,9 @@ export class Broker {
               runtime: a.pc.runtime,
               digest: a.pc.digest,
               hash: a.pc.hash,
+              ...(a.pc.client ? { client: a.pc.client } : {}),
               parameters: opaque(a.pc.parameters),
+              scope: pcScope(a.pc),
               elevated: a.pc.elevated,
             },
           }
@@ -385,6 +459,7 @@ export class Broker {
   revoke(id: string, preserveAccount = false) {
     const g = this.db.require('grant', id)
     this.db.delete('grant', id)
+    if (g.pc) this.clearPcTrust(g.appId)
     if (g.capability === 'app.attention') this.db.activity.clearReport(g.appId, g.resource)
     this.db.log('info', 'Access revoked', '', g.appId, {
       facts: { source: 'permission', capability: g.capability },
@@ -482,7 +557,10 @@ export class Broker {
     })
   }
   inspect(manifest: Manifest, app: string, d: Contract, installed = true, grants: Grant[] = []) {
-    const blocked = this.blocked(d) || pcBlocked(this.db.policy, d.id, app),
+    const blocked =
+        this.blocked(d) ||
+        pcBlocked(this.db.policy, d.id, app) ||
+        (d.id.startsWith('pc.') && !!this.db.get('project', app)?.pcDisabled),
       exists = this.adapters.has(d.id),
       requested = declared(manifest, d)
     const connections = this.offers(d, app),
@@ -647,6 +725,8 @@ export class Broker {
   private check(c: Caller, d: Contract) {
     const manifest = this.current(c)
     if (this.blocked(d) || pcBlocked(this.db.policy, d.id, c.appId, c.hash)) stop('POLICY')
+    if (d.id.startsWith('pc.') && this.db.get('project', c.appId)?.pcDisabled)
+      stop('DENIED', 'PC Access is off for this app. Open its permissions to allow requests.')
     if (!declared(manifest, d)) stop('DENIED', 'Declare ' + d.id + ' in the app manifest first.')
     if (
       c.target === 'background' &&
@@ -830,6 +910,7 @@ export class Broker {
     )
       stop('LIMIT', 'Too many requests in progress.')
     const f: Flight = {
+      pc: id.startsWith('pc.'),
       app: c.appId,
       abort: new AbortController(),
       window: c.windowId,

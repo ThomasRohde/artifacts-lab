@@ -47,6 +47,7 @@ const labelOf = {
   http: 'Local HTTP',
   artifact: 'Installed app',
 }
+import type { ExampleName } from '../shared/examples'
 const examples = [
   {
     key: 'pulse',
@@ -64,18 +65,42 @@ const examples = [
     desc: 'Keep build results next to release notes. Try a sample build in Studio or follow a Developer Pulse summary.',
     cap: 'A small example of a query, action, event and subscription.',
   },
+  {
+    key: 'tune',
+    name: 'Tune my PC',
+    icon: 'pulse',
+    tone: 'cobalt',
+    desc: 'See where disk space goes, review build outputs and restore recycled items. Check Windows performance, startup and Wi-Fi.',
+    cap: 'PC Access · Each cleanup requires your approval.',
+  },
+  {
+    key: 'processes',
+    name: 'Process Lens',
+    icon: 'bars',
+    tone: 'plum',
+    desc: 'See the busiest processes and compare their memory footprints in a local snapshot.',
+    cap: 'PC Access · A separate PowerShell operation.',
+  },
+  {
+    key: 'toolbox',
+    name: 'Toolbox',
+    icon: 'cube',
+    tone: 'pine',
+    desc: 'Check the exact versions of development tools available to Windows.',
+    cap: 'PC Access · Run one program with fixed version arguments.',
+  },
 ] as const
 export function ExampleShelf() {
   const { s, go, refresh, pop } = useLab(),
     [busy, set] = useState(''),
     [error, fail] = useState('')
-  const [copies, identify] = useState<Partial<Record<'pulse' | 'journal', string>>>({})
+  const [copies, identify] = useState<Partial<Record<ExampleName, string>>>({})
   useEffect(() => {
     void call('exampleCopies', null)
       .then(identify)
       .catch((e) => fail(label(e)))
   }, [])
-  async function add(name: 'pulse' | 'journal', install: boolean) {
+  async function add(name: ExampleName, install: boolean) {
     if (busy) return
     set(name)
     fail('')
@@ -146,7 +171,10 @@ export function ServiceReview({ p }: { p: Project }) {
   const s = p.manifest.gateway
   if (!s) return null
   const previous = p.installed?.manifest.gateway
-  const changed = previous && JSON.stringify(previous) !== JSON.stringify(s)
+  const changed =
+    previous &&
+    (JSON.stringify(previous) !== JSON.stringify(s) ||
+      (p.draftHash !== p.installed?.hash && previous.capabilities.some((c) => c.handler === 'pc')))
   return (
     <div className="well gw">
       <b>
@@ -167,6 +195,7 @@ export function ServiceReview({ p }: { p: Project }) {
               <b>{c.title}</b>
               <small>
                 {c.description} · v{c.version}
+                {c.handler === 'pc' && ' · Separate PC approval per client'}
               </small>
             </div>
           </div>
@@ -240,7 +269,13 @@ export function Trial({ p }: { p: Project }) {
             }
       const data = await call('gatewayTrial', { id: p.id, input: q, denied: op !== 'clear' && denied })
       result(print(data))
-      tell(op === 'clear' ? 'Preview records cleared' : 'Validated response')
+      tell(
+        op === 'clear'
+          ? 'Preview records cleared'
+          : c.handler === 'pc'
+            ? 'Valid input · No program started'
+            : 'Validated response',
+      )
       if (op === 'clear') {
         save([])
         mark(0)
@@ -303,6 +338,12 @@ export function Trial({ p }: { p: Project }) {
         <div>
           <b>{c.title}</b>
           <p>{c.description}</p>
+          {c.handler === 'pc' && (
+            <small>
+              PC Access · This checks the contract only. To run the program, use a real preview test in
+              the app.
+            </small>
+          )}
         </div>
         <div className="gw-pair">
           <label>
@@ -328,6 +369,8 @@ export function Trial({ p }: { p: Project }) {
               'Send test event'
             ) : c.kind === 'topic' ? (
               'Read changes'
+            ) : c.handler === 'pc' ? (
+              'Check contract'
             ) : c.kind === 'action' ? (
               'Run action'
             ) : (
@@ -487,6 +530,13 @@ function ClientSetup({ state, client, apply }: { state: GatewayState; client: Cl
         .find((v) => v.id === g.app)
         ?.capabilities.some((c) => c.name === g.name && c.kind === 'query') && g.mode !== 'deny',
   )
+  const native = client.grants.find(
+    (g) =>
+      g.mode !== 'deny' &&
+      state.services
+        .find((v) => v.id === g.app)
+        ?.capabilities.some((c) => c.name === g.name && c.nativeOperation && c.allowed),
+  )
   const base = '& ' + quoted(state.helper) + flags + (client.type === 'http' ? ' --http' : '')
   return (
     <div className="gw-setup">
@@ -496,9 +546,18 @@ function ClientSetup({ state, client, apply }: { state: GatewayState; client: Cl
           base +
           ' apps --json' +
           (client.type === 'http' ? '\n' + base + ' gateway openapi --json' : '') +
-          (query ? '\n' + base + ' query ' + query.app + ' ' + query.name + ' --json' : '')
+          (query ? '\n' + base + ' query ' + query.app + ' ' + query.name + ' --json' : '') +
+          (native
+            ? '\n' + base + ' invoke ' + native.app + ' ' + native.name + ' --json --timeout 60000'
+            : '')
         }
       />
+      {native && (
+        <small>
+          Invoke requests a Windows program. Check the client, the code and the data to be shared in Lab
+          before allowing it.
+        </small>
+      )}
       {client.type === 'http' && (
         <small>
           HTTP accepts authenticated requests on this PC only. The Windows helper signs each request
@@ -764,6 +823,12 @@ function AddClient({
                         {kind[c.kind]} · {c.name} · v{c.version}
                       </small>
                       <small>{c.description}</small>
+                      {c.nativeOperation && (
+                        <small>
+                          <b>PC Access</b> · Runs a fixed Windows operation. You’ll approve this client’s
+                          program separately.
+                        </small>
+                      )}
                     </span>
                   </label>
                   {scope[c.name] && (
@@ -988,7 +1053,14 @@ function ServicePanel({
                 <span>{kind[c.kind]}</span>
                 {c.title}
                 <code>v{c.version}</code>
-                {!c.allowed && <small>Unavailable by policy</small>}
+                {c.nativeOperation && <small>PC Access · {c.nativeOperation}</small>}
+                {!c.allowed && (
+                  <small>
+                    {c.nativeOperation
+                      ? 'Check PC Access and background policy'
+                      : 'Unavailable by policy'}
+                  </small>
+                )}
               </summary>
               <p>
                 {c.description} · {c.sensitivity} ·{' '}

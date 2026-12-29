@@ -162,7 +162,11 @@ export class Router {
     at: number
     count: number
   }[] = []
+  nativeAvailable = (_app: string, _operation?: string) => false
+  retireNative = (_registration: string, _name?: string) => {}
   native?: (request: {
+    registration: string
+    capability: string
     app: string
     operation: string
     scope: string
@@ -228,6 +232,7 @@ export class Router {
     for (const r of this.clients.values())
       if (r.enabled && r.expires && r.expires <= now) {
         r.enabled = false
+        this.retireNative(r.id)
         this.invalidate(r.id)
         this.dirty = true
         this.changed()
@@ -384,7 +389,10 @@ export class Router {
     if (!s || !c || !c.discoverable || s.fingerprint !== g.fingerprint || g.mode === 'deny') return false
     if (
       c.handler === 'pc' &&
-      (!['mcp', 'cli', 'http'].includes(r.type) || !!g.repository || !p.background)
+      (!['mcp', 'cli', 'http'].includes(r.type) ||
+        !!g.repository ||
+        !p.background ||
+        !this.nativeAvailable(s.id, c.operation))
     )
       return false
     if (r.type === 'repository') {
@@ -453,6 +461,7 @@ export class Router {
     this.settings.yolo = this.settings.yolo.filter((k) => k !== id)
     this.buckets.delete(id)
     this.buckets.delete('mcp:' + id)
+    this.retireNative(id)
     this.invalidate(id)
     if (r.type !== 'repository' || !r.directory) this.clients.delete(id)
     this.save()
@@ -687,6 +696,8 @@ export class Router {
     }, 150)
     try {
       const answer = await this.native({
+        registration: r.id,
+        capability: c.name,
         app: s.id,
         operation: c.operation,
         check,
@@ -786,8 +797,18 @@ export class Router {
         scope || q.repository,
       )
     }
-    if (c.handler === 'pc')
+    if (c.handler === 'pc') {
+      // Preview can validate an input and display the output contract. Never
+      // start a program or fabricate an observed value from a simulated client.
+      if (this.sandbox)
+        return {
+          simulated: true,
+          executed: false,
+          operation: c.operation,
+          expectedResult: outputOf(c, s.spec),
+        }
       fail('DENIED', 'Use an approved external client or call lab.pc.execute from the app.')
+    }
     if (['health', 'test'].includes(c.handler)) {
       const integrations = [...this.clients.values()]
         .filter(

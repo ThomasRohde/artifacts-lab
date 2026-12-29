@@ -50,6 +50,7 @@ export type PcReview = {
   elevated: boolean
   access: PcOperation['access']
   external?: string
+  client?: { registration: string; capability: string }
   hash: string
   timeoutMs: number
 }

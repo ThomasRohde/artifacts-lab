@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
+import { homedir } from 'node:os'
 import { stop } from '../contracts/errors'
 import {
   pcContracts,
@@ -22,6 +23,34 @@ import type { Request, Adapter, Environment } from './adapter'
 import type { Policy } from '../shared/profile'
 export type PreparedPc = { review: PcReview; binding: string; operation: PcOperation }
 export const isExecution = (id: string) => id === 'pc.execute' || id === 'pc.run'
+// Save only a friendly summary of common scopes. The grant remains bound to
+// the exact approved request, including paths, arguments and all helper files.
+export function pcScope(review: PcReview) {
+  const values = JSON.parse(review.parameters)
+  const count = Object.keys(values).length
+  const paths = values.paths || (values.path ? [values.path] : [])
+  if (Array.isArray(paths) && paths.length) {
+    if (paths.length > 1) return paths.length + ' exact locations'
+    if (typeof paths[0] === 'string') {
+      const path = paths[0].toLowerCase()
+      if (path === homedir().toLowerCase()) return 'Home'
+      if (/^[a-z]:\\$/.test(path)) return 'Drive ' + path[0].toUpperCase() + ':'
+      for (const dir of [
+        'Projects',
+        'Desktop',
+        'Documents',
+        'Downloads',
+        'Pictures',
+        'Videos',
+        'Music',
+      ]) {
+        if (path === join(homedir(), dir).toLowerCase()) return dir
+      }
+      return 'One selected location'
+    }
+  }
+  return count ? count + (count === 1 ? ' fixed input' : ' fixed inputs') : 'No input parameters'
+}
 export function pcBlocked(policy: Policy, id: string, app?: string, hash?: string) {
   if (!id.startsWith('pc.') || policy.profile !== 'Work') return false
   const p = policy.pc
@@ -141,6 +170,9 @@ async function prepare(r: Request, env: Environment): Promise<PreparedPc> {
     access: op.access,
     elevated: !!op.elevated,
     external: c.externalPc?.label,
+    ...(c.externalPc
+      ? { client: { registration: c.externalPc.registration, capability: c.externalPc.capability } }
+      : {}),
     timeoutMs: Math.min(op.timeoutMs || 1800000, r.timeoutMs || 1800000),
   }
   // Bind all executable inputs, including the host bootstrap, user code and
@@ -188,7 +220,9 @@ export function pcAdapter(env: Environment): Adapter {
       const c = r.caller,
         id = c.appId
       if (r.contract.id === 'pc.pickFolder') {
-        if (!c.focused()) stop('DENIED', 'Choose a folder from the open application.')
+        // The broker already requires a trusted gesture or a one-time approval.
+        // The owner temporarily hides the guest while displaying that approval.
+        if (c.target !== 'installed' && c.target !== 'preview') stop('DENIED')
         return env.hooks.native(c, 'pc.folder', [])
       }
       if (r.contract.id === 'pc.runtimes') {

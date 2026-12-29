@@ -626,9 +626,35 @@ dialog .permission .actions {
   color: var(--blueText);
   font-size: 13px;
 }
-.pcDetails summary svg {
-  vertical-align: middle;
-  margin: 0 6px;
+.pcDetails details > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  font-weight: 600;
+}
+.pcDetails details > summary::marker {
+  content: '';
+}
+.pcDetails details > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 0 2px;
+  border: solid currentColor;
+  border-width: 1.6px 1.6px 0 0;
+  transform: rotate(45deg);
+}
+.pcDetails details[open] > summary::before {
+  transform: rotate(135deg);
+}
+.permissionBody:has(.pcDetails):focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--blueText) 32%, transparent);
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+.pcDetails .pcWarning {
+  background: color-mix(in srgb, #db8114 6%, transparent);
 }
 .pcDetails pre,
 .pcCompare pre {

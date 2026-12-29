@@ -1,19 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { platform } from './platform.ts'
 import { archive, unpack, hashSource } from '../src/core/build.ts'
 import { validateManifest } from '../src/core/manifest.ts'
 
-export function nativeSource(folder) {
-  const read = (p) => readFileSync(join(folder, p), 'utf8')
-  return {
-    manifest: JSON.parse(read('manifest.json')),
-    tsx: read('app.tsx'),
-    css: read('styles.css'),
-    native: Object.fromEntries(readdirSync(join(folder, 'pc')).map((f) => [f, read(join('pc', f))])),
-  }
-}
+export { applicationSource as nativeSource } from '../scripts/source.mjs'
 
 export function desktopPc(profile = 'Personal', document) {
   const f = platform(profile, document, { pcHelper: () => resolve('dist', 'LabPc.exe') })

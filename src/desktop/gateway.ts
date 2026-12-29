@@ -220,8 +220,11 @@ export class DesktopGateway {
           discoverable: c.discoverable,
           development: !!c.preset,
           allowed:
-            router.policy.profile === 'Personal' ||
-            !!router.policy.gateway?.capabilities.some((k) => k === c.name || k === s.id + '/' + c.name),
+            (c.handler !== 'pc' || router.nativeAvailable(s.id, c.operation)) &&
+            (router.policy.profile === 'Personal' ||
+              !!router.policy.gateway?.capabilities.some(
+                (k) => k === c.name || k === s.id + '/' + c.name,
+              )),
         })),
       }
     })
@@ -404,6 +407,7 @@ export class DesktopGateway {
         if (req.mode !== 'deny' && !r.permitted(client, next))
           fail('DENIED', 'This permission is no longer available.')
         Object.assign(grant, next)
+        if (req.mode === 'deny') r.retireNative(client.id, grant.name)
         r.invalidate(client.id)
         r.save()
         this.host.refresh(client)

@@ -66,6 +66,7 @@ export type Project = {
   origin?: 'studio' | 'import'
   access?: 'everyday' | 'ask'
   askFor?: string[]
+  pcDisabled?: boolean
   manifest: Manifest
   settings: AgentSettings
   runtime?: AgentSettings
@@ -118,11 +119,13 @@ export type PcRecord = {
 }
 export type Grant = {
   pc?: {
+    client?: { registration: string; capability: string }
     operation: string
     runtime: string
     digest: string
     hash: string
     parameters: string
+    scope?: string
     elevated: boolean
   }
   workflow?: string
@@ -288,9 +291,10 @@ export type ShellEvent =
   | { kind: 'backdrop'; appId: string; url: string }
   | { kind: 'previewShortcut'; appId: string; key: 'toggle' | 'select' }
   | { kind: 'selection'; appId: string; value: Selection | null }
+import type { ExampleName } from './examples'
 export type ActionMap = {
-  exampleCopies: [null, Partial<Record<'pulse' | 'journal', string>>]
-  example: [{ name: 'pulse' | 'journal'; install: boolean }, string]
+  exampleCopies: [null, Partial<Record<ExampleName, string>>]
+  example: [{ name: ExampleName; install: boolean }, string]
   gatewayStatus: [null, import('./gateway').GatewayState]
   gatewayManage: [import('./gateway').Management, import('./gateway').Managed]
   gatewayTrial: [{ id: string; input: unknown; denied?: boolean }, unknown]
@@ -365,6 +369,7 @@ export type ActionMap = {
   importApp: [null, string | undefined]
   exportApp: [{ id: string; installed: boolean; original?: boolean }, boolean]
   respond: [{ id: string; choice: Choice }, void]
+  pcAccess: [{ id: string; enabled: boolean }, void]
   revoke: [string, void]
   yolo: [{ id: string; on: boolean; pc?: boolean }, void]
   forgetHandle: [{ appId: string; id: string }, void]

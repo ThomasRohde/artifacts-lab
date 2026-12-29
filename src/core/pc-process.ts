@@ -154,7 +154,7 @@ function parseOutput(delta: Delta) {
       flush()
       const item = {
         type: 'progress',
-        percent: Number.isFinite(f.percent) ? Math.max(0, Math.min(100, f.percent)) : undefined,
+        ...(Number.isFinite(f.percent) ? { percent: Math.max(0, Math.min(100, f.percent)) } : {}),
         text: forReview(f.text || '').slice(0, 32768),
         data: f.data ?? null,
       }

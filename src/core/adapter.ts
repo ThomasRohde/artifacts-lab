@@ -35,7 +35,13 @@ export type Caller = {
   onReview?: () => void
   onDispatch?: (metered: boolean) => void
   chain?: string[]
-  externalPc?: { label: string; scope: string; check: () => void }
+  externalPc?: {
+    label: string
+    scope: string
+    registration: string
+    capability: string
+    check: () => void
+  }
   session?: AbortSignal
 }
 export type Connection = {

@@ -113,6 +113,16 @@ test('real PC action requires both client scope and its own Windows approval. Re
   await assert.rejects(r.call(client(), q), expectCode('DENIED'))
   await assert.rejects(r.call(a, { ...q, input: { script: 'extra' } }))
   assert.equal(f.broker.approvals().length, 0)
+  const trial = () => f.broker.gateway.trial(app, { op: 'invoke', name, input: {} })
+  assert.equal((await trial()).executed, false)
+  assert.throws(() => f.broker.gateway.trial(app, { op: 'invoke', name, input: { command: 'extra' } }))
+  assert.throws(() => f.broker.gateway.trial(app, q, true), expectCode('DENIED'))
+  assert.equal(f.broker.approvals().length, 0)
+  assert.equal(r.list(a).length, 1)
+  f.broker.pcAccess(app, false)
+  assert.equal(r.list(a).length, 0)
+  await assert.rejects(r.call(a, q))
+  f.broker.pcAccess(app, true)
   const local = await f.run(f.view(app), 'info', {}, 'allow')
   assert.ok(local.stdout.includes('Only the owner'))
   const first = r.call(a, q)
@@ -126,6 +136,7 @@ test('real PC action requires both client scope and its own Windows approval. Re
   assert.notEqual(pending.action, approval.action)
   r.revoke(b.id)
   await assert.rejects(second)
+  assert.ok(f.db.all('grant', app).some((g) => g.pc?.client?.registration === a.id))
   assert.equal(f.broker.approvals().length, 0)
   f.install({ ...source, native: { 'info.ps1': source.native['info.ps1'] + '\n# revised' } }, app)
   await assert.rejects(r.call(a, q))
@@ -321,4 +332,60 @@ test('stop closes a native process tree, time and output are bounded, genuine pr
   assert.equal(f.broker.operations().length, 0)
   v.abort.abort()
   assert.equal(f.broker.pcYolo().length, 0)
+})
+test('PC approvals have exact inputs, revoke cancels active work and blocking never resets trust in other apps', async (t) => {
+  const f = desktopPc()
+  t.after(f.close)
+  const id = f.install(source),
+    other = f.install(source),
+    v = f.view(id),
+    sibling = f.view(other)
+  const read = { operation: 'info', parameters: { paths: [f.root] } }
+  const saved = v.request('pc.execute', read)
+  await f.review(saved, 'allow')
+  await saved
+  const g = f.db.all('grant', id).find((x) => x.pc)
+  assert.equal(g.pc.scope, 'One selected location')
+  assert.ok(!JSON.stringify(g).includes(JSON.stringify(f.root).slice(1, -1)))
+  assert.equal((await v.request('pc.execute', read)).exitCode, 0)
+  const change = v.request('pc.execute', {
+    operation: 'info',
+    parameters: { paths: [join(f.root, 'Elsewhere')] },
+  })
+  await f.review(change, 'deny')
+  await assert.rejects(change, expectCode('DENIED'))
+  f.broker.temporaryGrant(v.caller, true, true)
+  f.broker.temporaryGrant(sibling.caller, true, true)
+  f.broker.revoke(g.id)
+  assert.deepEqual(f.broker.pcYolo(), [other])
+  const input = {
+    runtime: 'node',
+    purpose: 'Wait for cancellation',
+    access: 'read',
+    script: 'console.log("ready");setTimeout(()=>{},9500)',
+  }
+  const task = v.request('pc.run', input, 12000)
+  await f.review(task, 'allow')
+  for (let i = 0; i < 200 && !f.broker.operations().length; i++) await delay(15)
+  assert.ok(f.broker.operations().length)
+  f.broker.revoke(f.db.all('grant', id).find((x) => x.pc).id)
+  await assert.rejects(task, expectCode('DENIED'))
+  const pending = v.request('pc.execute', read)
+  await f.review(pending, 'hold')
+  f.broker.temporaryGrant(v.caller, true, true)
+  f.broker.pcAccess(id, false)
+  await assert.rejects(pending, expectCode('DENIED'))
+  assert.equal(f.broker.approvals().length, 0)
+  assert.equal(f.db.require('project', id).pcDisabled, true)
+  assert.deepEqual(f.broker.pcYolo(), [other])
+  assert.throws(() => f.broker.temporaryGrant(v.caller, true, true))
+  await assert.rejects(v.request('pc.execute', read), expectCode('DENIED'))
+  assert.equal((await sibling.request('pc.execute', read)).exitCode, 0)
+  f.broker.pcAccess(id, true)
+  const again = v.request('pc.execute', read)
+  await f.review(again, 'allow')
+  await again
+  f.broker.pcAccess(id, false)
+  assert.ok(!f.db.all('grant', id).some((g) => g.pc))
+  assert.ok(!f.broker.pcYolo().includes(id))
 })

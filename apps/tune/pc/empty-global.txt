@@ -1,0 +1,1 @@
+# No npm global configuration for cache verification.

@@ -201,6 +201,7 @@ export class GatewayAdapter {
             .filter(
               (c) =>
                 c.discoverable &&
+                c.handler !== 'pc' &&
                 (this.router.policy.profile !== 'Work' ||
                   this.router.policy.gateway?.capabilities.some(
                     (k) => k === c.name || k === s.id + '/' + c.name,

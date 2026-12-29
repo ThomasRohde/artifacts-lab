@@ -1,4 +1,4 @@
-# Verify the delivered desktop with installed examples, without granting permissions.
+# Verify the delivered desktop with an isolated library. One fixed Node version check, no saved grants.
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\ui-automation.ps1"
 $repo=Split-Path $PSScriptRoot -Parent
@@ -25,6 +25,9 @@ $tests=@(
  @('Quota','Quota','Compare'),
  @('Developer Pulse','Developer Pulse','Integrations'),
  @('Build Journal','Build Journal','Find sources'),
+ @('Tune my PC','Tune my PC','Choose folder'),
+ @('Process Lens','Process Lens','Take snapshot'),
+ @('Toolbox','Toolbox','Check Node.js'),
  @('Lab Guide','Lab Guide · Personal','Lessons')
 )
 $results=[ordered]@{build=$build.build;opened=@()}
@@ -49,6 +52,32 @@ try {
   } while((Get-Date) -lt $deadline)
   if(!$proof){throw "Missing $name in packaged $goal"}
   Write-Host "Verified $goal via $name"
+  if($goal -eq 'Toolbox') {
+    # Never click an approval outside the exact disposable profile's process.
+    if($dir -ne (Get-LabTestPath $env:ARTIFACTS_LAB_TEST_ROOT) -or $hostProcess.HasExited -or
+       $window.Current.ProcessId -ne $hostProcess.Id -or $window.Current.Name -ne 'Toolbox'){
+       throw 'Wrong process for the version fixture'
+    }
+    $nodeProgram = Join-Path $env:ProgramFiles 'nodejs\node.exe'
+    $expected=(& $nodeProgram --version)
+    if($expected -notmatch '^v\d+\.\d+\.\d+$'){throw 'Expected system Node.js'}
+    $proof.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    foreach($wanted in @('Allow once',$expected)) {
+      $field=[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,$wanted)
+      $until=(Get-Date).AddSeconds(24)
+      do {
+        $element=$window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$field)
+        if($element){break}
+        Start-Sleep -Milliseconds 200
+      } while((Get-Date) -lt $until)
+      if(!$element){throw "Missing $wanted in the disposable Toolbox test."}
+      if($wanted -eq 'Allow once'){
+        $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+      }
+    }
+    Write-Host "Verified packaged PC Access through Toolbox $expected"
+    $results.toolVersion=$expected
+  }
   $results.opened+=$goal
   $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
   Start-Sleep -Milliseconds 400

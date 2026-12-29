@@ -7,6 +7,31 @@ import { call, date, useLab } from './common'
 export const hasPc = (m?: Manifest) =>
   !!m && intents(m).some((i) => ['pc.execute', 'pc.run'].includes(intentId(i)))
 const modes = { read: 'Inspect', change: 'Make changes', remove: 'Remove items' }
+function ParameterReview({ value }: { value: unknown }) {
+  if (typeof value === 'string') return <pre>{value}</pre>
+  if (Array.isArray(value) && value.length) {
+    if (value.every((v) => typeof v === 'string' && !/[\r\n]/.test(v)))
+      return <pre>{value.join('\n')}</pre>
+    if (
+      value.every(
+        (v) => v && typeof v === 'object' && typeof v.path === 'string' && !/[\r\n]/.test(v.path),
+      )
+    ) {
+      return (
+        <div>
+          <pre>{value.map((item) => item.path).join('\n')}</pre>
+          <details>
+            <summary>
+              All fields · {value.length} {value.length === 1 ? 'item' : 'items'}
+            </summary>
+            <pre>{JSON.stringify(value, null, 2)}</pre>
+          </details>
+        </div>
+      )
+    }
+  }
+  return <pre>{JSON.stringify(value, null, 2)}</pre>
+}
 export function PcDetails({ a }: { a: Approval }) {
   const v = a.pc!
   const params = JSON.parse(v.parameters)
@@ -42,7 +67,7 @@ export function PcDetails({ a }: { a: Approval }) {
           {details.map(([k, val]) => (
             <div key={k}>
               <small>{k}</small>
-              <pre>{typeof val === 'string' ? val : JSON.stringify(val, null, 2)}</pre>
+              <ParameterReview value={val} />
             </div>
           ))}
           {!!v.args.length && (

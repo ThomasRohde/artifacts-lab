@@ -1,0 +1,450 @@
+{
+  "sdkVersion": 2,
+  "name": "Tune my PC",
+  "description": "Map local storage, review generated files and check Windows health. Each cleanup needs your approval.",
+  "icon": "pulse",
+  "tone": "cobalt",
+  "dataVersion": 1,
+  "checks": [".tune", "main", "nav"],
+  "capabilities": {
+    "required": ["pc.execute"],
+    "optional": ["pc.pickFolder", "system.resources.read"]
+  },
+  "background": true,
+  "pc": {
+    "operations": [
+      {
+        "id": "volumes",
+        "purpose": "Find local drives, available space and common user folders",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "volumes.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "timeoutMs": 90000
+      },
+      {
+        "id": "scan",
+        "purpose": "Measure folder and file metadata recursively. Skip linked, protected and cloud-only entries.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "scan.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 4096,
+                "minLength": 3
+              },
+              "minItems": 1,
+              "maxItems": 24
+            }
+          },
+          "required": ["paths"],
+          "additionalProperties": false
+        },
+        "timeoutMs": 1800000
+      },
+      {
+        "id": "review",
+        "purpose": "Check the exact selection, Git state and locks. Compare possible duplicate files locally by content.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "review.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "maxLength": 235,
+                    "minLength": 4
+                  },
+                  "signature": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "minLength": 64
+                  },
+                  "original": {
+                    "type": "string",
+                    "maxLength": 235,
+                    "minLength": 0
+                  },
+                  "local": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": ["path", "signature", "original", "local"],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 40
+            }
+          },
+          "required": ["items"],
+          "additionalProperties": false
+        },
+        "alwaysReview": true,
+        "timeoutMs": 1800000
+      },
+      {
+        "id": "recycle",
+        "purpose": "Recheck these exact items and move verified targets to the Windows Recycle Bin.",
+        "runtime": "powershell",
+        "access": "remove",
+        "file": "recycle.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "maxLength": 235,
+                    "minLength": 4
+                  },
+                  "signature": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "minLength": 64
+                  },
+                  "original": {
+                    "type": "string",
+                    "maxLength": 235,
+                    "minLength": 0
+                  },
+                  "local": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": ["path", "signature", "original", "local"],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 40
+            }
+          },
+          "required": ["items"],
+          "additionalProperties": false
+        },
+        "alwaysReview": true,
+        "timeoutMs": 1800000
+      },
+      {
+        "id": "permanent",
+        "purpose": "Permanently delete these exact items after one last check. This cannot be undone.",
+        "runtime": "powershell",
+        "access": "remove",
+        "file": "permanent.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "maxLength": 235,
+                    "minLength": 4
+                  },
+                  "signature": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "minLength": 64
+                  },
+                  "original": {
+                    "type": "string",
+                    "maxLength": 235,
+                    "minLength": 0
+                  },
+                  "local": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": ["path", "signature", "original", "local"],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 40
+            },
+            "confirmation": {
+              "type": "string",
+              "enum": ["DELETE"]
+            }
+          },
+          "required": ["items", "confirmation"],
+          "additionalProperties": false
+        },
+        "alwaysReview": true,
+        "timeoutMs": 1800000
+      },
+      {
+        "id": "restore",
+        "purpose": "Restore matching Recycle Bin receipts to the original locations without overwriting existing files.",
+        "runtime": "powershell",
+        "access": "change",
+        "file": "restore.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "maxLength": 235,
+                    "minLength": 4
+                  },
+                  "local": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "token": {
+                    "type": "string",
+                    "maxLength": 260,
+                    "minLength": 1
+                  },
+                  "key": {
+                    "type": "string",
+                    "maxLength": 24,
+                    "minLength": 24
+                  }
+                },
+                "required": ["path", "local", "token", "key"],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 40
+            }
+          },
+          "required": ["items"],
+          "additionalProperties": false
+        },
+        "alwaysReview": true,
+        "timeoutMs": 1800000
+      },
+      {
+        "id": "capacity",
+        "purpose": "Report total and available storage, with no names or paths.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "capacity.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "alwaysReview": false,
+        "background": true,
+        "timeoutMs": 90000
+      },
+      {
+        "id": "health",
+        "purpose": "Check local CPU, memory, process names, uptime and the latest Windows Update history.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "health.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "timeoutMs": 90000
+      },
+      {
+        "id": "network",
+        "purpose": "Read adapter names, connection status, the current Wi-Fi name and signal where Windows permits.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "network.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "timeoutMs": 90000
+      },
+      {
+        "id": "software",
+        "purpose": "List installed desktop software, publisher and reported sizes. No product keys or uninstall commands.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "software.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "timeoutMs": 90000
+      },
+      {
+        "id": "startup",
+        "purpose": "List startup entry names and locations for this PC. No command lines.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "startup.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "timeoutMs": 90000
+      },
+      {
+        "id": "startup-change",
+        "purpose": "Move this personal startup shortcut between its Startup folder and the paused folder. This changes what runs at sign-in.",
+        "runtime": "powershell",
+        "access": "change",
+        "file": "startup-change.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["disable", "restore"]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "stamp": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "startup": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "inactive": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          },
+          "required": ["mode", "name", "stamp", "startup", "inactive"],
+          "additionalProperties": false
+        },
+        "timeoutMs": 90000,
+        "alwaysReview": true
+      },
+      {
+        "id": "settings",
+        "purpose": "Open the selected page of Windows Settings. Any changes are up to you.",
+        "runtime": "powershell",
+        "access": "change",
+        "file": "settings.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "string",
+              "enum": ["apps", "network", "update", "startup"]
+            }
+          },
+          "required": ["page"],
+          "additionalProperties": false
+        },
+        "timeoutMs": 90000,
+        "alwaysReview": true
+      },
+      {
+        "id": "npm-verify",
+        "purpose": "Run npm cache verify offline on the selected cache. npm can permanently discard corrupt or unreferenced entries. No Recycle Bin.",
+        "runtime": "powershell",
+        "access": "remove",
+        "file": "npm-verify.ps1",
+        "alwaysReview": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 215
+            },
+            "signature": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "local": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "confirmation": {
+              "type": "string",
+              "enum": ["VERIFY"]
+            }
+          },
+          "required": ["path", "signature", "local", "confirmation"],
+          "additionalProperties": false
+        },
+        "timeoutMs": 1800000
+      }
+    ]
+  },
+  "gateway": {
+    "version": 1,
+    "background": true,
+    "capabilities": [
+      {
+        "kind": "action",
+        "handler": "pc",
+        "operation": "capacity",
+        "version": 1,
+        "name": "storage.capacity",
+        "sensitivity": "sensitive",
+        "title": "Available local storage",
+        "description": "Ask Windows for capacity and free space across local and removable drives. No file names, volume labels or paths.",
+        "resultSchema": {
+          "type": "object",
+          "properties": {
+            "volumes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "capacity": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "available": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["volumes", "capacity", "available"],
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}

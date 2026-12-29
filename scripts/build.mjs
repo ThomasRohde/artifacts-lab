@@ -1,3 +1,5 @@
+import { applicationSource } from './source.mjs'
+import { exampleNames } from '../src/shared/examples.ts'
 import { buildNative } from './native.mjs'
 import { build } from 'esbuild'
 import { copyFileSync, mkdirSync, existsSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs'
@@ -5,14 +7,7 @@ import { build as render } from 'vite'
 mkdirSync('dist', { recursive: true })
 buildNative()
 const examples = {}
-for (const name of ['pulse', 'journal']) {
-  const read = (f) => readFileSync('apps/' + name + '/' + f, 'utf8').replaceAll('\r\n', '\n')
-  examples[name] = {
-    manifest: JSON.parse(read('manifest.json')),
-    tsx: read('app.tsx'),
-    css: read('styles.css'),
-  }
-}
+for (const name of exampleNames) examples[name] = applicationSource('apps/' + name)
 writeFileSync('dist/examples.json', JSON.stringify(examples))
 mkdirSync('dist/reader', { recursive: true })
 for (const file of ['pdf.mjs', 'pdf.worker.mjs'])

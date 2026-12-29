@@ -21,6 +21,9 @@ try {
     'Quota',
     'Developer Pulse',
     'Build Journal',
+    'Tune my PC',
+    'Process Lens',
+    'Toolbox',
   ]) {
     const source = unpack(readFileSync('release/Applications/' + name + '.artifact.json', 'utf8'))
     assert.equal(source.manifest.name, name)

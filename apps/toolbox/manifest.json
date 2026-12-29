@@ -1,0 +1,101 @@
+{
+  "sdkVersion": 2,
+  "name": "Toolbox",
+  "description": "Inspect local developer tools using only their version switches.",
+  "icon": "cube",
+  "tone": "pine",
+  "checks": [
+    ".meter",
+    "main",
+    "button"
+  ],
+  "capabilities": {
+    "required": [
+      "pc.execute"
+    ]
+  },
+  "pc": {
+    "operations": [
+      {
+        "id": "node",
+        "executable": "node.exe",
+        "runtime": "executable",
+        "args": [
+          "--version"
+        ],
+        "access": "read",
+        "purpose": "Read the installed Node.js version",
+        "timeoutMs": 20000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "git",
+        "executable": "git.exe",
+        "runtime": "executable",
+        "args": [
+          "--version"
+        ],
+        "access": "read",
+        "purpose": "Read the installed Git version",
+        "timeoutMs": 20000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "python",
+        "executable": "python.exe",
+        "runtime": "executable",
+        "args": [
+          "--version"
+        ],
+        "access": "read",
+        "purpose": "Read the installed Python version",
+        "timeoutMs": 20000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "pwsh",
+        "executable": "pwsh.exe",
+        "runtime": "executable",
+        "args": [
+          "--version"
+        ],
+        "access": "read",
+        "purpose": "Read the installed PowerShell version",
+        "timeoutMs": 20000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "dotnet",
+        "executable": "dotnet.exe",
+        "runtime": "executable",
+        "args": [
+          "--list-runtimes"
+        ],
+        "access": "read",
+        "purpose": "Read the installed .NET version",
+        "timeoutMs": 20000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}

@@ -28,6 +28,7 @@ import { automaticPreview, privateUpdate } from '../shared/migration'
 import { sessions } from '../core/sessions'
 import { developmentRoute, providers, type Provider } from '../shared/agent'
 import { starter } from '../shared/project'
+import { exampleNames, type ExampleName } from '../shared/examples'
 import type { Policy } from '../shared/profile'
 import type { ActionMap, ShellEvent, Snapshot, Settings, Project } from '../shared/types'
 import { switches } from '../shared/profile'
@@ -599,7 +600,7 @@ export class Lab {
     proc.unref()
     this.host?.hide()
   }
-  private bundledExample(name: 'pulse' | 'journal') {
+  private bundledExample(name: ExampleName) {
     requireOption(this.policy, 'localPackages')
     const examples = JSON.parse(readFileSync(join(this.dist, 'examples.json'), 'utf8'))
     const source = sourceSchema.parse(examples[name])
@@ -1076,13 +1077,11 @@ export class Lab {
       this.db.put('project', p)
       this.changed()
     },
-    exampleCopies: () => ({
-      pulse: this.bundledExample('pulse').existing,
-      journal: this.bundledExample('journal').existing,
-    }),
+    exampleCopies: () =>
+      Object.fromEntries(exampleNames.map((name) => [name, this.bundledExample(name).existing])),
     example: async (raw) => {
       const request = z
-        .object({ name: z.enum(['pulse', 'journal']), install: z.boolean() })
+        .object({ name: z.enum(exampleNames), install: z.boolean() })
         .strict()
         .parse(raw)
       const { source, existing } = this.bundledExample(request.name)
@@ -1114,6 +1113,7 @@ export class Lab {
         z.enum(['allow', 'once', 'deny', 'yolo', 'allowMetered']).parse(r.choice),
       ),
     withdraw: ({ owner, name }) => this.broker.publications.withdraw(owner, name),
+    pcAccess: ({ id, enabled }) => this.broker.pcAccess(id, z.boolean().parse(enabled)),
     revoke: (id) => this.broker.revoke(id),
     yolo: (r) => this.windows.yolo(r.id, r.on === true, r.pc === true),
     forgetHandle: ({ appId, id }) => {

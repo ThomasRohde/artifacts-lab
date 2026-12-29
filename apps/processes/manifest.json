@@ -1,0 +1,34 @@
+{
+  "sdkVersion": 2,
+  "name": "Process Lens",
+  "description": "Rank running Windows processes by current CPU and memory. No command lines or file paths.",
+  "icon": "bars",
+  "tone": "plum",
+  "checks": [
+    ".meter",
+    "main",
+    "button"
+  ],
+  "capabilities": {
+    "required": [
+      "pc.execute"
+    ]
+  },
+  "pc": {
+    "operations": [
+      {
+        "id": "sample",
+        "runtime": "powershell",
+        "access": "read",
+        "purpose": "Read current process names, IDs, CPU and working sets.",
+        "file": "sample.ps1",
+        "timeoutMs": 30000,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}

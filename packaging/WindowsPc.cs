@@ -126,6 +126,10 @@ internal static class WindowsPc
         env["SystemRoot"]=win;env["windir"]=win;env["SystemDrive"]=Path.GetPathRoot(win).TrimEnd('\\');
         env["ComSpec"]=Path.Combine(system,"cmd.exe");
         env["PATH"]=system+";"+win+";"+Path.Combine(system,"Wbem")+";"+Path.Combine(system,@"WindowsPowerShell\v1.0");
+        // Windows PowerShell classifies child commands using PATHEXT, even
+        // when an absolute executable name is supplied. Inherit no user paths.
+        env["PATHEXT"]=".COM;.EXE;.BAT;.CMD";
+        env["OS"]="Windows_NT";
         env["USERPROFILE"]=user;
         env["ProgramData"]=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         env["ProgramFiles"]=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
@@ -229,7 +233,13 @@ internal static class WindowsPc
                     if(data==null||Hash(data)!=args[4])return 120;
                     var req=Json().Deserialize<Request>(data);
                     if(!req.elevated)return 120;
-                    Watch(reader);Run(req);
+                    // A second blocking read on a synchronous duplex handle can
+                    // serialize with the result write. Keep one reader, then
+                    // watch the verified parent process itself for early exit.
+                    var owner=Process.GetProcessById((int)parent);
+                    if(owner.Handle==IntPtr.Zero||owner.HasExited)return 120;
+                    Start(delegate{try{owner.WaitForExit();}catch{}Environment.Exit(125);});
+                    Run(req);
                 }
                 return 0;
             }

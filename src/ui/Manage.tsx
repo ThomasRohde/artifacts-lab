@@ -399,7 +399,14 @@ export function Permissions({ p }: { p: Project }) {
   const [confirm, ask] = useState(false),
     grants = s.grants.filter((g) => g.appId === id && g.capability),
     native = hasPc(p.installed?.manifest),
-    nativeOn = s.pcYolo.includes(id)
+    nativeOn = s.pcYolo.includes(id),
+    pcPolicy = s.policy.pc,
+    managedOff =
+      s.policy.profile === 'Work' &&
+      (!s.policy.managed ||
+        !pcPolicy?.enabled ||
+        !!pcPolicy.locations.length ||
+        !pcPolicy.applications.some((rule) => rule.app === id && rule.hash === p.installed?.hash))
   const [includePc, trust] = useState(false)
   return (
     <div className="form">
@@ -410,11 +417,39 @@ export function Permissions({ p }: { p: Project }) {
       <AppAccess p={p} />
       {native && (
         <div className="well">
-          <h4>PC Access · {nativeOn ? 'YOLO on' : 'Review by operation'}</h4>
-          <p>
-            Native code can use your Windows account. Approve only programs you trust. Revocation stops
-            an active operation but cannot undo its changes.
-          </p>
+          <h4>
+            PC Access ·{' '}
+            {managedOff
+              ? 'Blocked by Work policy'
+              : p.pcDisabled
+                ? 'Off'
+                : nativeOn
+                  ? 'YOLO on'
+                  : 'Review by operation'}
+          </h4>
+          {managedOff ? (
+            <p>This app version has no permission to run native code under the current Work policy.</p>
+          ) : (
+            <>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!p.pcDisabled}
+                  onChange={(e) => {
+                    trust(false)
+                    ask(false)
+                    void call('pcAccess', { id, enabled: e.target.checked })
+                  }}
+                />
+                Allow this app to request PC Access
+              </label>
+              <p>
+                {p.pcDisabled
+                  ? 'Turning requests back on requires fresh approval for each operation.'
+                  : 'Native code runs as your Windows account. Turning this off stops active PC operations and clears all saved PC approvals. Earlier changes cannot be undone here.'}
+              </p>
+            </>
+          )}
         </div>
       )}
       <PcHistory id={id} />
@@ -423,14 +458,21 @@ export function Permissions({ p }: { p: Project }) {
         {grants.map((g) => (
           <div className="row" key={g.id}>
             <div className="grow">
-              <b>{g.pc ? 'PC · ' + g.pc.operation : actionName(g.action)}</b>
+              <b>
+                {g.pc
+                  ? p.installed?.manifest.pc?.operations.find((o) => o.id === g.pc?.operation)
+                      ?.purpose || 'PC · ' + g.pc.operation
+                  : actionName(g.action)}
+              </b>
+              {g.pc?.scope && (
+                <small>
+                  {g.pc.scope} · {g.pc.runtime} · {g.background ? 'Background' : 'Foreground'}
+                </small>
+              )}
               {g.pc && (
                 <details>
                   <summary>Approved scope</summary>
-                  <small>
-                    Exact input · {g.pc.parameters.slice(0, 12)} ·{' '}
-                    {g.background ? 'Background' : 'Foreground'}
-                  </small>
+                  <small>Exact input fingerprint · {g.pc.parameters.slice(0, 12)}</small>
                   <small>
                     App {g.pc.hash.slice(0, 12)} · Program {g.pc.digest.slice(0, 12)}
                   </small>
@@ -456,7 +498,7 @@ export function Permissions({ p }: { p: Project }) {
             Skip eligible prompts in this foreground window until it closes. Policy, publication, billing
             and background approvals still apply.
           </p>
-          {native && !on && (
+          {native && !p.pcDisabled && !on && (
             <label className="check">
               <input
                 type="checkbox"
@@ -467,10 +509,10 @@ export function Permissions({ p }: { p: Project }) {
                 }}
               />
               Include PC Access. This app can automatically run programs, read private files, delete data
-              and access the network as your Windows user. Administrator requests still ask.
+              and access the network as your Windows user. Removal and administrator requests still ask.
             </label>
           )}
-          {native && on && !nativeOn && (
+          {native && !p.pcDisabled && on && !nativeOn && (
             <small>PC Access still asks. Turn off YOLO before changing its scope.</small>
           )}
           <button
@@ -479,7 +521,7 @@ export function Permissions({ p }: { p: Project }) {
             onClick={() => {
               if (!on && !confirm) ask(true)
               else {
-                void call('yolo', { id, on: !on, pc: includePc && native })
+                void call('yolo', { id, on: !on, pc: includePc && native && !p.pcDisabled })
                 trust(false)
                 ask(false)
               }
