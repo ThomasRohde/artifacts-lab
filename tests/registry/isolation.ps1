@@ -76,29 +76,53 @@ function Get-ConnectionEvidence([datetime]$From) {
 function Watch-PersonalFolder([string]$Path) {
   if(!$script:changedFirewall){return}
   Assert-DisposableRunner
-  if(!($Path -eq "$state\Profiles\Personal")){throw 'Expected synthetic Personal folder'}
-  $acl=Get-Acl -Audit -LiteralPath $Path
+  if($Path -ne "$state\Profiles\Personal"){throw 'Expected synthetic Personal folder'}
+  $marker=Join-Path $Path 'host-version.txt'
   $who=[Security.Principal.WindowsIdentity]::GetCurrent().User
-  $acl.AddAuditRule([Security.AccessControl.FileSystemAuditRule]::new($who,'ReadAndExecute,Write','ContainerInherit,ObjectInherit','None','Success,Failure'))
-  Set-Acl -LiteralPath $Path -AclObject $acl
+  # Apply the SACL explicitly on the existing marker too. Inheritable
+  # directory rules alone may not reach files already present on disk.
+  foreach($target in $Path,$marker){
+    $acl=Get-Acl -Audit -LiteralPath $target
+    $inherit=if($target -eq $Path){'ContainerInherit,ObjectInherit'}else{'None'}
+    $acl.AddAuditRule([Security.AccessControl.FileSystemAuditRule]::new($who,'FullControl',$inherit,'None','Success,Failure'))
+    Set-Acl -LiteralPath $target -AclObject $acl
+    $applied=Get-Acl -Audit -LiteralPath $target
+    if(!$applied.GetAuditRules($true,$true,[Security.Principal.SecurityIdentifier]).Count){throw 'Missing test SACL'}
+  }
   $script:readStart=Get-Date
-  & $node -e "require('node:fs').readFileSync(process.argv[1])" "$Path\host-version.txt"
+  & $node -e "require('node:fs').readFileSync(process.argv[1])" "$marker"
   if($LASTEXITCODE){throw 'Cannot exercise synthetic marker'}
-  Start-Sleep -Milliseconds 500
-  $control=@(Get-PersonalReads $readStart)
-  if(!$control.Count){throw 'File audit missed the canary read'}
+  $deadline=(Get-Date).AddSeconds(12)
+  do {
+    Start-Sleep -Milliseconds 500
+    $control=@(Get-PersonalReads $readStart | Where-Object { $_.process -ieq 'node.exe' -and $_.marker })
+  } until($control.Count -or (Get-Date) -ge $deadline)
+  if(!$control.Count){
+    $entries=@(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4656;StartTime=$readStart} -ErrorAction SilentlyContinue)
+    $seen=@(foreach($entry in $entries){
+      $fields=Get-EventFields $entry
+      if($fields.ObjectName -like '*ArtifactsLab-test-*'){[IO.Path]::GetFileName($fields.ProcessName)}
+    })
+    throw "File audit missed the canary read. Events $($entries.Count), fixture processes $($seen | Sort-Object -Unique)."
+  }
+  Write-Check "Windows file audit confirmed Node opened the synthetic marker ($($control.Count) events)."
   $script:readStart=Get-Date
 }
 function Get-PersonalReads([datetime]$From) {
   $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4656;StartTime=$From} -ErrorAction SilentlyContinue
+  # Object names can use the NT device path instead of a drive letter.
+  $suffix='\'+[IO.Path]::GetFileName($state)+'\Profiles\Personal'
   foreach($entry in $events){
     $fields=Get-EventFields $entry
-    if($fields.ObjectName -like "$state\Profiles\Personal*" -and $fields.ProcessName -match '\\(node|Artifacts Lab|setup|VerifyRuntime)\.exe$'){ $entry.Id }
+    $binary=[IO.Path]::GetFileName($fields.ProcessName)
+    if($fields.ObjectName -like "*$suffix*" -and $binary -match '^(node|Artifacts Lab|setup|VerifyRuntime)\.exe$'){
+      [pscustomobject]@{event=$entry.Id;process=$binary;marker=$fields.ObjectName -like '*\host-version.txt'}
+    }
   }
 }
 function Confirm-WorkOnly {
   if(!$script:changedFirewall){return}
-  Start-Sleep -Milliseconds 600
+  Start-Sleep -Seconds 2
   $reads=@(Get-PersonalReads $readStart)
   if($reads.Count){throw "Work accessed protected Personal profile resources $($reads.Count) times"}
   Write-Check 'File audit detected the deliberate Node marker read and zero Personal accesses by Work.'

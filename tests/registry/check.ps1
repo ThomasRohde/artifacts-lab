@@ -334,9 +334,19 @@ try {
     Stop-LabTest $work Work
   } finally {$env:Path=$oldPath}
   Invoke-Data check Work
-  if ($HostedIsolation) {Complete-NetworkAudit}
+  if ($HostedIsolation) {
+    $networkChecked=$true
+    Complete-NetworkAudit
+  }
   $timer | ConvertTo-Json | Set-Content -LiteralPath "$reports\measurements.json"
   Write-Check "PASS $network · $($timer | ConvertTo-Json -Compress)"
+} catch {
+  # Keep the independent network trace even if an earlier assertion fails.
+  $failure=$_
+  if ($HostedIsolation -and $script:auditStart -and !$networkChecked) {
+    try { Complete-NetworkAudit } catch { Write-Warning "Also failed network audit: $($_.Exception.Message)" }
+  }
+  throw $failure
 } finally {
   try {
     Stop-Registry
