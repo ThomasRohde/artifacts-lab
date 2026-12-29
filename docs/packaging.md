@@ -2,11 +2,11 @@
 
 ## Pick the right launch path
 
-Choose [npm](#launch-from-npm) or download the [Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.1) and choose **Install**. The portable directory and local npm tarball are developer build outputs. Only the installer and its verification files are distributed on GitHub. Use a dedicated test account or the isolated test root below when evaluating it beside 1.x. A normal launch of **any** of them uses the real profile.
+Choose [npm](#launch-from-npm) or download the [Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.2) and choose **Install**. The portable directory and local npm tarball are developer build outputs. Only the installer and its verification files are distributed on GitHub. Use a dedicated test account or the isolated test root below when evaluating it beside 1.x. A normal launch of **any** of them uses the real profile.
 
 | Entry | Requirements | What happens |
 | --- | --- | --- |
-| `Artifacts-Lab-2.3.1-Setup-x64.exe` | Windows x64, standard desktop and .NET Framework 4.8 | Per-user setup, Start entry, uninstaller and eligible GitHub update checks. No Node installation needed. |
+| `Artifacts-Lab-2.3.2-Setup-x64.exe` | Windows x64, standard desktop and .NET Framework 4.8 | Per-user setup, Start entry, uninstaller and eligible GitHub update checks. No Node installation needed. |
 | `npx artifacts-lab` | Windows x64, x64 Node.js 22+ and npm | npm resolves the complete Windows dependency from your configured registry. The launcher checks the signature and installed runtime. |
 | `Windows\Artifacts Lab.exe` | Keep the entire Windows directory together | Starts directly. Keep that folder in place if you create shortcuts from it. |
 | Private offline test archive | Windows x64, x64 Node.js 22+ and npm | Includes the installer for disconnected local tests. |
@@ -15,9 +15,9 @@ Choose [npm](#launch-from-npm) or download the [Windows x64 installer](https://g
 
 ```powershell
 # From the checkout. If you have only the copied release folder, set $bundle to its full path.
-$bundle = (Resolve-Path .\release\2.3.1).Path
-$setup = Join-Path $bundle 'Artifacts-Lab-2.3.1-Setup-x64.exe'
-$tgz = Join-Path $bundle 'artifacts-lab-2.3.1.tgz'
+$bundle = (Resolve-Path .\release\2.3.2).Path
+$setup = Join-Path $bundle 'Artifacts-Lab-2.3.2-Setup-x64.exe'
+$tgz = Join-Path $bundle 'artifacts-lab-2.3.2.tgz'
 Get-FileHash -LiteralPath $setup -Algorithm SHA256
 Get-Content (Join-Path $bundle 'SHA256SUMS.txt')
 if (Test-Path -LiteralPath $tgz) {
@@ -34,7 +34,7 @@ Use Windows x64, 64-bit Node.js 22 or later, and npm with npx. From an empty dir
 npx artifacts-lab
 npx artifacts-lab --profile personal
 npx artifacts-lab --profile work
-npx artifacts-lab@2.3.1 --profile=work
+npx artifacts-lab@2.3.2 --profile=work
 ```
 
 The default is Personal. Work uses its own profile from startup. npm downloads the matching Windows package through your configured registry. No external binary fetch, post-install script or GitHub account is needed. The first launch prepares and verifies the desktop. Later launches verify and reuse it.
@@ -109,7 +109,7 @@ npm run package:github
 npm run apps
 ```
 
-For developer builds with the GitHub updater disabled use `npm run package` instead. Generated outputs live under `dist`, `out`, `release\2.3.1` and `release\Applications`. A signed candidate is protected from routine repackaging. Preserve the whole signed set together before rebuilding elsewhere. The Windows build embeds ASAR integrity metadata and a pinned compiler, guide assets, the document reader, model and licence notices. The media, player and device helpers use Windows system components. Each helper hash is bound to the app archive. The setup verifier holds the expected runtime file list. Inspect [the build](../scripts/assemble.mjs), [packaging](../scripts/package.mjs), [verifier](../packaging/VerifyRuntime.cs) and [launcher](../packaging/launcher.cjs) together.
+For developer builds with the GitHub updater disabled use `npm run package` instead. Generated outputs live under `dist`, `out`, `release\2.3.2` and `release\Applications`. A signed candidate is protected from routine repackaging. Preserve the whole signed set together before rebuilding elsewhere. The Windows build embeds ASAR integrity metadata and a pinned compiler, guide assets, the document reader, model and licence notices. The media, player and device helpers use Windows system components. Each helper hash is bound to the app archive. The setup verifier holds the expected runtime file list. Inspect [the build](../scripts/assemble.mjs), [packaging](../scripts/package.mjs), [verifier](../packaging/VerifyRuntime.cs) and [launcher](../packaging/launcher.cjs) together.
 
 ## Preparing the public npm distribution
 
@@ -119,7 +119,7 @@ Follow the [release procedure](npm-release.md). The repository root stays privat
 
 Only a non-npm launch from a registered GitHub Personal installation offers GitHub updates. The setting controls daily checks. To move from 2.0.0, use **Settings → Check for updates → Download update → Quit & open setup** and choose **Update → Open Lab**. From 2.0.1 onward, **Update & restart** starts the download and reopens Lab after a verified in-app update. If work starts during download, the verified file stays ready. Finish the work and click again. Opening the installer separately keeps the regular setup wizard. The updater waits for outstanding work, validates the exact repository and asset metadata, verifies the signature on the one-line checksum, streams a bounded download, checks the digest and verifies the file again before starting setup. A failure leaves the running version in place.
 
-The stable Windows release is distributed through GitHub **Latest**. Keep the exact `Artifacts-Lab-2.3.1-Setup-x64.exe` filename. The 2.x updater looks at up to 50 [public releases](https://docs.github.com/en/rest/releases/releases#list-releases), chooses the newest stable tag in its own major and rejects mismatched metadata.
+The stable Windows release is distributed through GitHub **Latest**. Keep the exact `Artifacts-Lab-2.3.2-Setup-x64.exe` filename. Windows Setup checks up to 50 [public releases](https://docs.github.com/en/rest/releases/releases#list-releases), chooses the newest stable tag on its supported track and rejects mismatched metadata. Version 2.3.2 also accepts 3.x, which retains SDK 2. Earlier 2.x installations are offered 2.3.2 first.
 
 The 1.2.2 updater checks GitHub Latest for the old `-Setup.exe` filename. When it sees only the x64 installer, it reports a failed update check and leaves the installation untouched. Never add a copy under the old name, which would allow an incompatible upgrade offer. For a 1.x library, follow the [manual migration and recovery steps](migration.md).
 

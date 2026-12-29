@@ -131,3 +131,17 @@ test('same-major updates work off Latest and cannot move installed users onto an
   })
   assert.equal((await checkLatest('2.3.1'))?.version, '2.10.0')
 })
+
+test('only the SDK-compatible bridge can offer a newer major', () => {
+  const clone = (version: string) => JSON.parse(JSON.stringify(sample).replaceAll('2.10.0', version))
+  const next = clone('3.0.0')
+  const patch = clone('2.3.2')
+  const releases = [clone('4.0.0'), patch, next]
+  assert.equal(selectTrack(releases, '2.3.1')?.version, '2.3.2')
+  assert.equal(selectTrack(releases, '2.3.2')?.version, '3.0.0')
+  assert.equal(selectTrack(releases, '3.0.0'), undefined)
+  assert.equal(selectTrack([next], '2.3.1'), undefined)
+  assert.equal(selectTrack([{ ...next, prerelease: true }], '2.3.2'), undefined)
+  assert.equal(selectRelease(clone('4.0.0'), '2.3.2'), undefined)
+  assert.throws(() => selectTrack([{ ...next, assets: [] }, patch], '2.3.2'))
+})

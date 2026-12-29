@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.3.2](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.2)
+
+* Let Windows Setup installations offer the SDK-compatible 3.x release through Settings. You still decide when to download and install.
+* Keep the signed installer checks and the independent registry update path for npm.
+
 ## [2.3.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.3.1)
 
 * Fix an intermittent blank app window when opening an installed app from the Library or a running tray process on Windows.

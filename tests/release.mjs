@@ -19,8 +19,8 @@ import assert from 'node:assert/strict'
 import * as host from '../src/core/updates.ts'
 import { NtExecutable, NtExecutableResource } from 'resedit'
 import { extractFile, listPackage } from '@electron/asar'
-const stable = '2940e67cab29e2e26e0a8af82568951ed638b996'
-const previous = '2.3.0'
+const stable = 'a6ac1241180dc4c7eaeae9739ed72eed9f3d27c8'
+const previous = '2.3.1'
 const candidate = JSON.parse(readFileSync('out/build.json', 'utf8'))
 assert.equal(candidate.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.equal(candidate.githubRelease, true)
