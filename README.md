@@ -1,14 +1,20 @@
-# Artifacts Lab 2.0
+# Artifacts Lab
 
 Build a Windows app by describing it. Try it in Studio, install it with its own window and Start shortcut, then let other apps use the pieces you choose to share.
 
-[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.2.0/Artifacts-Lab-2.2.0-Setup-x64.exe) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.0) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
+[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.2.0/Artifacts-Lab-2.2.0-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.0) · [Upgrade from 1.x](docs/migration.md) · [Four sample apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
 
 ![The compact Library with four installed apps and a prompt for the next one](docs/images/library-2.png)
 
 ## Install on Windows
 
-Run the [2.2.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.2.0/Artifacts-Lab-2.2.0-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. The npm launcher is available for [local testing](docs/packaging.md) only.
+Run the [2.2.0 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v2.2.0/Artifacts-Lab-2.2.0-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run the following command on Windows x64.
+
+```powershell
+npx artifacts-lab
+```
+
+The [npm launcher](https://www.npmjs.com/package/artifacts-lab) reuses the verified Windows build or downloads it from GitHub on first use (about 140 MB). Both launch methods share your apps and settings. For a Start entry and in-app updates, use the [installer](docs/packaging.md#launch-from-npm).
 
 **Moving from 1.x?** Back up your library and read the [migration guide](docs/migration.md) before running setup. Version 2 requires a manual installation and app conversion.
 

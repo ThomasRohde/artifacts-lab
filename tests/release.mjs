@@ -84,7 +84,19 @@ try {
   assert.deepEqual(JSON.parse(unpack('release.json')), { ...candidate, sha256: setup.digest.slice(7) })
   assert.equal(JSON.parse(unpack('package.json')).private, true)
   assert.equal(sha(unpack('setup.exe')), setup.digest.slice(7))
-  assert.deepEqual(unpack('launcher.cjs'), readFileSync('packaging/launcher.cjs'))
+  // A published Windows build can predate an npm-only launcher release.
+  // Compare archived offline bytes with their immutable tag, and fresh builds with source.
+  const archived = unpack('launcher.cjs')
+  const launcher = readFileSync('packaging/launcher.cjs')
+  if (!archived.equals(launcher)) {
+    const tagged = execFileSync(
+      'git',
+      ['show', 'refs/tags/v' + candidate.version + ':packaging/launcher.cjs'],
+      { windowsHide: true },
+    )
+    assert.deepEqual(archived, tagged)
+    console.log('Checked the offline archive against the published Windows tag.')
+  }
   console.log('The private npm transport embeds the same installer, runtime hashes and launcher.')
   // Check shipped content, independent of the development build directory.
   const asar = join(output, 'Windows', 'resources', 'app.asar')

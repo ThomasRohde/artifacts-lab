@@ -1,11 +1,22 @@
-param([string]$Cirro,[string]$Resume,[switch]$VerifyOnly,[ValidateRange(1,12)][int]$ColdStarts=3)
+param([string]$NpmCandidate,[switch]$Registry,[string]$Cirro,[string]$Resume,[switch]$VerifyOnly,[ValidateRange(1,12)][int]$ColdStarts=3)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\ui-automation.ps1"
 New-Item -ItemType Directory -Force -Path "$PSScriptRoot\..\.local","$PSScriptRoot\..\evidence" | Out-Null
 $repo=Split-Path $PSScriptRoot -Parent
 $build=Get-Content "$repo\out\build.json" -Raw | ConvertFrom-Json
-$tgz=(Resolve-Path "$repo\release\$($build.version)\artifacts-lab-$($build.version).tgz").Path
+$tgz=Join-Path $repo "release\$($build.version)\artifacts-lab-$($build.version).tgz"
 $setup=(Resolve-Path "$repo\release\$($build.version)\Artifacts-Lab-$($build.version)-Setup-x64.exe").Path
+if ($Registry -and !$NpmCandidate) {throw 'Provide a tested package candidate for registry comparison'}
+$transport='offline'
+if ($NpmCandidate) {
+ if ($NpmCandidate -cnotmatch '^candidate-[a-zA-Z0-9_-]+$') {throw 'Expected a package:npm candidate folder name'}
+ $candidate=Join-Path $repo "release\$($build.version)\npm\$NpmCandidate"
+ $tgz=(Resolve-Path -LiteralPath (Join-Path $candidate "artifacts-lab-$($build.version).tgz")).Path
+ $receipt=Get-Content -LiteralPath (Join-Path $candidate 'receipt.json') -Raw | ConvertFrom-Json
+ $integrity='sha512-'+[Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($tgz)))
+ if ($receipt.integrity -cne $integrity -or $receipt.build -cne $build.build -or $receipt.sha256 -ne (Get-FileHash -LiteralPath $setup).Hash) {throw 'Candidate receipt mismatch'}
+ $transport=if ($Registry){'registry'}else{'candidate'}
+}
 if ($Resume) {$root=Get-LabTestPath $Resume} else {
  $root=Get-LabTestPath (Join-Path ([System.IO.Path]::GetTempPath()) "ArtifactsLab-test-switch-$([guid]::NewGuid().ToString('N'))")
  New-Item $root -ItemType Directory | Out-Null
@@ -15,14 +26,18 @@ $env:ARTIFACTS_LAB_TEST_ROOT=$root
 $program=Join-Path $root 'Programs\Artifacts Lab'
 $exe=Join-Path $program "Versions\$($build.build)\Artifacts Lab.exe"
 $env:npm_config_cache=Join-Path $root 'tool-cache'
-$results=[ordered]@{build=$build.build;windows=[Environment]::OSVersion.Version.ToString();node=(& node --version);npm=(& npm.cmd --version);events=@()}
+$results=[ordered]@{transport=$transport;build=$build.build;windows=[Environment]::OSVersion.Version.ToString();node=(& node --version);npm=(& npm.cmd --version);events=@()}
 $env:npm_config_userconfig=Join-Path $root 'blank.npmrc'
 $env:npm_config_update_notifier='false'
 New-Item $env:npm_config_userconfig -ItemType File -Force | Out-Null
+if($Registry) {
+ $published=& npm.cmd view artifacts-lab@latest dist.integrity --registry=https://registry.npmjs.org/ --prefer-online
+ if($LASTEXITCODE -ne 0 -or $published -cne $integrity){throw 'Registry latest differs from the tested candidate'}
+}
 function Add-Proof([string]$Event){
  Write-Host $Event
  $results.events+=$Event
- $results | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$repo\evidence\package-switch-2.json" -Encoding utf8
+ $results | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$repo\evidence\package-switch-$($build.version)-$transport.json" -Encoding utf8
 }
 function Get-TestHost([string]$Profile='Personal'){
  $deadline=(Get-Date).AddSeconds(35)
@@ -57,7 +72,15 @@ function Start-FromNpm([string]$Label,[string]$ExpectedFailure){
  New-Item -ItemType Directory -Path $cache,$dir | Out-Null
  Push-Location $dir
  try{
- $output=& npx.cmd --yes --offline --cache "$cache" "--package=$tgz" artifacts-lab 2>&1
+ if ($Registry) {
+  $env:npm_config_registry='https://registry.npmjs.org/'
+  $env:npm_config_cache=$cache
+  $env:npm_config_yes='true'
+  $env:npm_config_ignore_scripts='true'
+  $output=& npx.cmd artifacts-lab 2>&1
+ } else {
+  $output=& npx.cmd --yes --offline --ignore-scripts --cache "$cache" "--package=$tgz" artifacts-lab 2>&1
+ }
  if($ExpectedFailure){
   if(!$LASTEXITCODE -or ($output -join ' ') -notmatch $ExpectedFailure){throw "Unexpected npm status $LASTEXITCODE. $output"}
   if((Get-ChildItem -Force).Count){throw 'npx modified the launch directory'}
@@ -65,6 +88,14 @@ function Start-FromNpm([string]$Label,[string]$ExpectedFailure){
  }
  $output | ForEach-Object { Write-Host $_ }
  if($LASTEXITCODE -ne 0){throw "npx failed with code $LASTEXITCODE"}
+ if($NpmCandidate){
+  $bins=@(Get-ChildItem -LiteralPath (Join-Path $cache '_npx') -Directory | ForEach-Object {Join-Path $_.FullName 'node_modules\artifacts-lab'} | Where-Object {Test-Path -LiteralPath $_})
+  if($bins.Count -ne 1){throw 'Expected an isolated npx package'}
+  $meta=Get-Content -LiteralPath (Join-Path $bins[0] 'package.json') -Raw|ConvertFrom-Json
+  if($meta.version -ne $build.version -or $meta.private -or $meta.scripts -or $meta.dependencies){throw 'Wrong launcher'}
+  if($Label -eq 'a' -and ($output -join ' ') -notmatch 'Downloading Artifacts Lab'){throw 'Expected first-use download'}
+  if($Label -ne 'a' -and ($output -join ' ') -notmatch 'Checking Artifacts Lab'){throw 'Expected reuse of verified files'}
+ }
  if((Get-ChildItem -Force).Count){throw 'npx modified the launch directory'}
  }finally{Pop-Location}
  return Get-TestHost
@@ -101,7 +132,7 @@ function Confirm-Continuity{
 if(!$Resume){
  if(Test-Path $program){throw 'Expected no prior installation in the test profile'}
  $w=Start-FromNpm 'a'
- Add-Proof 'First offline npx launch from an empty directory, empty cache and blank profile. Accessible Library window.'
+ Add-Proof "First $transport npx launch from an empty directory, empty cache and blank profile. Accessible Library window."
  if(Test-Path "$program\Uninstall.exe"){throw 'Launcher registered an installer'}
  Confirm-Work $w -Initialize
  $again=Start-FromNpm 'b'

@@ -1,5 +1,13 @@
 # Windows verification
 
+## Public npm launcher 2.2.0
+
+The [npm release](https://www.npmjs.com/package/artifacts-lab/v/2.2.0) is an 11,019-byte launcher for the original signed-checksum Windows build `2.2.0-e8181207af8f`. Its published tarball and local candidate matched byte for byte. The [launcher tests](../tests/npm-launcher.test.ts) cover signature checks, permitted redirects, short, oversized and modified downloads and temporary file cleanup.
+
+When checking the original offline archive after launcher changes, fetch the matching Windows tag first with `git fetch origin tag v2.2.0`. The release test compares the archived launcher with the tagged source.
+
+The [Windows switch test](../tests/package-switch.ps1) ran with a local candidate and again with the public registry on Windows x64, Node.js 25.9.0 and npm 11.21.3. It exercised an empty launch directory, new caches, the existing host, separate Work settings, a Studio build, the installer, an independent app shortcut and a saved app record. See [launcher packaging and verification](packaging.md#preparing-the-public-npm-launcher).
+
 ## 2.2.0 Activity and attention
 
 Run `npm run build`, `npm test` and `npm run test:attention`. The [host tests](../tests/attention.test.ts) exercise cancellation, endpoint matching, escalation, recovery, transaction rollback, legacy reconciliation, notice limits, report permissions, 12,200 history entries and isolation. The [desktop journey](../tests/attention.mjs) creates fresh profiles and covers 100%, 125% and 150% display scaling, light and dark themes, keyboard and mouse review, native app chrome, history filters, expansion, a workflow approval, cancellation, restart, successful recovery, schedule retirement, app-reported warnings and cross-profile denial. Captures stay in `.local/attention` by default. Windows notices are intercepted inside the isolated process. The test drives their callbacks without registering a test executable in Start.
@@ -206,7 +214,7 @@ Local results live in the ignored `evidence` directory, including `windows-build
 
 ## Distribution and remaining checks
 
-The Windows installer and signed checksum are distributed through GitHub. The npm launcher is for local testing only. For a library created in 1.x, use [manual migration and recovery](migration.md).
+The Windows installer and signed checksum are distributed through GitHub. The [npm launcher](packaging.md#launch-from-npm) is public from 2.2.0. The offline test archive stays private. For a library created in 1.x, use [manual migration and recovery](migration.md).
 
 Verify signed public downloads at publication. Outstanding checks include OS registration and login in a clean Windows account, approved live routes on representative accounts and organization-specific restrictions. Consider Authenticode signing.
 

@@ -7,10 +7,11 @@ For a first installation, download the [Windows x64 installer](https://github.co
 | Entry | Requirements | What happens |
 | --- | --- | --- |
 | `Artifacts-Lab-2.2.0-Setup-x64.exe` | Windows x64, standard desktop and .NET Framework 4.8 | Per-user setup, Start entry, uninstaller and eligible GitHub update checks. No Node installation needed. |
+| `npx artifacts-lab` | Windows x64, x64 Node.js 22+ and npm | Verifies the exact build and downloads it from GitHub when needed. |
 | `Windows\Artifacts Lab.exe` | Keep the entire Windows directory together | Starts directly. Keep that folder in place if you create shortcuts from it. |
-| `artifacts-lab-2.2.0.tgz` | Windows x64, Node and npm with npx | The local bin verifies and provisions the versioned app or reuses it. Run Setup to add a Start entry later. |
+| Private offline test archive | Windows x64, x64 Node.js 22+ and npm | Includes the installer for disconnected local tests. |
 
-**Before running anything**, get the installer, `SHA256SUMS.txt` and its `.sig` from a trusted source. Check the digest. The updater verifies the detached signature against its pinned public key. For the local tarball use `LOCAL-SHA256SUMS.txt`. A checksum by itself cannot authenticate the publisher. These binaries have no Windows Authenticode certificate. Follow your Windows and workplace policies. The update signature does not remove Windows reputation warnings.
+**For manual verification**, get the installer, `SHA256SUMS.txt` and its `.sig` from a trusted source. Check the digest. The updater verifies the detached signature against its pinned public key. For the local tarball use `LOCAL-SHA256SUMS.txt`. A checksum by itself cannot authenticate the publisher. These binaries have no Windows Authenticode certificate. Follow your Windows and workplace policies. The update signature does not remove Windows reputation warnings.
 
 ```powershell
 # From the checkout. If you have only the copied release folder, set $bundle to its full path.
@@ -25,6 +26,20 @@ if (Test-Path -LiteralPath $tgz) {
 }
 ```
 
+## Launch from npm
+
+Use Windows x64, 64-bit Node.js 22 or later, and npm with npx. You can run this from an empty directory.
+
+```powershell
+npx artifacts-lab
+```
+
+If PowerShell blocks the script wrapper, use `npx.cmd artifacts-lab`. To request an explicit version use `npx artifacts-lab@2.2.0`. Use `npx artifacts-lab@latest` for the latest npm release.
+
+The [npm package](https://www.npmjs.com/package/artifacts-lab) contains a small launcher, its release manifest, README and licence. It has no dependencies or installation scripts. When the exact build is absent, it downloads about 140 MB from the matching GitHub Release. It verifies the publisher signature on the checksum, checks the installer digest, runs setup in provision-only mode and removes the temporary download. Every launch checks the full runtime file list and hashes. If any file is unexpected, the launcher stops. Use the matching installer to repair the build.
+
+Lab keeps your profile and apps outside npm’s cache. The normal launcher uses Personal. You can switch to Work inside Lab. For a registered Lab Start entry, an uninstaller and in-app update checks, open the matching Windows installer and choose **Add to Start** if offered. The installer uses the same library. The isolated test root described below also applies to npx.
+
 ## Try a clean library without touching an installed copy
 
 Use one PowerShell session for the steps below. This test environment redirects Lab's database, simulated installation, uninstaller, Start links and Desktop shortcuts. It skips machine registration, login registration and scheduled update checks. It does **not** isolate the Windows account, installed CLI sessions, real external providers, clipboard or files you choose. To test offline, import a local example, use the Guide or try an Explorer simulation. Send no prompts or external requests.
@@ -38,7 +53,7 @@ New-Item -ItemType Directory -Path $trial | Out-Null
 
 For the isolated Setup path, quit that host in the tray, keep the same variable, run `& $setup` and choose **Install → Open Lab**. The trial's main shortcut is under `$trial\Start Menu\Artifacts Lab`. In a separate PowerShell session the variable will be absent. Avoid opening a trial shortcut outside this test environment. Keep the trial root while testing. Quit both profiles when finished.
 
-## Local npm test without a checkout
+## Private offline npm test without a checkout
 
 Set `$tgz` to the absolute path of the trusted tarball. For an isolated trial, set `$trial` and the environment variable above first. The following commands need no prior Lab install or source checkout. The tests used Node 25.9.0 with npm 11.21.3.
 
@@ -56,7 +71,7 @@ try {
 }
 ```
 
-For the second launch use new folder names `clean b` and `cache b` in the same trial. Try saving a record, quitting, then starting through Setup. Run npx again with another new cache to verify the same record. Do not clear existing npm caches. The intended registry command is `npx artifacts-lab`. **This project has not published an npm package.** A bare command can resolve a different package. Use the explicit tarball.
+For the second launch use new folder names `clean b` and `cache b` in the same trial. Try saving a record, quitting, then starting through Setup. Run npx again with another new cache to verify the same record. Do not clear existing npm caches. Use the explicit local tarball for this offline test.
 
 The launcher is small and dependency-free. The offline tarball is about 140 MB because it includes the exact installer. It checks the payload digest, uses `/S /ProvisionOnly` for extraction if needed, verifies the runtime file set and hashes before launch, then detaches. It strips temporary npm executable paths and sensitive environment variables. User data is independent of every npm cache. If verification fails, use a trusted installer to investigate. The launcher leaves unexpected content intact.
 
@@ -94,6 +109,29 @@ npm run apps
 ```
 
 For developer builds with the GitHub updater disabled use `npm run package` instead. Generated outputs live under `dist`, `out`, `release\2.2.0` and `release\Applications`. A signed candidate is protected from routine repackaging. Preserve the whole signed set together before rebuilding elsewhere. The Windows build embeds ASAR integrity metadata and a pinned compiler, guide assets, the document reader, model and licence notices. The media, player and device helpers use Windows system components. Each helper hash is bound to the app archive. The setup verifier holds the expected runtime file list. Inspect [the build](../scripts/assemble.mjs), [packaging](../scripts/package.mjs), [verifier](../packaging/VerifyRuntime.cs) and [launcher](../packaging/launcher.cjs) together.
+
+## Preparing the public npm launcher
+
+Keep the repository root and the large offline archive private on npm. Publish the Windows release on GitHub first. From the checkout with the corresponding signed files and `out/build.json`, run `npm run package:npm`. The [packaging script](../scripts/package-npm.mjs) checks the build, signed checksum and public GitHub asset digests, then writes a separate six-file tarball and receipt under `release\2.2.0\npm\candidate-*`. It never publishes or rebuilds the Windows executable.
+
+Use the printed candidate folder name for the commands below. Inspect the dry run for the package name, version, files, public visibility and integrity. The first Windows test uses the local archive and downloads the public installer. The second uses a blank npm configuration and runs the unqualified public command after checking that the registry’s latest integrity matches the receipt. Both use temporary profiles and new npm caches.
+
+```powershell
+$candidate = 'candidate-REPLACE_WITH_PRINTED_SUFFIX'
+$archive = (Resolve-Path ".\release\2.2.0\npm\$candidate\artifacts-lab-2.2.0.tgz").Path
+npm publish "$archive" --dry-run --ignore-scripts --access public --tag latest --registry=https://registry.npmjs.org/
+pwsh -NoProfile -File tests/package-switch.ps1 -NpmCandidate $candidate
+```
+
+After reviewing and testing the candidate, publish that exact archive from an authorized npm account.
+
+```powershell
+npm publish "$archive" --ignore-scripts --access public --tag latest --registry=https://registry.npmjs.org/
+npm view artifacts-lab@latest version dist.integrity --registry=https://registry.npmjs.org/
+pwsh -NoProfile -File tests/package-switch.ps1 -NpmCandidate $candidate -Registry
+```
+
+The registry may take a few minutes to finish processing a new version. Wait for the correct version and integrity before launching. Never add the npm tarball to the Windows updater assets.
 
 ## Update trust and the major boundary
 

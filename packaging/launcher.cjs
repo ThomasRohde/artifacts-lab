@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict'
-// No install scripts or npm dependencies. The private development tarball
-// transports the verified setup payload so a first run can work fully offline.
+// Both the public npm launcher and private offline archive start the same
+// verified Windows build. There are no npm installation hooks.
 const { join, resolve, relative } = require('node:path')
 const { tmpdir } = require('node:os')
 const { createHash } = require('node:crypto')
@@ -42,6 +42,15 @@ async function main() {
   if (process.platform !== 'win32' || process.arch !== 'x64')
     throw Error('This build requires Windows and x64 Node.js.')
   if (process.argv.length > 2) throw Error('Use npx artifacts-lab without arguments.')
+  if (
+    !/^\d+\.\d+\.\d+$/.test(release.version) ||
+    release.build !==
+      release.version +
+        '-' +
+        createHash('sha256').update(JSON.stringify(release.files)).digest('hex').slice(0, 12) ||
+    !Object.hasOwn(release.files, 'Artifacts Lab.exe')
+  )
+    throw Error('Invalid runtime manifest.')
   const test = process.env.ARTIFACTS_LAB_TEST_ROOT
   if (test && !/^ArtifactsLab-test-[\w-]+$/i.test(relative(tmpdir(), resolve(test))))
     throw Error('Invalid test profile.')
@@ -80,20 +89,31 @@ async function main() {
         .filter((p) => !/(?:^|[\\/])(?:_npx|node_modules[\\/]\.bin)(?:[\\/]|$)/i.test(p))
         .join(';')
   if (!existsSync(runtime)) {
-    const payload = join(__dirname, 'setup.exe')
-    if (!existsSync(payload) || (await hash(payload)) !== release.sha256)
-      throw Error('Setup payload failed verification. Download a clean local package.')
-    console.log('Preparing Artifacts Lab ' + release.version + ' for this Windows user…')
-    const result = spawnSync(payload, ['/S', '/ProvisionOnly'], {
-      env,
-      stdio: 'ignore',
-      windowsHide: true,
-      timeout: 240000,
-    })
-    if (result.error || result.status !== 0)
-      throw Error(
-        'Could not provision this version. No existing app was removed. Use the matching Windows installer for repair.',
+    async function provision(payload) {
+      const info = lstatSync(payload)
+      if (
+        !info.isFile() ||
+        info.isSymbolicLink() ||
+        info.nlink !== 1 ||
+        (await hash(payload)) !== release.sha256
       )
+        throw Error(
+          'Setup failed verification. No installer was run. Get a fresh copy from GitHub Releases.',
+        )
+      console.log('Preparing Artifacts Lab ' + release.version + ' for this Windows user…')
+      const result = spawnSync(payload, ['/S', '/ProvisionOnly'], {
+        env,
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 240000,
+      })
+      if (result.error || result.status !== 0)
+        throw Error(
+          'Could not provision this version. No existing app was removed. Use the matching Windows installer for repair.',
+        )
+    }
+    if (release.download) await require('./download.cjs').downloadSetup(release, provision)
+    else await provision(join(__dirname, 'setup.exe'))
   } else console.log('Checking Artifacts Lab ' + release.version + '…')
   await verify(runtime)
   await new Promise((ok, fail) => {
@@ -107,5 +127,10 @@ async function main() {
 }
 main().catch((e) => {
   console.error('Artifacts Lab:', e.message)
+  if (release.download)
+    console.error(
+      'Windows setup and support: https://github.com/ThomasRohde/artifacts-lab/releases/tag/v' +
+        release.version,
+    )
   process.exitCode = 1
 })

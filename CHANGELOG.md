@@ -1,5 +1,9 @@
 # Changelog
 
+## [npm launcher 2.2.0](https://www.npmjs.com/package/artifacts-lab/v/2.2.0) · 29 December 2026
+
+* Run `npx artifacts-lab` on Windows x64 with 64-bit Node.js 22 or later. The launcher verifies and reuses the Windows release. It downloads the installer on first use if needed. Your existing library and shortcuts work across both launch paths.
+
 ## [2.2.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.0) · 28 December 2026
 
 * Select a warning in the Library, an app’s window or a Windows alert to open the corresponding issue. Cancellations are neutral. A successful retry clears only the matching issue.
