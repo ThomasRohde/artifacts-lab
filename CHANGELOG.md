@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.2.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.1) · 29 December 2026
+
+* Stable Windows releases now publish the matching [npm launcher](https://www.npmjs.com/package/artifacts-lab) through GitHub Actions and npm Trusted Publishing. Each package identifies its source workflow and checks the signed Windows installer before use.
+* Run `npx artifacts-lab@2.2.1` or use the Windows installer to open the same local apps and settings.
+
 ## [npm launcher 2.2.0](https://www.npmjs.com/package/artifacts-lab/v/2.2.0) · 29 December 2026
 
 * Run `npx artifacts-lab` on Windows x64 with 64-bit Node.js 22 or later. The launcher verifies and reuses the Windows release. It downloads the installer on first use if needed. Your existing library and shortcuts work across both launch paths.
