@@ -42,7 +42,8 @@ export function caller(c: GuestContext): Caller {
 }
 const tearDown = (owner: BrowserWindow | undefined, view: WebContentsView | undefined) => {
   if (!view) return
-  if (owner && !owner.isDestroyed()) owner.contentView.removeChildView(view)
+  if (owner && !owner.isDestroyed() && owner.contentView.children.includes(view))
+    owner.contentView.removeChildView(view)
   if (!view.webContents.isDestroyed()) view.webContents.close()
 }
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -363,14 +364,25 @@ export class Windows {
   // focus and restore, without making a child hidden for approval visible.
   private layoutApp(live: Live, repaint = false) {
     const { owner, view, ctx } = live
-    if (owner.isDestroyed() || owner.isMinimized() || ctx.wc.isDestroyed()) return
+    if (owner.isDestroyed() || !owner.isVisible() || owner.isMinimized() || ctx.wc.isDestroyed()) return
     const [width, height] = owner.getContentSize()
     const top = 40
     if (width < 1 || height <= top) return
+    // A view first attached to a hidden Windows frame can stay clipped even
+    // after invalidate(). Attach the current guest only on a visible frame.
+    const attach = !owner.contentView.children.includes(view)
+    if (attach) {
+      view.setVisible(false)
+      owner.contentView.addChildView(view)
+    }
     const bounds = view.getBounds()
     if (bounds.x || bounds.y !== top || bounds.width !== width || bounds.height !== height - top)
       view.setBounds({ x: 0, y: top, width, height: height - top })
-    if (repaint && !live.request && view.getVisible() && owner.isVisible()) ctx.wc.invalidate()
+    if (attach && !live.request) {
+      view.setVisible(true)
+      if (owner.isFocused()) ctx.wc.focus()
+    }
+    if (repaint && !live.request && view.getVisible()) ctx.wc.invalidate()
   }
   private sync(live: Live) {
     const { ctx, owner, view } = live
@@ -680,25 +692,23 @@ export class Windows {
       this.bindKeys(ctx)
       await this.paint(item)
       if (owner.isDestroyed()) return
-      // Attach and size the guest on the visible Windows widget. While its
-      // owner is hidden, the native view can retain an empty clipped region
-      // even with valid logical bounds. Never resize the user's window to reset it.
       placement.show(owner)
-      // updateWindow may already have attached a newer guest during paint().
-      if (item.ctx === ctx) {
-        view.setVisible(false)
-        owner.contentView.addChildView(view)
+      // STARTUPINFO can override the first ShowWindow. Electron has already
+      // emitted 'show' and 'focus' and may emit neither on the native reveal.
+      if (process.platform === 'win32' && !owner.isVisible()) {
+        const WM_SHOWWINDOW = 0x0018
+        owner.hookWindowMessage(WM_SHOWWINDOW, (show) => {
+          // Wait until Windows has applied visibility outside the window procedure.
+          if (show[0]) setImmediate(refresh)
+        })
       }
       mounted = true
-      resize()
-      if (!item.request) item.view.setVisible(true)
       refresh()
       setTimeout(() => {
         if (owner.isDestroyed()) return
         refresh()
         void this.paint(item)
       }, 240)
-      if (!item.request) item.ctx.wc.focus()
       this.db.activity.resolve(id, ['launch'])
       this.db.activity.recover(id, { source: 'app' }, undefined, openingAt - 1)
       this.hooks.changed()
@@ -738,12 +748,9 @@ export class Windows {
       return
     }
     // Discard any old data and runtime permissions without closing the native window.
-    const active = owner.isFocused()
-    view.setBounds(prior.getBounds())
     old.view = view
     old.ctx = ctx
     if (this.selecting === id) this.selecting = undefined
-    owner.contentView.addChildView(view)
     tearDown(owner, prior)
     this.bindKeys(ctx)
     owner.setTitle(this.title(id))
@@ -754,7 +761,6 @@ export class Windows {
     setTimeout(() => {
       if (!owner.isDestroyed()) void this.paint(old)
     }, 240)
-    if (active && !old.request) ctx.wc.focus()
     this.hooks.changed()
   }
   private position(live: Live, b: Bounds) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.2.2](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.2) · 29 December 2026
+
+* Fixed a blank window when Windows starts an installed app from a shortcut and shows it later. The app now displays its content when the window becomes visible, without requiring you to resize it.
+
 ## [2.2.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v2.2.1) · 29 December 2026
 
 * Stable Windows releases now publish the matching [npm launcher](https://www.npmjs.com/package/artifacts-lab) through GitHub Actions and npm Trusted Publishing. Each package identifies its source workflow and checks the signed Windows installer before use.

@@ -59,16 +59,23 @@ public static class LabInteractiveFixture {
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder title, int size);
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int how);
- public static void Show(uint pid, string title) {
+ public static void Show(uint pid, string title) { FindHidden(pid,title,true); }
+ public static bool FindHidden(uint pid, string title, bool reveal) {
+   bool found=false;
    EnumWindows(delegate(IntPtr hwnd,IntPtr extra) {
       uint owner;
       GetWindowThreadProcessId(hwnd,out owner);
       if(owner!=pid) return true;
       var name = new StringBuilder(240);
       if(GetWindowText(hwnd,name,name.Capacity)==0) return true;
-      if(title!=null && name.ToString()==title && !IsWindowVisible(hwnd)) ShowWindowAsync(hwnd,5);
+      if(title!=null && name.ToString()==title && !IsWindowVisible(hwnd)) {
+         found=true;
+         if(reveal) ShowWindowAsync(hwnd,5);
+         return false;
+      }
       return true;
    }, IntPtr.Zero);
+   return found;
  }
 }
 "@

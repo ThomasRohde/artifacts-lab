@@ -192,7 +192,21 @@ $desktopShortcut=$shell.CreateShortcut($appLink)
 if($desktopShortcut.TargetPath -ne $exe -or $desktopShortcut.Arguments -notmatch '^--lab-profile=Personal --lab-app='){ throw 'Wrong shortcut' }
 for($trial=1;$trial -le $ColdStarts;$trial++){
  Start-Process -FilePath $appLink -WindowStyle Hidden
- if($trial % 2 -eq 0){Start-Sleep -Milliseconds 1400}
+ $delayed=$trial % 2 -eq 0
+ if($delayed){
+  # Delay from creation of the actual hidden window, independent of process startup time.
+  $deadline=(Get-Date).AddSeconds(30)
+  do {
+   $hidden=Get-Process -Name 'Artifacts Lab' -ErrorAction SilentlyContinue | Where-Object {
+    $_.Path -eq $exe -and [LabInteractiveFixture]::FindHidden($_.Id,'Daybreak',$false)
+   } | Select-Object -First 1
+   if($hidden){break}
+   Start-Sleep -Milliseconds 100
+  }while((Get-Date) -lt $deadline)
+  if(!$hidden){throw 'Expected a hidden Daybreak window for the delayed reveal test'}
+  Start-Sleep -Milliseconds 1900
+  if(![LabInteractiveFixture]::FindHidden($hidden.Id,'Daybreak',$false)){throw 'Daybreak became visible before the delayed reveal'}
+ }
  $deadline=(Get-Date).AddSeconds(30)
  do {
   Show-LabShortcut $exe 'Daybreak'
@@ -201,7 +215,9 @@ for($trial=1;$trial -le $ColdStarts;$trial++){
   Start-Sleep -Milliseconds 250
  }while((Get-Date) -lt $deadline)
  if(!$appHost){throw 'Could not open independent Daybreak shortcut'}
+ if($delayed -and $appHost.Id -ne $hidden.Id){throw 'The hidden process was replaced'}
  $null=Get-LabElement $appHost 'Reuse Continuity roast'
+ if($delayed){Add-Proof 'Revealed the hidden shortcut window after 1.9 seconds. The saved brew rendered without resizing or relaunching.'}
  Add-Proof 'Started Daybreak directly from its Windows desktop shortcut with no running Lab or Studio window. Saved brew still present.'
  if($Cirro -and $trial -eq 1) { & "$PSScriptRoot\native.ps1" -Launcher $Cirro -OutputPath (Join-Path $repo .local\independent.png) -WindowId $appHost.MainWindowHandle.ToInt64() -Title 'Daybreak' | Out-Host }
  $appHost.CloseMainWindow() | Out-Null
