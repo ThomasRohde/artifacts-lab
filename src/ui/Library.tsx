@@ -395,8 +395,14 @@ export function Library({
         </div>
         {!route.keyId && selected && !selected.available && (
           <button className="inline warn" onClick={() => go('Connections')}>
-            {selected.status || 'Agent unavailable'} · Your brief will be kept as a draft. Review
-            Connections <ArrowUpRight size={14} />
+            {s.policy.profile === 'Work'
+              ? (s.policy.providers.includes('copilot')
+                  ? 'Copilot unavailable'
+                  : 'Copilot is off by Work policy') +
+                ' · Local apps still work. You can save a draft or review Connections'
+              : (selected.status || 'Agent unavailable') +
+                ' · Your brief will be kept as a draft. Review Connections'}{' '}
+            <ArrowUpRight size={14} />
           </button>
         )}
         {!apps.length ? (

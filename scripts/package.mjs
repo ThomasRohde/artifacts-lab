@@ -1,4 +1,5 @@
 import { join, resolve, dirname } from 'node:path'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import {
   readFileSync,
@@ -104,14 +105,20 @@ const meta = {
   cpu: ['x64'],
   engines: { node: '>=22' },
   bin: { 'artifacts-lab': 'launcher.cjs' },
-  files: ['launcher.cjs', 'setup.exe', 'release.json'],
+  files: ['launcher.cjs', 'setup.exe', 'release.json', 'publisher.pem', 'runtime.sig'],
 }
 writeFileSync(join(npm, 'package.json'), JSON.stringify(meta, null, 2))
 copyFileSync(join(root, 'packaging', 'launcher.cjs'), join(npm, 'launcher.cjs'))
 copyFileSync(join(root, 'LICENSE'), join(npm, 'LICENSE'))
 copyFileSync(out, join(npm, 'setup.exe'))
 const hash = sha(readFileSync(out))
-writeFileSync(join(npm, 'release.json'), JSON.stringify({ ...data, sha256: hash }, null, 2))
+// This private, never-published fixture has its own disposable signer.
+// Production packing always verifies against the pinned update key.
+const manifest = JSON.stringify({ ...data, sha256: hash }, null, 2)
+writeFileSync(join(npm, 'release.json'), manifest)
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 3072 })
+writeFileSync(join(npm, 'publisher.pem'), publicKey.export({ type: 'spki', format: 'pem' }))
+writeFileSync(join(npm, 'runtime.sig'), sign('sha256', Buffer.from(manifest), privateKey))
 const cache = join(temp, 'npm-pack-cache')
 mkdirSync(cache, { recursive: true })
 const cli =

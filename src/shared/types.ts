@@ -215,6 +215,7 @@ export type Snapshot = {
     updated?: number
     revision?: number
   }>
+  distribution: 'npm' | 'github' | 'local'
   update?: UpdateState
   policy: Policy
   settings: Settings

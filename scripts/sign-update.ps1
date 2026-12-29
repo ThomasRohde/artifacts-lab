@@ -11,6 +11,12 @@ $sumFile = Join-Path $releaseDir 'SHA256SUMS.txt'
 $hash = (Get-FileHash -LiteralPath "$releaseDir\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
 $bytes = [IO.File]::ReadAllBytes($sumFile)
 if ([Text.Encoding]::UTF8.GetString($bytes) -cne "$hash  $name`n") { throw 'Check the installer hash and release channel.' }
+# Bind every runtime file, version and installer digest. Reconstruct the
+# canonical bytes from the build that generated the embedded NSIS verifier.
+$manifest = [IO.File]::ReadAllBytes("$root\out\npm\release.json")
+$expected = [IO.File]::ReadAllText("$root\out\build.json").TrimEnd()
+$expected = $expected.Substring(0,$expected.Length - 2) + ",`n  `"sha256`": `"$hash`"`n}"
+if ([Text.Encoding]::UTF8.GetString($manifest) -cne $expected) { throw 'Unexpected runtime manifest.' }
 $keyFile = Join-Path $env:LOCALAPPDATA 'Artifacts Lab Publisher\updates-v1.dpapi'
 $rsa = [Security.Cryptography.RSA]::Create()
 try {
@@ -22,6 +28,9 @@ try {
   if (!$source.Contains($rsa.ExportSubjectPublicKeyInfoPem().Replace("`r", ''))) { throw 'Wrong publisher key.' }
   $signature = $rsa.SignData($bytes, [Security.Cryptography.HashAlgorithmName]::SHA256,
     [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+  $runtimeSignature = $rsa.SignData($manifest, [Security.Cryptography.HashAlgorithmName]::SHA256,
+    [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+  [IO.File]::WriteAllBytes("$releaseDir\npm-runtime.sig", $runtimeSignature)
   [IO.File]::WriteAllBytes("$sumFile.sig", $signature)
   Write-Host "Signed checksum for $name"
 } finally {

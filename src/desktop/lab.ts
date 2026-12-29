@@ -10,7 +10,7 @@ import { ServiceVault } from './credentials'
 import { nativeAction } from './native'
 import { app, BrowserWindow, clipboard, dialog, nativeTheme, shell, ipcMain } from 'electron'
 import { existsSync, readFileSync, writeFileSync, statSync, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { spawn } from 'node:child_process'
 import { z } from 'zod'
 import { Registry } from '../core/registry'
@@ -32,7 +32,8 @@ import type { ActionMap, ShellEvent, Snapshot, Settings, Project } from '../shar
 import { switches } from '../shared/profile'
 import { chrome } from './chrome'
 import { Windows } from './windows'
-import { hostAppId } from '../core/launch-links'
+import { hostArgs } from '../core/launch'
+import { hostAppId, ownedLabLink } from '../core/launch-links'
 import type { Notify } from './notifications'
 import { LabUpdates } from './lab-updates'
 import { windowPlacement } from './placement'
@@ -104,6 +105,7 @@ export class Lab {
     public policy: Policy,
     readonly notify: Notify,
     private testRoot?: string,
+    readonly npm = false,
   ) {
     const db = (this.db = new Registry(policy))
     this.notices = new Notices(db.activity.current())
@@ -156,6 +158,7 @@ export class Lab {
       },
       this.dist,
       testRoot,
+      npm,
     )
     this.studio = new StudioService(db, this.agents, {
       compiler: this.compiler,
@@ -212,7 +215,7 @@ export class Lab {
     return {
       path: process.execPath,
       name: 'Artifacts Lab ' + this.policy.profile,
-      args: ['--lab-profile=' + this.policy.profile, '--lab-background', '--lab-login'],
+      args: [...hostArgs(this.policy.profile, this.npm), '--lab-background', '--lab-login'],
     }
   }
   private get login() {
@@ -225,7 +228,33 @@ export class Lab {
     app.setLoginItemSettings({ ...this.loginSettings, openAtLogin: enabled, enabled })
     this.changed()
   }
+  private refreshLogin() {
+    // Migrate only an already enabled per-user launch item for this exact
+    // profile and channel. Never re-enable a disabled Windows startup entry.
+    if (this.testRoot || !app.isPackaged || !this.policy.background) return
+    const settings = this.loginSettings
+    const base = join(process.env.LOCALAPPDATA!, 'Programs', 'Artifacts Lab', 'Versions')
+    if (dirname(dirname(process.execPath)).toLowerCase() !== base.toLowerCase()) return
+    try {
+      const current = app.getLoginItemSettings(settings)
+      if (current.openAtLogin) return
+      const previous = current.launchItems.find(
+        (x) =>
+          x.enabled &&
+          x.scope === 'user' &&
+          x.name === settings.name &&
+          x.path.toLowerCase() !== process.execPath.toLowerCase() &&
+          x.args.length === settings.args.length &&
+          x.args.every((v, i) => v === settings.args[i]) &&
+          ownedLabLink({ target: x.path, args: x.args[0] }, base, this.policy.profile),
+      )
+      if (previous) app.setLoginItemSettings({ ...settings, openAtLogin: true, enabled: true })
+    } catch (e) {
+      this.db.log('error', 'Check start at login in Settings', redact(e))
+    }
+  }
   async start() {
+    this.refreshLogin()
     this.broker.reconcileSharing()
     this.windows.rebindShortcuts()
     await this.mcp.start()
@@ -302,17 +331,15 @@ export class Lab {
     scenarios: this.broker.previewScenarios,
     services: this.broker.services.state(),
     credentials: this.credentials.list(),
-    tasks: this.db
-      .all('task', undefined, 100)
-      .map(({ id, appId, at, end, status, calls, images }) => ({
-        id,
-        appId,
-        at,
-        end,
-        status,
-        calls,
-        images,
-      })),
+    tasks: this.db.all('task', undefined, 100).map(({ id, appId, at, end, status, calls, images }) => ({
+      id,
+      appId,
+      at,
+      end,
+      status,
+      calls,
+      images,
+    })),
     settings: this.db.settings(),
     projects: this.db.all('project'),
     agents: [...this.agents.agents.values()],
@@ -339,6 +366,7 @@ export class Lab {
     realPreview: this.broker.realPreview,
     yolo: this.broker.yolo(),
     openIds: this.windows.openIds,
+    distribution: this.npm ? 'npm' : this.updates ? 'github' : 'local',
     update: this.updates?.state,
     version: app.getVersion(),
     build: app.isPackaged ? 'Windows' : 'Development',
@@ -404,7 +432,8 @@ export class Lab {
       appId: hostAppId(profile, this.testRoot),
       appIconPath: app.isPackaged ? process.execPath : join(this.dist, 'icons', 'lab.ico'),
       appIconIndex: 0,
-      relaunchCommand: '"' + process.execPath + '"' + source + ' --lab-profile=' + profile,
+      relaunchCommand:
+        '"' + process.execPath + '"' + source + ' ' + hostArgs(profile, this.npm).join(' '),
       relaunchDisplayName: profile === 'Personal' ? name : name + ' · Work',
     })
   }
@@ -536,7 +565,7 @@ export class Lab {
     if (profile === this.policy.profile) return
     z.enum(['Personal', 'Work']).parse(profile)
     this.studio.pauseAll()
-    const args = [...(app.isPackaged ? [] : [app.getAppPath()]), '--lab-profile=' + profile]
+    const args = [...(app.isPackaged ? [] : [app.getAppPath()]), ...hostArgs(profile, this.npm)]
     const proc = spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: false })
     proc.on('spawn', () => {
       if (

@@ -1,0 +1,172 @@
+name: Test registry-only Windows deployment
+run-name: Registry isolation · ${{ inputs.draft || 'release' }} · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Numeric release draft ID or public to verify actual registry bytes
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  candidate:
+    if: github.repository == 'ThomasRohde/artifacts-lab' && github.ref == 'refs/heads/main' && !inputs.artifact
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Fetch only the four draft assets
+        if: inputs.draft != 'public'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+        shell: pwsh
+        run: |
+          if($env:DRAFT -notmatch '^\d+$'){throw 'Invalid release identifier'}
+          $v=(Get-Content package.json -Raw | ConvertFrom-Json).version
+          if($v -notmatch '^\d+\.\d+\.\d+$'){throw 'Expected stable release'}
+          $item=gh api "repos/$env:GITHUB_REPOSITORY/releases/$env:DRAFT" | ConvertFrom-Json
+          if(!$item.draft -or $item.prerelease -or $item.tag_name -cne "v$v" -or $item.target_commitish -cne $env:GITHUB_SHA){throw 'Expected draft for this checkout'}
+          New-Item -ItemType Directory -Force "release/$v" | Out-Null
+          foreach($name in "Artifacts-Lab-$v-Setup-x64.exe",'SHA256SUMS.txt','SHA256SUMS.txt.sig','npm-runtime.sig'){
+            $matchesFound=@($item.assets | Where-Object name -CEQ $name)
+            if($matchesFound.Count -ne 1 -or $matchesFound[0].state -cne 'uploaded'){throw 'Missing asset'}
+            $asset=$matchesFound[0]
+            gh api "repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)" -H "Accept: application/octet-stream" > "release/$v/$name"
+            if($LASTEXITCODE -or ('sha256:'+(Get-FileHash "release/$v/$name").Hash.ToLowerInvariant()) -cne $asset.digest){throw "Wrong bytes for $name"}
+          }
+      - name: Verify the two signatures and inspect both actual tarballs
+        id: pack
+        shell: pwsh
+        env:
+          SOURCE: ${{ inputs.draft }}
+        run: |
+          if($env:SOURCE -eq 'public'){npm run package:npm --ignore-scripts -- --from-github}
+          else {npm run package:npm --ignore-scripts}
+          if($LASTEXITCODE){throw 'Package verification failed'}
+      - name: Replace local outputs with identical public bytes
+        if: inputs.draft == 'public'
+        env:
+          PAIR: ${{ steps.pack.outputs.folder }}
+        shell: pwsh
+        run: |
+          $receipt=Get-Content "$env:PAIR/receipt.json" -Raw | ConvertFrom-Json
+          foreach($pkg in $receipt.payload,$receipt.launcher){
+            $url="https://registry.npmjs.org/$($pkg.name)/-/$($pkg.filename)"
+            $file="$env:PAIR/$($pkg.filename)"
+            Invoke-WebRequest $url -OutFile $file -MaximumRedirection 0
+            $sri='sha512-'+[Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash $file -Algorithm SHA512).Hash))
+            if($sri -cne $pkg.integrity){throw 'Published package differs from the signed candidate'}
+            Write-Host "$($pkg.name) verified from the public registry $sri"
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: approved-pair-${{ github.run_attempt }}
+          path: ${{ steps.pack.outputs.folder }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  fixtures:
+    if: github.repository == 'ThomasRohde/artifacts-lab'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '25.9.0'
+          package-manager-cache: false
+      - run: npm ci --no-fund --no-audit
+      - run: node --import tsx tests/registry-seed.ts
+      - name: Prepare disposable lower Windows version with a one-use test key
+        shell: pwsh
+        run: |
+          $nsis=Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if(!(Test-Path "$nsis\makensis.exe")){
+            choco install nsis --yes --no-progress
+            if($LASTEXITCODE){throw 'NSIS unavailable'}
+          }
+          $env:Path="$nsis;$env:Path"
+          npm run package -- --github --test-baseline
+          if($LASTEXITCODE){throw 'Fixture build failed'}
+      - name: Pack isolated baseline
+        id: baseline
+        run: npm run package:npm --ignore-scripts -- --test-baseline
+      - name: Stage only synthetic data and test tools, without a checkout
+        shell: pwsh
+        env:
+          BASELINE: ${{ steps.baseline.outputs.folder }}
+        run: |
+          New-Item kit/tests -ItemType Directory -Force | Out-Null
+          Copy-Item -LiteralPath tests/registry -Destination kit/tests -Recurse
+          Copy-Item -LiteralPath tests/ui-automation.ps1 -Destination kit/tests
+          Copy-Item -LiteralPath out/registry-fixtures -Destination kit/fixtures -Recurse
+          Copy-Item -LiteralPath $env:BASELINE -Destination kit/baseline -Recurse
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: disposable-fixtures-${{ github.run_attempt }}
+          path: kit
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  blocked:
+    needs: [candidate, fixtures]
+    if: >-
+      always() && !cancelled() && needs.fixtures.result == 'success' &&
+      (needs.candidate.result == 'success' || inputs.artifact != '')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.artifact || needs.candidate.outputs.artifact }}
+          merge-multiple: true
+          path: candidate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.fixtures.outputs.artifact }}
+          merge-multiple: true
+          path: kit
+      - name: Exercise actual npm and Windows under outbound default deny
+        shell: pwsh
+        run: ./kit/tests/registry/check.ps1 -Candidate candidate -Baseline kit/baseline -Fixtures kit/fixtures -HostedIsolation
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: network-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lab-network-evidence
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,145 @@
+# Only an ephemeral GitHub-hosted Windows VM may enter this scope. Never
+# install rules, change audit settings or change firewall defaults locally.
+function Assert-DisposableRunner {
+  if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+      $env:GITHUB_REPOSITORY -cne 'ThomasRohde/artifacts-lab' -or $env:RUNNER_OS -cne 'Windows' -or
+      !$env:ImageVersion -or !$env:RUNNER_TEMP -or !(Get-Process 'Runner.Worker' -ErrorAction SilentlyContinue) -or
+      (Test-Path -LiteralPath "$env:GITHUB_WORKSPACE\.git")) { throw 'Network isolation requires a fresh hosted Windows job without a checkout.' }
+}
+function Start-BlockedNetwork {
+  Assert-DisposableRunner
+  & $node "$PSScriptRoot\controls.mjs" before "$reports\controls.json"
+  if($LASTEXITCODE){throw 'External connectivity baseline failed'}
+  $script:profiles = @(Get-NetFirewallProfile -PolicyStore PersistentStore)
+  $script:oldAllows = @(Get-NetFirewallRule -PolicyStore PersistentStore -Enabled True -Direction Outbound -Action Allow)
+  $script:ruleGroup = 'ArtifactsLab-test-' + [guid]::NewGuid().ToString('N')
+  $script:changedFirewall=$true
+  # Only the Actions control plane and DNS client remain reachable externally.
+  # The test's npm/Node, Setup, Electron, helpers and subprocesses get no
+  # outbound allow rule. The sole registry is an in-VM loopback listener.
+  foreach($bin in @(Get-Process -Name Runner.Listener,Runner.Worker -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique)){
+    if (!$bin -or (Split-Path $bin -Leaf) -notin 'Runner.Listener.exe','Runner.Worker.exe') {throw 'Expected runner service'}
+    New-NetFirewallRule -DisplayName "$ruleGroup runner" -Group $ruleGroup -Program $bin -Direction Outbound -Action Allow -Protocol TCP -RemotePort 443 | Out-Null
+  }
+  foreach($transport in 'UDP','TCP'){
+    New-NetFirewallRule -DisplayName "$ruleGroup DNS" -Group $ruleGroup -Program "$env:SystemRoot\System32\svchost.exe" -Service Dnscache -Direction Outbound -Action Allow -Protocol $transport -RemotePort 53 | Out-Null
+  }
+  if($oldAllows.Count){$oldAllows | Disable-NetFirewallRule | Out-Null}
+  Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True -DefaultOutboundAction Block
+  $actual=@(Get-NetFirewallProfile -PolicyStore ActiveStore | Select-Object Name,Enabled,DefaultOutboundAction)
+  $actual | ConvertTo-Json | Set-Content -LiteralPath "$reports\firewall.json"
+  if($actual.Count -ne 3 -or ($actual | Where-Object { !$_.Enabled -or $_.DefaultOutboundAction -ne 'Block' })){throw 'Outbound default deny is not active.'}
+  $remaining=@(Get-NetFirewallRule -PolicyStore ActiveStore -Enabled True -Direction Outbound -Action Allow | Where-Object Group -ne $ruleGroup)
+  if($remaining.Count){throw "Unexpected allow rules on disposable VM: $($remaining.Count)"}
+  & auditpol.exe /set '/subcategory:Filtering Platform Connection' /success:enable /failure:enable
+  if ($LASTEXITCODE){throw 'Cannot audit connections'}
+  & auditpol.exe /set '/subcategory:File System' /success:enable /failure:enable
+  if ($LASTEXITCODE){throw 'Cannot audit file reads'}
+  & auditpol.exe /set '/subcategory:Process Creation' /success:enable
+  if ($LASTEXITCODE){throw 'Cannot audit process tree'}
+  & wevtutil.exe sl Microsoft-Windows-DNS-Client/Operational /e:true
+  if ($LASTEXITCODE){throw 'Cannot audit DNS'}
+  $script:controlStart=Get-Date
+  & $node "$PSScriptRoot\controls.mjs" blocked "$reports\controls.json"
+  if ($LASTEXITCODE){throw 'External addresses still reachable'}
+  Start-Sleep -Seconds 1
+  $events=@(Get-ConnectionEvidence $controlStart | Where-Object { $_.event -eq 5157 -and $_.process -eq 'node.exe' -and $_.port -eq '443' })
+  $events | ConvertTo-Json | Set-Content -LiteralPath "$reports\denied-controls.json"
+  if ($events.Count -lt 7){throw "Only $($events.Count) policy denials were independently observed."}
+  Write-Check "Outbound default deny. $($events.Count) negative controls confirmed by Windows Filtering Platform."
+  $script:auditStart=Get-Date
+}
+function Restore-RunnerNetwork {
+  if(!$script:changedFirewall){return}
+  Assert-DisposableRunner
+  foreach($item in $profiles){
+    Set-NetFirewallProfile -Profile $item.Name -DefaultOutboundAction $item.DefaultOutboundAction
+  }
+  if($oldAllows.Count){$oldAllows | Enable-NetFirewallRule | Out-Null}
+  Get-NetFirewallRule -Group $ruleGroup | Remove-NetFirewallRule
+  $script:changedFirewall=$false
+}
+function Get-EventFields($Event) {
+  $fields=@{}
+  foreach ($value in ([xml]$Event.ToXml()).Event.EventData.Data) { $fields[$value.Name]=$value.'#text' }
+  return $fields
+}
+function Get-ConnectionEvidence([datetime]$From) {
+  $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=5156,5157;StartTime=$From} -ErrorAction SilentlyContinue
+  foreach($entry in $events){
+    $fields=Get-EventFields $entry
+    $binary=[IO.Path]::GetFileName($fields.Application)
+    if($binary -notmatch '^(node|Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|esbuild|copilot|codex|claude|agy|Artifacts-Lab-[0-9.]+-Setup-x64)\.exe$'){continue}
+    [pscustomobject]@{time=$entry.TimeCreated.ToString('o');event=$entry.Id;process=$binary;address=$fields.DestAddress;port=$fields.DestPort}
+  }
+}
+function Watch-PersonalFolder([string]$Path) {
+  if(!$script:changedFirewall){return}
+  Assert-DisposableRunner
+  if(!($Path -eq "$state\Profiles\Personal")){throw 'Expected synthetic Personal folder'}
+  $acl=Get-Acl -Audit -LiteralPath $Path
+  $who=[Security.Principal.WindowsIdentity]::GetCurrent().User
+  $acl.AddAuditRule([Security.AccessControl.FileSystemAuditRule]::new($who,'ReadAndExecute,Write','ContainerInherit,ObjectInherit','None','Success,Failure'))
+  Set-Acl -LiteralPath $Path -AclObject $acl
+  $script:readStart=Get-Date
+  & $node -e "require('node:fs').readFileSync(process.argv[1])" "$Path\host-version.txt"
+  if($LASTEXITCODE){throw 'Cannot exercise synthetic marker'}
+  Start-Sleep -Milliseconds 500
+  $control=@(Get-PersonalReads $readStart)
+  if(!$control.Count){throw 'File audit missed the canary read'}
+  $script:readStart=Get-Date
+}
+function Get-PersonalReads([datetime]$From) {
+  $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4663,4656;StartTime=$From} -ErrorAction SilentlyContinue
+  foreach($entry in $events){
+    $fields=Get-EventFields $entry
+    if($fields.ObjectName -like "$state\Profiles\Personal*" -and $fields.ProcessName -match '\\(node|Artifacts Lab|setup|VerifyRuntime)\.exe$'){ $entry.Id }
+  }
+}
+function Confirm-WorkOnly {
+  if(!$script:changedFirewall){return}
+  Start-Sleep -Milliseconds 600
+  $reads=@(Get-PersonalReads $readStart)
+  if($reads.Count){throw "Work accessed protected Personal profile resources $($reads.Count) times"}
+  Write-Check 'File audit detected the deliberate Node marker read and zero Personal accesses by Work.'
+}
+function Complete-NetworkAudit {
+  Start-Sleep -Milliseconds 900
+  $events=@(Get-ConnectionEvidence $auditStart)
+  $events | ConvertTo-Json | Set-Content -LiteralPath "$reports\connections.json"
+  $outside=@($events | Where-Object { $_.address -notmatch '^(127\.|::1$|::ffff:127\.|0\.0\.0\.0$|::$)' })
+  if ($outside.Count) {throw "Unexpected external network activity from product or npm: $($outside.Count) events"}
+  if(!($events | Where-Object { $_.event -eq 5156 -and $_.process -eq 'node.exe' -and $_.port -eq ([uri]$registry).Port })) {throw 'Connection audit did not see the registry'}
+  $processes=@{}
+  $processes[$mirror.Id]='node.exe'
+  # Correlate DNS ETW events to tested processes. Exclude runner.ts and
+  # control-plane queries from unrelated Windows services on the same VM.
+  foreach($entry in @(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4688;StartTime=$auditStart} -Oldest -ErrorAction SilentlyContinue)){
+    $fields=Get-EventFields $entry
+    $binary=[IO.Path]::GetFileName($fields.NewProcessName)
+    if($binary -match '^(node|Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|esbuild|copilot|codex|claude|agy)\.exe -FilterHashtable @{LogName='Microsoft-Windows-DNS-Client/Operational';StartTime=$auditStart;Id=3006,3008,3010} -ErrorAction SilentlyContinue
+  $unexpected=@(foreach($row in $dns){
+    if(!$processes.ContainsKey([int]$row.ProcessId)){continue}
+    $data=Get-EventFields $row
+    if($data.QueryName -match '(^|\.)(github\.com|githubusercontent\.com|npmjs\.org)\.?$'){ $data.QueryName }
+  })
+  if($unexpected.Count){throw "Unexpected DNS queries: $($unexpected | Sort-Object -Unique)"}
+  Write-Check "Recorded $($events.Count) scoped WFP events. Zero external product or npm connection attempts. Zero GitHub or public npm lookups."
+  & $node "$PSScriptRoot\controls.mjs" after "$reports\controls.json"
+  if($LASTEXITCODE){throw 'Deny controls failed at test end'}
+} -or $processes.ContainsKey([int]$fields.ProcessId)){
+      $processes[[int]$fields.NewProcessId]=$binary
+    }
+  }
+  $processes.Values | Sort-Object -Unique | Set-Content -LiteralPath "$reports\programs.txt"
+  if('Artifacts Lab.exe' -notin $processes.Values -or 'setup.exe' -notin $processes.Values){throw 'Process audit did not see both setup and Lab'}
+  $dns=Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-DNS-Client/Operational';StartTime=$auditStart;Id=3006,3008,3010} -ErrorAction SilentlyContinue
+  $unexpected=@(foreach($row in $dns){
+    $data=Get-EventFields $row
+    if($data.QueryName -match '(^|\.)(github\.com|githubusercontent\.com|npmjs\.org)\.?$'){ $data.QueryName }
+  })
+  if($unexpected.Count){throw "Unexpected DNS queries: $($unexpected | Sort-Object -Unique)"}
+  Write-Check "Recorded $($events.Count) scoped WFP events. Zero external product or npm connection attempts. Zero GitHub or public npm lookups."
+  & $node "$PSScriptRoot\controls.mjs" after "$reports\controls.json"
+  if($LASTEXITCODE){throw 'Deny controls failed at test end'}
+}

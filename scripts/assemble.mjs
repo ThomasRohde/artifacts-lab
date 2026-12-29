@@ -17,7 +17,10 @@ import { flipFuses, FuseV1Options as F, FuseVersion, getCurrentFuseWire } from '
 import { NtExecutable, NtExecutableResource, Resource, Data } from 'resedit'
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-export const { version, productName } = pkg
+export const { productName } = pkg
+// A lower, synthetic desktop version for offline upgrade exercises. This
+// separate output cannot satisfy the production packer's version check.
+export const version = process.argv.includes('--test-baseline') ? '2.2.999' : pkg.version
 export const sha = (data) => createHash('sha256').update(data).digest('hex')
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Expected a stable version.')
 export const release = join(root, 'release', version)

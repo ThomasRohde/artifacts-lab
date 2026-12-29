@@ -2,6 +2,7 @@ import { app, protocol, session, Menu, Tray, powerMonitor, dialog } from 'electr
 import { join, resolve, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdirSync, readFileSync } from 'node:fs'
+import { checkProfilePaths, entryPoint, launchReceipt } from '../core/launch'
 import { hostAppId } from '../core/launch-links'
 import { notifier } from './notifications'
 import { protectProfile } from '../core/profile-upgrade'
@@ -10,20 +11,38 @@ import { machinePolicy, policyFor } from '../core/policy'
 import { redact } from '../agents/process'
 app.enableSandbox()
 app.setName('Artifacts Lab')
-const profile = process.argv.includes('--lab-profile=Work') ? 'Work' : 'Personal'
-const testRoot = process.env.ARTIFACTS_LAB_TEST_ROOT
-if (testRoot && !/^ArtifactsLab-test-[\w-]+$/i.test(relative(tmpdir(), resolve(testRoot))))
-  throw Error('Invalid isolated test directory')
-const installedRoot = join(process.env.LOCALAPPDATA!, 'Artifacts Lab')
-const isolatedRoot = testRoot || (!app.isPackaged ? join(installedRoot, 'Development') : undefined)
-const base = isolatedRoot || installedRoot
-const policy = policyFor(profile, base, profile === 'Work' ? machinePolicy() : undefined)
-const root = join(policy.storage, 'Shell')
-mkdirSync(root, { recursive: true })
-app.setPath('userData', root)
-app.setPath('sessionData', root)
-app.setPath('crashDumps', join(root, 'CrashDumps'))
-app.setAppUserModelId(hostAppId(profile, isolatedRoot))
+function bootstrap() {
+  try {
+    const { profile, npm } = entryPoint(process.argv.slice(1))
+    const receipt = npm ? process.env.ARTIFACTS_LAB_RECEIPT : undefined
+    delete process.env.ARTIFACTS_LAB_RECEIPT
+    const testRoot = process.env.ARTIFACTS_LAB_TEST_ROOT
+    if (testRoot && !/^ArtifactsLab-test-[\w-]+$/i.test(relative(tmpdir(), resolve(testRoot))))
+      throw Error('Invalid isolated test directory')
+    const installedRoot = join(process.env.LOCALAPPDATA!, 'Artifacts Lab')
+    const isolatedRoot = testRoot || (!app.isPackaged ? join(installedRoot, 'Development') : undefined)
+    const base = isolatedRoot || installedRoot
+    checkProfilePaths(base, profile)
+    const policy = policyFor(profile, base, profile === 'Work' ? machinePolicy() : undefined)
+    const root = join(policy.storage, 'Shell')
+    mkdirSync(root, { recursive: true })
+    app.setPath('userData', root)
+    app.setPath('sessionData', root)
+    app.setPath('crashDumps', join(root, 'CrashDumps'))
+    app.setAppLogsPath(join(root, 'Logs'))
+    app.setAppUserModelId(hostAppId(profile, isolatedRoot))
+
+    return { profile, npm, receipt, testRoot, isolatedRoot, policy }
+  } catch (error) {
+    dialog.showErrorBox(
+      'Artifacts Lab could not open this profile',
+      redact(error) +
+        '\nCheck the profile name, local folder access and organization policy. No other profile was opened.',
+    )
+    process.exit(1)
+  }
+}
+const { profile, npm, receipt, testRoot, isolatedRoot, policy } = bootstrap()
 const route = (argv: string[]) => argv.find((s) => /^--lab-app=[a-f0-9-]{36}$/.test(s))?.slice(10)
 let queued = route(process.argv)
 // A hidden shortcut start can leave Chromium treating the revealed app as
@@ -60,26 +79,40 @@ function launch(id?: string) {
     lab.openIssue(issue.id)
   })
 }
-if (!app.requestSingleInstanceLock({ profile, id: queued || '', version: app.getVersion() })) app.quit()
+const request = { profile, npm, receipt, id: queued || '', version: app.getVersion() }
+const pending = new Set([receipt])
+let conflict = false
+if (!app.requestSingleInstanceLock(request)) app.quit()
 else {
   app.on('second-instance', (_e, argv, _cwd, data) => {
-    const d = data as { profile: string; id: string; version: string }
+    const d = data as typeof request
     if (d?.profile !== profile) return
+    if (d.version !== request.version || Boolean(d.npm) !== npm) {
+      launchReceipt(d.receipt, 'conflict')
+      conflict = true
+      if (lab) showConflict()
+      return
+    }
     const id = route(argv) || d.id
     if (!lab) {
       queued = id
-      return
-    }
-    if (d.version !== app.getVersion()) {
-      lab.open()
-      lab.send({
-        kind: 'toast',
-        text: 'Quit Artifacts Lab from the tray before starting a different version.',
-      })
+      if (d.receipt) pending.add(d.receipt)
       return
     }
     launch(id)
+    launchReceipt(d.receipt, 'ready')
   })
+  function showConflict() {
+    lab.open()
+    lab.send({
+      kind: 'toast',
+      text:
+        'Quit ' +
+        profile +
+        ' from the tray before starting a different version or switching between npm and Windows Setup.',
+    })
+    conflict = false
+  }
   app.on('window-all-closed', () => {})
   app.on('activate', () => lab?.open())
   app.on('before-quit', () => {
@@ -115,6 +148,7 @@ else {
           return result.response === 1
         }))
       ) {
+        for (const id of pending) launchReceipt(id, 'cancelled')
         app.quit()
         return
       }
@@ -178,7 +212,7 @@ else {
         return
       }
       tray = new Tray(join(__dirname, 'icons', 'lab.ico'))
-      lab = new Lab(policy, notifier(tray, profile, !!testRoot), isolatedRoot)
+      lab = new Lab(policy, notifier(tray, profile, !!testRoot, npm), isolatedRoot, npm)
       tray.on('click', () => lab.open())
       let signature = ''
       lab.onIssues = (issues) => {
@@ -214,11 +248,15 @@ else {
       await lab.start()
       if (!process.argv.includes('--lab-background') || queued) launch(queued)
       else void lab.discover()
+      if (conflict) showConflict()
+      for (const id of pending) launchReceipt(id, 'ready')
+      pending.clear()
       powerMonitor.on('resume', () => lab.broker.tick('resume'))
       powerMonitor.on('unlock-screen', () => lab.broker.tick('unlock'))
       setInterval(() => lab.broker.tick(), 10000).unref()
     })
     .catch((e) => {
+      for (const id of pending) launchReceipt(id, 'failed')
       dialog.showErrorBox('Artifacts Lab could not start', redact(e))
       app.exit(1)
     })

@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, verify } from 'node:crypto'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { updateKey } from '../src/core/update-key.ts'
-import { downloadSetup, signedAsset } from '../packaging/download.cjs'
+import { downloadSetup, signedAsset } from './github-asset.cjs'
 
 export const repository = 'https://github.com/ThomasRohde/artifacts-lab'
 export const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
@@ -41,6 +41,7 @@ export function releaseAssets(version, remote) {
     setup: asset('Artifacts-Lab-' + version + '-Setup-x64.exe', 350 * 1024 * 1024),
     sums: asset('SHA256SUMS.txt', 1024),
     signature: asset('SHA256SUMS.txt.sig', 1024),
+    runtime: asset('npm-runtime.sig', 1024),
   }
 }
 
@@ -73,7 +74,7 @@ async function smallAsset(entry) {
   return checkAsset(entry, Buffer.concat(chunks))
 }
 
-export async function signedRelease(version, local) {
+export async function signedRelease(version) {
   assert.match(version, stable)
   const response = await fetch(
     'https://api.github.com/repos/ThomasRohde/artifacts-lab/releases/tags/v' + version,
@@ -84,20 +85,18 @@ export async function signedRelease(version, local) {
     },
   )
   assert.equal(response.status, 200, 'Could not verify the public release')
-  const { setup, sums, signature } = releaseAssets(version, await response.json())
-  const read = (entry) =>
-    local ? checkAsset(entry, readFileSync(join(local, entry.name))) : smallAsset(entry)
-  const [checksum, sig] = await Promise.all([read(sums), read(signature)])
+  const { setup, sums, signature, runtime } = releaseAssets(version, await response.json())
+  const [checksum, sig, runtimeSignature] = await Promise.all([sums, signature, runtime].map(smallAsset))
   assert.ok(verify('sha256', checksum, updateKey, sig), 'Expected a signed release checksum')
   const sha256 = setup.digest.slice('sha256:'.length)
   assert.deepEqual(checksum, Buffer.from(sha256 + '  ' + setup.name + '\n'))
   const metadata = {
+    runtimeSignature,
     version,
     sha256,
     download: { size: setup.size, signature: sig.toString('base64'), publicKey: updateKey },
   }
   assert.equal(signedAsset(metadata), setup.browser_download_url)
-  if (local) read(setup)
   return metadata
 }
 
@@ -130,32 +129,36 @@ export function checkEmbeddedList(files, verifier) {
   assert.ok(expected && verifier.includes(Buffer.from(expected)), 'Embedded runtime manifest mismatch')
 }
 
-export async function releasedFiles(metadata) {
-  assert.equal(process.platform, 'win32')
-  let files
+export async function fetchInstaller(metadata, path) {
   await downloadSetup(metadata, (setup) => {
     assert.equal(sha(readFileSync(setup)), metadata.sha256, 'Installer digest mismatch')
-    const dir = mkdtempSync(join(tmpdir(), 'ArtifactsLab-extract-'))
-    try {
-      execFileSync(join(process.env.ProgramFiles, '7-Zip', '7z.exe'), ['x', '-y', '-o' + dir, setup], {
-        windowsHide: true,
-      })
-      const roots = readdirSync(dir, { withFileTypes: true }).filter(
-        (entry) => entry.isDirectory() && /^\$_\d+_$/.test(entry.name),
-      )
-      assert.equal(roots.length, 1, 'Expected one NSIS payload')
-      files = runtimeFiles(join(dir, roots[0].name))
-      checkEmbeddedList(files, readFileSync(join(dir, '$PLUGINSDIR', 'VerifyRuntime.exe')))
-    } finally {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
-    }
+    copyFileSync(setup, path)
   })
-  return files
 }
 
-export function publicationPlan(version, integrity, registry) {
+export function extractFiles(setup) {
+  assert.equal(process.platform, 'win32')
+  const dir = mkdtempSync(join(tmpdir(), 'ArtifactsLab-extract-'))
+  try {
+    execFileSync(join(process.env.ProgramFiles, '7-Zip', '7z.exe'), ['x', '-y', '-o' + dir, setup], {
+      windowsHide: true,
+    })
+    const roots = readdirSync(dir, { withFileTypes: true }).filter(
+      (entry) => entry.isDirectory() && /^\$_\d+_$/.test(entry.name),
+    )
+    assert.equal(roots.length, 1, 'Expected one NSIS payload')
+    const files = runtimeFiles(join(dir, roots[0].name))
+    checkEmbeddedList(files, readFileSync(join(dir, '$PLUGINSDIR', 'VerifyRuntime.exe')))
+    return files
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
+}
+
+export function publicationPlan(version, integrity, registry, name = 'artifacts-lab') {
   assert.match(version, stable)
-  assert.equal(registry.name, 'artifacts-lab')
+  assert.ok(['artifacts-lab', 'artifacts-lab-win32-x64'].includes(name))
+  assert.equal(registry.name, name)
   const latest = registry['dist-tags'].latest
   assert.match(latest, stable)
   assert.ok(Object.hasOwn(registry.versions, latest))

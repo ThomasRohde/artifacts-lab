@@ -21,7 +21,7 @@ const release = {
   draft: false,
   prerelease: false,
   tag_name: 'v' + version,
-  assets: [installer, 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig'].map((name) => ({
+  assets: [installer, 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig', 'npm-runtime.sig'].map((name) => ({
     name,
     state: 'uploaded',
     size: bytes.length,
@@ -53,7 +53,7 @@ test('a publication requires the exact stable tag, matching event and release fl
   }
 })
 
-test('the three public assets must be unique, bounded and match GitHub digests', () => {
+test('the four public assets must be unique, bounded and match GitHub digests', () => {
   const { setup } = releaseAssets(version, release)
   checkAsset(setup, bytes)
   assert.throws(() => checkAsset(setup, Buffer.alloc(bytes.length)))

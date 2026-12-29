@@ -4,7 +4,7 @@ import { inspectAgy, antigravity } from './antigravity'
 import { auth, inspectClaude, claude } from './claude'
 import { inspectCodex, codex, readUsage, readCodexTool } from './codex'
 import type { CodexTool } from './codex-services'
-import { brief, executable, redact } from './process'
+import { brief, redact } from './process'
 import {
   type Agent,
   type Turn,
@@ -58,13 +58,14 @@ export class Gateway {
           runtime: false,
           detail: details[id],
         }
+        if (!this.policy.providers.includes(id)) {
+          agent.auth = 'Policy blocked'
+          agent.issue = 'Blocked by ' + this.policy.profile + ' policy. No credentials were loaded.'
+          this.agents.set(id, agent)
+          return agent
+        }
         const cwd = mkdtempSync(join(this.root, 'discover-'))
         try {
-          if (!this.policy.providers.includes(id)) {
-            agent.auth = 'Policy blocked'
-            if (executable(id)) agent.version = 'Installed'
-            requireProvider(this.policy, id)
-          }
           agent.version =
             (
               await brief(

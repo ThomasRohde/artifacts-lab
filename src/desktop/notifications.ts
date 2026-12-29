@@ -10,7 +10,7 @@ export type Notify = (
   attention?: boolean,
 ) => void | Withdraw
 
-export function notifier(tray: Tray, profile: Profile, testing: boolean): Notify {
+export function notifier(tray: Tray, profile: Profile, testing: boolean, npm = false): Notify {
   // Even isSupported() and the constructor can register the executable in Start.
   // Intercept before either call. The event stays in the test main process.
   if (testing)
@@ -37,7 +37,7 @@ export function notifier(tray: Tray, profile: Profile, testing: boolean): Notify
     balloon = undefined
   })
   return (title, body, click, attention) => {
-    if (profile === 'Personal' && ownsToastRegistration() && Notification.isSupported()) {
+    if (!npm && profile === 'Personal' && ownsToastRegistration() && Notification.isSupported()) {
       const notice = new Notification({ title, body })
       if (click) notice.on('click', click)
       notice.show()

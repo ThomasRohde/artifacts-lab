@@ -1,6 +1,5 @@
 'use strict'
-// Only the public npm package needs a download. The private development
-// archive embeds setup.exe. Neither transport has an install hook.
+// Release tooling only. This module is never shipped through npm.
 const { verify } = require('node:crypto')
 const { mkdtemp, open, rmdir, unlink } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
@@ -29,7 +28,7 @@ async function request(url, signal) {
       signal,
       redirect: 'manual',
       credentials: 'omit',
-      headers: { 'User-Agent': 'Artifacts-Lab-Launcher', 'Accept-Encoding': 'identity' },
+      headers: { 'User-Agent': 'Artifacts-Lab-Packager', 'Accept-Encoding': 'identity' },
     })
     if (response.status === 200 && response.body) return response.body
     await response.body?.cancel()

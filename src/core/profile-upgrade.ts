@@ -26,12 +26,12 @@ export async function protectProfile(storage: string, version: string, consent: 
   const marker = join(storage, 'host-version.txt')
   const source = join(storage, 'library.sqlite')
   if (existsSync(marker)) regular(marker)
+  if (existsSync(source)) regular(source)
   const known = existsSync(marker) ? readFileSync(marker, 'utf8').trim() : '0.0.0'
   if (!/^\d+\.\d+\.\d+$/.test(known) || !/^\d+\.\d+\.\d+$/.test(version))
     throw Error('Unrecognized profile version.')
   if (existsSync(source) && Number(known.split('.')[0]) < 2 && Number(version.split('.')[0]) >= 2) {
     if (!(await consent())) return false
-    regular(source)
     const folder = join(storage, 'Recovery')
     if (!existsSync(folder)) mkdirSync(folder)
     const dir = lstatSync(folder)

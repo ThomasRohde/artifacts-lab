@@ -21,7 +21,7 @@ export class LabUpdates {
   private file?: string
   private folder: string
   static forInstallation(lab: Lab, testRoot?: string) {
-    if (!app.isPackaged || lab.policy.profile !== 'Personal' || !registered(testRoot)) return
+    if (lab.npm || !app.isPackaged || lab.policy.profile !== 'Personal' || !registered(testRoot)) return
     const data = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8'))
     if (data.githubRelease !== true) return
     return new LabUpdates(lab, testRoot)

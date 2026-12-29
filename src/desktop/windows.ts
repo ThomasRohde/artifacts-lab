@@ -18,6 +18,7 @@ import {
   copyFileSync,
   lstatSync,
 } from 'node:fs'
+import { hostArgs } from '../core/launch'
 import { registered } from './registration'
 import { hostAppId, ownedLabLink } from '../core/launch-links'
 import { type GuestContext, Guests } from './guest'
@@ -82,6 +83,7 @@ export class Windows {
     private hooks: Hooks,
     dist: string,
     private testRoot?: string,
+    private npm = false,
   ) {
     this.dir = dist
     ipcMain.on('lab:frame-action', (e, command: FrameCommand) => {
@@ -147,9 +149,16 @@ export class Windows {
   private appID(id: string) {
     return hostAppId(this.db.policy.profile, this.testRoot) + '.' + id.replaceAll('-', '')
   }
-  private args(id: string) {
+  private args(id: string, npm = this.npm) {
     const prefix = app.isPackaged ? '' : '"' + app.getAppPath() + '" '
-    return prefix + '--lab-profile=' + this.db.policy.profile + ' --lab-app=' + id
+    return (
+      prefix +
+      '--lab-profile=' +
+      this.db.policy.profile +
+      ' --lab-app=' +
+      id +
+      (npm ? ' --lab-source=npm' : '')
+    )
   }
   private links(id: string) {
     const root = join(this.db.policy.storage, 'Links')
@@ -253,7 +262,47 @@ export class Windows {
         )
     const profile = this.db.policy.profile
     const personal = profile === 'Personal'
-    if (registered(this.testRoot)) {
+    if (this.npm) {
+      // A separate Start entry keeps the installer registration intact. Never
+      // adopt arbitrary links, even when their display names happen to match.
+      const dir = join(start, 'Artifacts Lab')
+      const name = 'Artifacts Lab · ' + profile + ' (npm)'
+      const path = join(dir, name + '.lnk')
+      const args = hostArgs(profile, true).join(' ')
+      const appUserModelId = hostAppId(profile, this.testRoot)
+      try {
+        mkdirSync(dir, { recursive: true })
+        if (lstatSync(dir).isSymbolicLink()) throw Error('Linked Start folder.')
+        const exists = existsSync(path)
+        let refresh = true
+        if (exists) {
+          if (!lstatSync(path).isFile()) throw Error('Linked Start shortcut.')
+          const link = shell.readShortcutLink(path)
+          if (
+            link.args !== args ||
+            link.appUserModelId !== appUserModelId ||
+            !ownedLabLink({ target: link.target, args: '--lab-profile=' + profile }, base, profile)
+          )
+            throw Error('Another shortcut already uses this name.')
+          refresh = link.target.toLowerCase() !== process.execPath.toLowerCase()
+        }
+        if (
+          refresh &&
+          !shell.writeShortcutLink(path, exists ? 'update' : 'create', {
+            target: process.execPath,
+            args,
+            cwd: dirname(process.execPath),
+            description: name,
+            icon: process.execPath,
+            iconIndex: 0,
+            appUserModelId,
+          })
+        )
+          throw Error('Windows could not create the npm shortcut.')
+      } catch (e) {
+        this.db.log('error', 'Lab shortcut', redact(e))
+      }
+    } else if (!personal || registered(this.testRoot)) {
       for (const dir of [start, desktop, pinned]) {
         for (const name of personal
           ? ['Artifacts Lab.lnk', 'Artifacts Lab · Personal.lnk']
@@ -312,9 +361,9 @@ export class Windows {
             continue
           const l = shell.readShortcutLink(path)
           if (
-            l.target === process.execPath ||
+            (l.target === process.execPath && l.args === this.args(p.id)) ||
             l.appUserModelId !== this.appID(p.id) ||
-            l.args !== this.args(p.id)
+            (l.args !== this.args(p.id, true) && l.args !== this.args(p.id, false))
           )
             continue
           if (
@@ -327,6 +376,7 @@ export class Windows {
           if (
             !shell.writeShortcutLink(path, 'update', {
               target: process.execPath,
+              args: this.args(p.id),
               cwd: dirname(process.execPath),
             })
           )

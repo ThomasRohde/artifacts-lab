@@ -1,5 +1,6 @@
 // Controlled GitHub-shaped responses. No installer is executed or published here.
-import { createHash } from 'node:crypto'
+import { createHash, verify } from 'node:crypto'
+import { updateKey } from '../src/core/update-key.ts'
 import { execFileSync } from 'node:child_process'
 import {
   readFileSync,
@@ -18,8 +19,8 @@ import assert from 'node:assert/strict'
 import * as host from '../src/core/updates.ts'
 import { NtExecutable, NtExecutableResource } from 'resedit'
 import { extractFile, listPackage } from '@electron/asar'
-const stable = 'de2dd7d509aed4c31925a83092412fd8a1e761f8'
-const previous = '2.2.1'
+const stable = '521d1789a019af403ce26b83923c515bfe702b7b'
+const previous = '2.2.2'
 const candidate = JSON.parse(readFileSync('out/build.json', 'utf8'))
 assert.equal(candidate.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.equal(candidate.githubRelease, true)
@@ -30,6 +31,7 @@ const paths = new Map()
 function load(version) {
   const folder = resolve('release', version)
   const names = ['Artifacts-Lab-' + version + '-Setup-x64.exe', 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig']
+  if (version === candidate.version) names.push('npm-runtime.sig')
   const assets = names.map((name) => {
     const path = join(folder, name)
     const url = host.releases + '/download/v' + version + '/' + name
@@ -82,6 +84,11 @@ try {
       windowsHide: true,
     })
   assert.deepEqual(JSON.parse(unpack('release.json')), { ...candidate, sha256: setup.digest.slice(7) })
+  assert.ok(
+    verify('sha256', unpack('release.json'), updateKey, readFileSync(join(output, 'npm-runtime.sig'))),
+  )
+  assert.ok(verify('sha256', unpack('release.json'), unpack('publisher.pem'), unpack('runtime.sig')))
+  assert.notEqual(unpack('publisher.pem').toString().trim(), updateKey.trim())
   assert.equal(JSON.parse(unpack('package.json')).private, true)
   assert.equal(sha(unpack('setup.exe')), setup.digest.slice(7))
   // A published Windows build can predate an npm-only launcher release.

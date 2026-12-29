@@ -563,6 +563,35 @@ function PreviousSchedule({ j }: { j: Job }) {
 function Updates() {
   const { s } = useLab()
   const u = s.update
+  if (s.distribution === 'npm') {
+    const command = 'npx artifacts-lab@latest --profile ' + s.policy.profile.toLowerCase()
+    return (
+      <section className="group">
+        <h2>Lab updates</h2>
+        <div className="row">
+          <div className="grow">
+            <b>Artifacts Lab {s.version} · npm</b>
+            <p>
+              Updates come from your configured registry. Check availability in your terminal with{' '}
+              <code>npm view artifacts-lab version</code>.
+            </p>
+            <p>
+              Quit {s.policy.profile} from the tray, then run this command in the same npm environment.{' '}
+              {s.policy.profile === 'Work' &&
+                'Your organization may limit which versions are available.'}
+            </p>
+            <input
+              aria-label="Update with npm"
+              readOnly
+              value={command}
+              onFocus={(event) => event.currentTarget.select()}
+              style={{ width: '100%', maxWidth: '32rem', fontFamily: 'monospace' }}
+            />
+          </div>
+        </div>
+      </section>
+    )
+  }
   if (!u) return null
   const working = ['checking', 'downloading', 'starting'].includes(u.status)
   const ready = u.status === 'ready'
@@ -586,7 +615,7 @@ function Updates() {
       <h2>Lab updates</h2>
       <div className="row">
         <div className="grow" aria-live="polite">
-          <b>Artifacts Lab {s.version}</b>
+          <b>Artifacts Lab {s.version} · GitHub Releases</b>
           <small>{message}</small>
           {u.error && <p className="warn">{u.error}</p>}
         </div>

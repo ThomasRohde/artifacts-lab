@@ -259,6 +259,17 @@ Function .onInit
   ${GetOptions} $R0 "/ProvisionOnly" $R1
   ${IfNot} ${Errors}
     StrCpy $Only "yes"
+    ; Serialize first extraction for this build across npx and profiles.
+    ; Windows releases the mutex automatically on exit or interruption.
+    System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\ArtifactsLab-${BUILD}") p.r7'
+    StrCmp $7 0 lockFailed
+    System::Call 'kernel32::WaitForSingleObject(p r7, i 180000) i.r8'
+    StrCmp $8 0 locked
+    StrCmp $8 128 locked
+lockFailed:
+    SetErrorLevel 2
+    Abort
+locked:
     Return
   ${EndIf}
   Call Detect
@@ -633,7 +644,8 @@ Section "Uninstall"
 unstop:
   Abort
 unvalid:
-  ; Keep user data and any other versions intact. Delete only the shipped files.
+  ; Keep user data, npm-owned runtimes and other versions intact.
+  IfFileExists "$INSTDIR\npm\${BUILD}" unregister
   ClearErrors
   Delete "$INSTDIR\Versions\${BUILD}\Artifacts Lab.exe"
   ${If} ${Errors}
@@ -641,6 +653,7 @@ unvalid:
     Abort
   ${EndIf}
   !include "..\out\uninstall-files.nsh"
+unregister:
   Delete "$StartFolder\Artifacts Lab.lnk"
   RMDir "$StartFolder"
   Delete "$INSTDIR\Uninstall.exe"
