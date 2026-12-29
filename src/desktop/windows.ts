@@ -574,10 +574,10 @@ export class Windows {
     ])
     this.sync(live)
   }
-  yolo(id: string, on: boolean) {
+  yolo(id: string, on: boolean, pc = false) {
     const item = this.live.get(id)
     if (!item) throw Error('Open the installed app first.')
-    this.broker.temporaryGrant(caller(item.ctx), on)
+    this.broker.temporaryGrant(caller(item.ctx), on, pc)
     item.owner.setTitle(this.title(id))
     this.menu(item)
   }

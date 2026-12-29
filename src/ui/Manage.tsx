@@ -1,3 +1,4 @@
+import { PcHistory, hasPc } from './PcAccess'
 import { ServiceHub } from './ServiceHub'
 import { Published, FileAccess } from './Published'
 import { useState } from 'react'
@@ -396,7 +397,10 @@ export function Permissions({ p }: { p: Project }) {
     id = p.id,
     on = s.yolo.includes(id)
   const [confirm, ask] = useState(false),
-    grants = s.grants.filter((g) => g.appId === id && g.capability)
+    grants = s.grants.filter((g) => g.appId === id && g.capability),
+    native = hasPc(p.installed?.manifest),
+    nativeOn = s.pcYolo.includes(id)
+  const [includePc, trust] = useState(false)
   return (
     <div className="form">
       <div className="menuIntro">
@@ -404,12 +408,34 @@ export function Permissions({ p }: { p: Project }) {
         <b>{display(p).name}</b>
       </div>
       <AppAccess p={p} />
+      {native && (
+        <div className="well">
+          <h4>PC Access · {nativeOn ? 'YOLO on' : 'Review by operation'}</h4>
+          <p>
+            Native code can use your Windows account. Approve only programs you trust. Revocation stops
+            an active operation but cannot undo its changes.
+          </p>
+        </div>
+      )}
+      <PcHistory id={id} />
       <div>
         <h4>Saved permissions</h4>
         {grants.map((g) => (
           <div className="row" key={g.id}>
             <div className="grow">
-              <b>{actionName(g.action)}</b>
+              <b>{g.pc ? 'PC · ' + g.pc.operation : actionName(g.action)}</b>
+              {g.pc && (
+                <details>
+                  <summary>Approved scope</summary>
+                  <small>
+                    Exact input · {g.pc.parameters.slice(0, 12)} ·{' '}
+                    {g.background ? 'Background' : 'Foreground'}
+                  </small>
+                  <small>
+                    App {g.pc.hash.slice(0, 12)} · Program {g.pc.digest.slice(0, 12)}
+                  </small>
+                </details>
+              )}
               {g.service && <small>{g.service}</small>}
               <small>
                 {g.automatic ? 'Everyday access' : 'Always allowed'} · {g.metered ? 'Metered · ' : ''}
@@ -430,13 +456,31 @@ export function Permissions({ p }: { p: Project }) {
             Skip eligible prompts in this foreground window until it closes. Policy, publication, billing
             and background approvals still apply.
           </p>
+          {native && !on && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={includePc}
+                onChange={(e) => {
+                  trust(e.target.checked)
+                  ask(false)
+                }}
+              />
+              Include PC Access. This app can automatically run programs, read private files, delete data
+              and access the network as your Windows user. Administrator requests still ask.
+            </label>
+          )}
+          {native && on && !nativeOn && (
+            <small>PC Access still asks. Turn off YOLO before changing its scope.</small>
+          )}
           <button
             className={on || confirm ? 'danger' : 'secondary'}
             disabled={!s.openIds.includes(id)}
             onClick={() => {
               if (!on && !confirm) ask(true)
               else {
-                void call('yolo', { id, on: !on })
+                void call('yolo', { id, on: !on, pc: includePc && native })
+                trust(false)
                 ask(false)
               }
             }}

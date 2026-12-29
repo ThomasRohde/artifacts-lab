@@ -19,6 +19,7 @@ export type Publication = {
 export type IntentManifest = {
   sdkVersion?: 2
   capabilities?: { required: Intent[]; optional: Intent[] }
+  pc?: { operations: import('./pc').PcOperation[] }
   gateway?: import('./surface').Surface
   publishes?: Publication[]
   background?: boolean

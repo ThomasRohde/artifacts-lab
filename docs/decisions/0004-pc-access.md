@@ -1,0 +1,11 @@
+# PC Access · decision 4
+
+Lab 3.1 adds optional native operations to SDK 2. The file picker and document capabilities keep their existing limits. They cannot represent a recursive drive inventory or an approved native maintenance utility.
+
+An artifact can declare a named operation and ship its source and helpers in the same versioned archive as the UI. A separate capability allows inline operations. The trusted host resolves the executable, validates and hashes the request, checks policy, displays the review and supervises an execution helper. The renderer retains the usual browser isolation. The helper is an ordinary local child with private pipes, never a network service.
+
+The unit of trust is the precise operation, app and build, interpreter, input and working directory, including any external registration or schedule. Native code can act as the current Windows user. An inspection label describes intent. It cannot enforce read-only access. A user who approves native code trusts that code and its dependencies with the account. Profile records are separate. Use separate Windows identities for mutually untrusted native programs.
+
+A Windows [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) governs the runner and ordinary descendants. Output, duration, concurrent operations and process counts have budgets. The foreground broker runs unelevated. An administrator operation requires a fresh review and the normal [Windows runas prompt](https://learn.microsoft.com/en-us/windows/win32/shell/launch). PowerShell uses script files and the [effective execution policy](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies). Lab never changes execution policy, AppLocker or application control.
+
+Preview runs need an explicit live test and one-time approval. Work is off by default. A Work policy that requires enforceable filesystem confinement cannot authorize unrestricted native code. Gateway callers can request a specific published application action with a closed schema. They receive no shell or generic script endpoint. Recycle, analysis, startup and diagnostics logic belongs to the artifact itself.

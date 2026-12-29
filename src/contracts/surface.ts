@@ -86,7 +86,13 @@ const capability = z
       'health',
       'test',
       'publish',
+      'pc',
     ]),
+    operation: z
+      .string()
+      .regex(/^[A-Za-z][A-Za-z0-9_.-]{0,71}$/)
+      .optional(),
+    resultSchema: schema.optional(),
     source: identifier.optional(),
     key: identifier.optional(),
     groupBy: identifier.optional(),
@@ -146,11 +152,16 @@ export const surface = z
           query: read || c.handler === 'health',
           resource: read,
           event: c.handler === 'append',
-          action: store || c.handler === 'test' || c.handler === 'report',
+          action: store || c.handler === 'test' || c.handler === 'report' || c.handler === 'pc',
           topic: c.handler === 'publish',
         }[c.kind],
       )
       check(store || c.kind === 'topic' ? !!c.inputSchema !== !!c.preset : !c.inputSchema && !c.preset)
+      check(
+        c.handler === 'pc'
+          ? !!c.operation && !!c.resultSchema && c.sensitivity === 'sensitive' && v.background
+          : !c.operation && !c.resultSchema,
+      )
       check(!c.preset || c.kind === 'event')
       check(
         !c.on ||
@@ -248,7 +259,7 @@ export const readSchema = obj(filters)
 export function inputOf(c: Capability): Schema {
   if (c.preset === 'development') return developmentSchema
   if (c.inputSchema) return c.inputSchema
-  if (c.kind === 'resource' || ['health', 'test'].includes(c.handler)) return obj()
+  if (c.kind === 'resource' || ['health', 'test', 'pc'].includes(c.handler)) return obj()
   if (c.findBy) {
     const types = {
       string: s(4096),
@@ -312,6 +323,7 @@ export function envelope(data: Schema) {
   })
 }
 export function outputOf(c: Capability, surface: Surface): Schema {
+  if (c.handler === 'pc') return c.resultSchema!
   if (c.handler === 'health' || c.handler === 'test') return healthSchema
   const series = surface.capabilities.find((x) => x.name === c.source)
   const metrics = series?.preset ? { ...summaryFields, ...measurements } : summaryFields
@@ -335,6 +347,7 @@ export function description(c: Capability, v: Surface) {
     description: c.description,
     kind: c.kind,
     sensitivity: c.sensitivity,
+    ...(c.handler === 'pc' ? { nativeOperation: c.operation } : {}),
     readOnly: ['query', 'resource', 'topic'].includes(c.kind),
     background: v.background,
     inputSchema: inputOf(c),

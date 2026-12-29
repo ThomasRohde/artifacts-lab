@@ -1,3 +1,5 @@
+import { PcInstall, hasPc } from './PcAccess'
+import { nativeName } from '../contracts/pc'
 import { ExampleShelf, Trial, ServiceReview } from './Gateway'
 import { Original, OpenUpgrade } from './Migration'
 import { scenarios } from '../contracts/basics'
@@ -311,6 +313,7 @@ function Install({ p }: { p: Project }) {
             </label>
           </div>
         )}
+        <PcInstall app={p} />
         <InstallDisclosure p={p} />
         <ServiceReview p={p} />
         <label className="check">
@@ -467,6 +470,9 @@ function History({ p }: { p: Project }) {
 function SourceEditor({ p, hash, proposal = false }: { p: Project; hash?: string; proposal?: boolean }) {
   const { pop, toast } = useLab()
   const [files, edit] = useState<string[]>(),
+    [native, rename] = useState<string[]>([]),
+    [creating, add] = useState(false),
+    [entry, label] = useState(''),
     [i, choose] = useState(0),
     [saving, busy] = useState(false),
     [error, fail] = useState('')
@@ -474,7 +480,11 @@ function SourceEditor({ p, hash, proposal = false }: { p: Project; hash?: string
     void (
       proposal ? call('migration', p.id).then((plan) => plan.source) : call('source', { id: p.id, hash })
     )
-      .then((v) => edit([v.tsx, v.css, JSON.stringify(v.manifest, null, 2)]))
+      .then((v) => {
+        const names = Object.keys(v.native || {})
+        rename(names)
+        edit([v.tsx, v.css, JSON.stringify(v.manifest, null, 2), ...Object.values(v.native || {})])
+      })
       .catch((e) => fail(e.message))
   }, [p.id, hash, proposal])
   async function apply() {
@@ -483,7 +493,14 @@ function SourceEditor({ p, hash, proposal = false }: { p: Project; hash?: string
     try {
       await call('saveSource', {
         id: p.id,
-        source: { tsx: files[0], css: files[1], manifest: JSON.parse(files[2]) },
+        source: {
+          tsx: files[0],
+          css: files[1],
+          manifest: JSON.parse(files[2]),
+          ...(native.length
+            ? { native: Object.fromEntries(native.map((name, n) => [name, files[n + 3]])) }
+            : {}),
+        },
       })
       pop()
       toast('Build and preview checks passed.')
@@ -505,18 +522,73 @@ function SourceEditor({ p, hash, proposal = false }: { p: Project; hash?: string
       wide
     >
       <section className="form">
-        <div className="line">
+        <div className="line sourceTabs">
           {['app.tsx', 'styles.css', 'manifest.json'].map((name, n) => (
             <button key={name} onClick={() => choose(n)} className={n === i ? 'selected' : ''}>
               {name}
             </button>
           ))}
+          {!!native.length && (
+            <select
+              aria-label="Native files"
+              value={i < 3 ? '' : native[i - 3]}
+              onChange={(e) => choose(native.indexOf(e.target.value) + 3)}
+            >
+              <option value="" disabled>
+                PC files ({native.length})
+              </option>
+              {native.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          )}
+          {files && !hash && (
+            <button onClick={() => add(!creating)}>
+              <Plus /> PC file
+            </button>
+          )}
+          {i >= 3 && files && !hash && (
+            <button
+              title="Remove from draft"
+              onClick={() => {
+                rename(native.filter((_, k) => k !== i - 3))
+                edit(files.filter((_, k) => k !== i))
+                choose(0)
+              }}
+            >
+              <Trash2 />
+            </button>
+          )}
           <div className="grow" />
           <button className="secondary" disabled={!p.draftHash} onClick={() => call('openFolder', p.id)}>
             <Folder />
             Draft folder
           </button>
         </div>
+        {files && creating && (
+          <div className="line">
+            <input
+              aria-label="PC file name"
+              placeholder="scan.ps1"
+              value={entry}
+              onChange={(e) => label(e.target.value)}
+            />
+            <button
+              disabled={
+                !nativeName.test(entry) || native.some((k) => k.toLowerCase() === entry.toLowerCase())
+              }
+              onClick={() => {
+                choose(files.length)
+                edit([...files, ''])
+                rename([...native, entry])
+                add(false)
+                label('')
+              }}
+            >
+              Add file
+            </button>
+          </div>
+        )}
         {files && (
           <textarea
             key={i}
@@ -789,7 +861,14 @@ export function Dialogs() {
             <p>
               By default, the preview uses simulated services. You can review one eligible read,
               clipboard action, notification or AI call. A real request can share data or incur charges.
-              Use an installed app for files, sharing, schedules and external writes.
+              Use an installed app for document workflows, sharing and schedules.
+              {hasPc(p.manifest) && (
+                <b>
+                  {' '}
+                  PC Access tests run real code with your Windows account. Check the program and target
+                  before approving. No approval is saved.
+                </b>
+              )}
             </p>
             <button
               className="secondary"

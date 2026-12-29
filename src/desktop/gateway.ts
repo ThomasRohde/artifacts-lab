@@ -75,6 +75,11 @@ export class DesktopGateway {
         detail: [
           capability.title,
           capability.description,
+          ...(capability.handler === 'pc'
+            ? [
+                'This requests a fixed Windows operation. PC Access requires a separate approval for this client.',
+              ]
+            : []),
           '',
           capability.kind +
             ' · ' +

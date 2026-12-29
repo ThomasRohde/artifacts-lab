@@ -64,6 +64,7 @@ export class Registry {
    CREATE INDEX IF NOT EXISTS record_order ON records(kind,app,at DESC);
    CREATE TABLE IF NOT EXISTS blobs(hash TEXT PRIMARY KEY,kind TEXT NOT NULL,created INTEGER NOT NULL,payload BLOB NOT NULL);
    CREATE TABLE IF NOT EXISTS storage(app TEXT NOT NULL,scope TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(app,scope,key));
+   CREATE TABLE IF NOT EXISTS pc_history(seq INTEGER PRIMARY KEY,app TEXT,at INTEGER,entry TEXT);
    CREATE TABLE IF NOT EXISTS settings(id TEXT PRIMARY KEY,value TEXT NOT NULL);`)
     initCollections(this.db)
     this.activity = new ActivityLog(this.db)
@@ -246,6 +247,29 @@ export class Registry {
           desktop: false,
         }
   }
+  private trimPc() {
+    const days = this.policy.profile === 'Work' ? this.policy.pc?.retentionDays || 7 : 30
+    this.db
+      .prepare(
+        'DELETE FROM pc_history WHERE at<? OR seq NOT IN (SELECT seq FROM pc_history ORDER BY seq DESC LIMIT 500)',
+      )
+      .run(Date.now() - days * 86400000)
+  }
+  recordPc(value: import('../shared/types').PcRecord) {
+    if (this.policy.profile === 'Work' && this.policy.pc?.audit === 'minimal')
+      value = { ...value, operation: 'Native operation', runtime: 'Windows' }
+    this.db
+      .prepare('INSERT INTO pc_history(app,at,entry) VALUES(?,?,?)')
+      .run(value.app, value.at, JSON.stringify(value))
+    this.trimPc()
+  }
+  pcAudit(): import('../shared/types').PcRecord[] {
+    const days = this.policy.profile === 'Work' ? this.policy.pc?.retentionDays || 7 : 30
+    return this.db
+      .prepare('SELECT entry FROM pc_history WHERE at>=? ORDER BY seq DESC LIMIT 500')
+      .all(Date.now() - days * 86400000)
+      .map((r) => JSON.parse(r.entry as string))
+  }
   saveSettings(settings: Settings) {
     this.db.prepare("INSERT OR REPLACE INTO settings VALUES('user',?)").run(JSON.stringify(settings))
   }
@@ -331,6 +355,7 @@ export class Registry {
       'manifest.json': JSON.stringify(b.source.manifest, null, 2),
       'app.tsx': b.source.tsx,
       'styles.css': b.source.css,
+      ...b.source.native,
     }
   }
   private sourcePath(id: string, hash: string) {
@@ -677,6 +702,9 @@ export class Registry {
         data,
       })
     }
+    if (prev && prev.hash !== hash)
+      for (const grant of this.all('grant', id))
+        if (grant.capability?.startsWith('pc.')) this.delete('grant', grant.id)
     if (incompatible) {
       if (dest) this.restoreSnapshot(id, dest.data!)
       else this.clearData(id, 'installed')
@@ -707,6 +735,7 @@ export class Registry {
       for (const share of this.all('share'))
         if (share.owner === id || share.target === id) this.delete('share', share.id)
       this.activity.forget(id)
+      this.db.prepare('DELETE FROM pc_history WHERE app=?').run(id)
       if (erase) {
         this.projectsRevision++
         this.saveWindowState(id, undefined)
@@ -727,6 +756,7 @@ export class Registry {
     }
   }
   purge(now = Date.now()) {
+    this.trimPc()
     this.activity.prune(now)
     const { historyDays, previewDays } = this.retention()
     for (const p of this.all('project')) {

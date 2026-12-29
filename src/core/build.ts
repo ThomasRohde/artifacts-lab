@@ -1,3 +1,4 @@
+import { checkPcSource, nativeFiles } from './pc-spec'
 import { inspectSource } from './semantic'
 import { createHash } from 'node:crypto'
 import { manifestFields, validateManifest } from './manifest'
@@ -22,8 +23,20 @@ export const manifestSchema = z
   })
   .strict()
 export const sourceSchema = z
-  .object({ manifest: manifestSchema, tsx: z.string().min(1).max(300000), css: z.string().max(120000) })
+  .object({
+    manifest: manifestSchema,
+    tsx: z.string().min(1).max(300000),
+    css: z.string().max(120000),
+    native: nativeFiles.optional(),
+  })
   .strict()
+  .superRefine((s, ctx) => {
+    try {
+      checkPcSource(s)
+    } catch (e) {
+      ctx.addIssue({ code: 'custom', message: (e as Error).message })
+    }
+  })
 export const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 export function hashSource(input: Source) {
   return digest(JSON.stringify(sourceSchema.parse(input)))

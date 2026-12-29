@@ -24,7 +24,14 @@ export function createAPI(bridge: Bridge) {
     group[member] = async (...args: any[]) => {
       const positional = def.positional
       const arity = positional?.length ?? (Object.keys(def.input.properties || {}).length ? 1 : 0)
-      const { signal, onDelta, ifGranted, timeoutMs = 120000 }: LabOptions = args[arity] || {}
+      const native = def.id === 'pc.execute' || def.id === 'pc.run'
+      const {
+        signal,
+        onDelta,
+        onProgress,
+        ifGranted,
+        timeoutMs = native ? 1800000 : 120000,
+      }: LabOptions = args[arity] || {}
       const input = positional
         ? Object.fromEntries(positional.flatMap((k, i) => (args[i] === undefined ? [] : [[k, args[i]]])))
         : arity
@@ -35,7 +42,20 @@ export function createAPI(bridge: Bridge) {
         cancel = () => bridge.cancel(key)
       signal?.addEventListener('abort', cancel, { once: true })
       try {
-        const r = await bridge.request(def.id, input, key, timeoutMs, onDelta, !!ifGranted)
+        const r = await bridge.request(
+          def.id,
+          input,
+          key,
+          timeoutMs,
+          native && (onProgress || onDelta)
+            ? (s) => {
+                const event = JSON.parse(s)
+                onProgress?.(event)
+                if (event.type === 'stdout') onDelta?.(event.text)
+              }
+            : onDelta,
+          !!ifGranted,
+        )
         if (r.error) throw new CapabilityError(r.code || 'FAILED', r.error)
         return r.value
       } finally {

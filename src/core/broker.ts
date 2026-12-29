@@ -1,4 +1,5 @@
 import type { ActivityFacts, RunningAction } from '../shared/activity'
+import { pcAdapter, pcBlocked, isExecution } from './pc'
 import { GatewayAdapter } from '../gateway/adapter'
 import { canReviewInPreview, playgroundId } from '../shared/explore'
 import { serviceIds } from '../contracts/services'
@@ -45,6 +46,7 @@ export type { Caller }
 // values for the guest while recording a neutral cancellation in the host.
 function cancelledPicker(id: string, output: unknown) {
   switch (id) {
+    case 'pc.pickFolder':
     case 'files.pick':
     case 'files.folder.pick':
       return output === null
@@ -71,6 +73,10 @@ type Flight = {
 }
 export class Broker {
   private pending = new Map<string, Pending>()
+  private nativeTrust = new Map<number, string>()
+  pcYolo() {
+    return [...this.nativeTrust.keys()].map((k) => this.temporary.get(k)!).filter(Boolean)
+  }
   private temporary = new Map<number, string>()
   private running = new Map<string, Flight>()
   operations() {
@@ -102,6 +108,36 @@ export class Broker {
   ) {
     const env = (this.env = { db, mcp, gateway, hooks })
     this.gateway = new GatewayAdapter(env)
+    let serial = 0
+    this.gateway.router.native = async ({ app, operation, check, scope, label, signal }) => {
+      check()
+      const release = this.db.require('project', app).installed
+      if (
+        !release ||
+        !release.manifest.gateway?.capabilities.some(
+          (c) => c.handler === 'pc' && c.operation === operation,
+        )
+      )
+        stop('DENIED')
+      const result = await this.invoke(
+        {
+          appId: app,
+          target: 'background',
+          windowId: 0,
+          hash: release.hash,
+          externalPc: { scope, label, check },
+          focused: () => false,
+          delta: () => {},
+          signal,
+        },
+        'pc.execute',
+        { operation, parameters: {} },
+        ++serial,
+      )
+      check()
+      if (result.exitCode !== 0 || result.truncated || result.simulated) stop('UNAVAILABLE')
+      return result.data
+    }
     this.ai = new Intelligence(env)
     this.services = new Services(env)
     this.flows = new Automations(this)
@@ -125,6 +161,7 @@ export class Broker {
     })
     for (const a of [
       basicAdapter(env),
+      pcAdapter(env),
       usageAdapter(env),
       dataAdapter(env),
       desktopAdapter(env, this.files),
@@ -193,22 +230,30 @@ export class Broker {
   yolo() {
     return [...this.temporary.values()]
   }
-  temporaryGrant(c: Caller, on: boolean) {
+  temporaryGrant(c: Caller, on: boolean, includePc = false) {
     requireOption(this.db.policy, 'yolo')
     if (c.target !== 'installed' || c.signal.aborted)
       stop('DENIED', 'Only open installed windows can use YOLO.')
     if (on) {
+      if (includePc) {
+        this.current(c)
+        this.nativeTrust.set(c.windowId, c.hash)
+      }
       this.temporary.set(c.windowId, c.appId)
       const signal = c.session || c.signal
       signal.addEventListener(
         'abort',
         () => {
           this.temporary.delete(c.windowId)
+          this.nativeTrust.delete(c.windowId)
           this.hooks.changed()
         },
         { once: true },
       )
-    } else this.temporary.delete(c.windowId)
+    } else {
+      this.temporary.delete(c.windowId)
+      this.nativeTrust.delete(c.windowId)
+    }
     this.hooks.changed()
   }
   allowed(id: string, action: string) {
@@ -231,6 +276,18 @@ export class Broker {
       metered: a.metered,
       automatic,
       binding: a.binding || old?.binding,
+      ...(a.pc
+        ? {
+            pc: {
+              operation: a.pc.operation,
+              runtime: a.pc.runtime,
+              digest: a.pc.digest,
+              hash: a.pc.hash,
+              parameters: opaque(a.pc.parameters),
+              elevated: a.pc.elevated,
+            },
+          }
+        : {}),
     })
     if (a.connection && a.capability && serviceIds.includes(a.capability) && !a.background)
       this.db.db
@@ -299,6 +356,7 @@ export class Broker {
     this.flows.reconcile(id)
     this.files.stop(id)
     for (const driver of this.hooks.devices || []) driver.stop(id)
+    for (const [w, app] of this.temporary) if (!id || app === id) this.nativeTrust.delete(w)
     if (!this.db.policy.yolo) this.temporary.clear()
     for (const f of this.running.values())
       if (!id || f.app === id) f.abort.abort(new CapabilityError('CHANGED'))
@@ -377,7 +435,7 @@ export class Broker {
         throw error
       }
     }
-    if (choice === 'yolo') this.temporaryGrant(p.caller, true)
+    if (choice === 'yolo') this.temporaryGrant(p.caller, true, !!a.pc)
     this.pending.delete(id)
     if (choice === 'allow' || choice === 'allowMetered') this.save(a)
     p.finish(choice !== 'deny')
@@ -403,7 +461,9 @@ export class Broker {
   }
   private blocked(d: Contract) {
     const p = this.db.policy
-    return !!((d.policy && !p[d.policy]) || (d.personal && p.profile !== 'Personal'))
+    return (
+      pcBlocked(p, d.id) || !!((d.policy && !p[d.policy]) || (d.personal && p.profile !== 'Personal'))
+    )
   }
   offers(d: Contract, appId: string): Connection[] {
     if (this.blocked(d)) return []
@@ -422,7 +482,7 @@ export class Broker {
     })
   }
   inspect(manifest: Manifest, app: string, d: Contract, installed = true, grants: Grant[] = []) {
-    const blocked = this.blocked(d),
+    const blocked = this.blocked(d) || pcBlocked(this.db.policy, d.id, app),
       exists = this.adapters.has(d.id),
       requested = declared(manifest, d)
     const connections = this.offers(d, app),
@@ -586,7 +646,7 @@ export class Broker {
   }
   private check(c: Caller, d: Contract) {
     const manifest = this.current(c)
-    if (this.blocked(d)) stop('POLICY')
+    if (this.blocked(d) || pcBlocked(this.db.policy, d.id, c.appId, c.hash)) stop('POLICY')
     if (!declared(manifest, d)) stop('DENIED', 'Declare ' + d.id + ' in the app manifest first.')
     if (
       c.target === 'background' &&
@@ -637,7 +697,8 @@ export class Broker {
       binding: p.binding ? opaque(p.binding) : undefined,
       job: c.job,
       workflow: c.workflow,
-      summary: c.workflowTitle ? c.workflowTitle + ' · ' + d.name : d.name,
+      summary: p.pc ? 'Allow PC access' : c.workflowTitle ? c.workflowTitle + ' · ' + d.name : d.name,
+      pc: p.pc,
       detail: forReview(
         (c.recipient ? 'The result will go to ' + c.recipient + ' for this task.\n\n' : '') +
           (p.detail || d.description),
@@ -673,8 +734,14 @@ export class Broker {
     )
       return
     if (c.ifGranted) stop('DENIED', 'No current permission. Connect this source to refresh it.')
-    if (a.background && !c.workflow) stop('APPROVAL')
-    if (a.yolo && this.temporary.get(c.windowId) === id && c.focused()) return
+    if (a.background && !c.workflow && !c.externalPc) stop('APPROVAL')
+    if (
+      a.yolo &&
+      this.temporary.get(c.windowId) === id &&
+      (!a.pc || this.nativeTrust.get(c.windowId) === c.hash) &&
+      c.focused()
+    )
+      return
     if (
       d.access === 'everyday' &&
       !p.confirm &&
@@ -706,7 +773,7 @@ export class Broker {
       this.pending.set(a.id, { caller: c, record: a, current, finish })
       c.signal.addEventListener('abort', cancel, { once: true })
       this.hooks.changed()
-      if (!a.background) this.hooks.approvals()
+      if (!a.background || a.pc) this.hooks.approvals()
     })
     c.signal.throwIfAborted()
     if (!ok) {
@@ -779,12 +846,15 @@ export class Broker {
       input: input as Request['input'],
       scope,
       key,
+      timeoutMs: timeout,
       host: this,
       retain: (source) => f.dependencies.push(source),
       verifySources: () => {
         for (const dep of f.dependencies) dep.current()
       },
     }
+    const pcStart = Date.now()
+    let pcOutcome = 'Denied'
     let audited = false,
       requested: string | undefined
     let visibleTimer: ReturnType<typeof setTimeout> | undefined
@@ -918,6 +988,16 @@ export class Broker {
         if (this.permission(r, this.resolve(r, adapter)).action !== approval.action) stop('CHANGED')
         c.retain?.(dependency)
         caller.onDispatch?.(!!approval.metered)
+        if (r.pc) {
+          pcOutcome = 'Interrupted'
+          f.visible = {
+            id: randomUUID(),
+            appId: c.appId,
+            at: Date.now(),
+            title: 'PC · ' + r.pc.operation.id + ' · ' + r.pc.review.runtime,
+          }
+          this.hooks.changed()
+        }
         audited = external && id !== 'app.attention' && !id.startsWith('gateway.')
         if (
           external &&
@@ -943,7 +1023,8 @@ export class Broker {
         const output = JSON.parse(JSON.stringify(value === undefined ? null : value))
         safeJSON(output, 4500000)
         validate(d.output, output, 'Response')
-        if (audited) trace(cancelledPicker(id, output) ? 'CANCELLED' : undefined)
+        pcOutcome = r.pcExit ? 'Exit ' + r.pcExit : 'Completed'
+        if (audited) trace(r.pcExit ? 'FAILED' : cancelledPicker(id, output) ? 'CANCELLED' : undefined)
         return output
       } catch (e) {
         stop('BAD_RESPONSE', redact(e))
@@ -951,6 +1032,7 @@ export class Broker {
     } catch (error) {
       const e = signal.aborted ? signal.reason : error
       const fault = errorOf(e, redact(e))
+      pcOutcome = fault.code
       if (
         !r.declined &&
         (audited || (scope === 'installed' && d.access !== 'private' && !id.startsWith('gateway.'))) &&
@@ -961,6 +1043,19 @@ export class Broker {
     } finally {
       clearTimeout(visibleTimer)
       this.running.delete(tag)
+      if (r.pc && this.db.get('project', c.appId) && !this.db.get('project', c.appId)?.archived) {
+        this.db.recordPc({
+          app: c.appId,
+          at: pcStart,
+          duration: Date.now() - pcStart,
+          operation: r.pc.operation.id,
+          runtime: r.pc.review.runtime,
+          outcome: pcOutcome,
+          context: c.externalPc ? 'Gateway' : c.target,
+          elevated: r.pc.review.elevated,
+        })
+        this.hooks.changed()
+      }
       if (f.visible) this.hooks.changed()
     }
   }
@@ -982,7 +1077,7 @@ export class Broker {
       typeof timeout !== 'number' ||
       !Number.isSafeInteger(timeout) ||
       timeout < 1 ||
-      timeout > 300000
+      timeout > (isExecution(id) ? 1800000 : 300000)
     )
       stop('INVALID')
     return this.invoke({ ...c, ifGranted }, id, input, key, timeout)

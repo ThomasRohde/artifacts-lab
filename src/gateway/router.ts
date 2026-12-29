@@ -162,6 +162,14 @@ export class Router {
     at: number
     count: number
   }[] = []
+  native?: (request: {
+    app: string
+    operation: string
+    scope: string
+    label: string
+    check: () => void
+    signal: AbortSignal
+  }) => Promise<unknown>
   changed = () => {}
   opened = (_id: string) => false
   invalidate = (_client?: string) => {}
@@ -237,7 +245,11 @@ export class Router {
           id: p.id,
           name: v.name,
           spec: v.gateway,
-          fingerprint: fingerprint(v.gateway),
+          fingerprint: fingerprint(
+            v.gateway.capabilities.some((c) => c.handler === 'pc')
+              ? [v.gateway, p.installed!.hash]
+              : v.gateway,
+          ),
         })
       }
     }
@@ -370,6 +382,11 @@ export class Router {
       p = this.policy
     const c = s?.spec.capabilities.find((k) => k.name === g.name && g.version === k.version)
     if (!s || !c || !c.discoverable || s.fingerprint !== g.fingerprint || g.mode === 'deny') return false
+    if (
+      c.handler === 'pc' &&
+      (!['mcp', 'cli', 'http'].includes(r.type) || !!g.repository || !p.background)
+    )
+      return false
     if (r.type === 'repository') {
       if (
         !c.preset ||
@@ -609,7 +626,10 @@ export class Router {
         await this.probeAll(s.id, grant.repository, signal, check)
         check()
       }
-      const result = await this.run(s, c, q, r, grant.repository, signal)
+      const result =
+        c.handler === 'pc'
+          ? await this.nativeAction(r, s, c, grant, signal)
+          : await this.run(s, c, q, r, grant.repository, signal)
       if (c.kind === 'query' || c.kind === 'resource' || c.handler === 'report') {
         this.current(r)
         signal?.throwIfAborted()
@@ -622,6 +642,71 @@ export class Router {
     } catch (e) {
       this.record(r, s, c, failure(e).code, start)
       throw e
+    }
+  }
+  private async nativeAction(
+    r: Registration,
+    s: Service,
+    c: Capability,
+    grant: Grant,
+    signal?: AbortSignal,
+  ) {
+    if (
+      !this.native ||
+      !c.operation ||
+      c.kind !== 'action' ||
+      c.sensitivity !== 'sensitive' ||
+      this.sandbox ||
+      this.clients.get(r.id) !== r
+    )
+      fail('DENIED', 'PC operations require a registered client and the installed host.')
+    const controller = new AbortController()
+    const active = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(120000),
+      ...(signal ? [signal] : []),
+    ])
+    const check = () => {
+      active.throwIfAborted()
+      this.current(r)
+      if (
+        !r.grants.includes(grant) ||
+        !this.permitted(r, grant) ||
+        grant.fingerprint !== s.fingerprint ||
+        this.state(s) !== 'available'
+      )
+        fail('CHANGED', 'Access changed during the operation.')
+    }
+    check()
+    const timer = setInterval(() => {
+      try {
+        check()
+      } catch {
+        controller.abort()
+      }
+    }, 150)
+    try {
+      const answer = await this.native({
+        app: s.id,
+        operation: c.operation,
+        check,
+        signal: active,
+        label: r.label + ' · ' + r.type.toUpperCase() + ' · ' + r.id.slice(0, 8) + ' → ' + c.name,
+        scope: fingerprint([r.id, r.type, r.created, grant.fingerprint, c.name, c.version]),
+      })
+      check()
+      safeJSON(answer, 128000)
+      validate(outputOf(c, s.spec), answer)
+      // No process logs, exit diagnostics, env or raw caller input cross this boundary.
+      return answer
+    } catch (error) {
+      if (active.aborted) fail('CANCELLED', 'Operation stopped or client access changed.')
+      const code = String((error as { code?: unknown })?.code)
+      if (['DENIED', 'POLICY', 'CANCELLED', 'CHANGED', 'TIMEOUT', 'APPROVAL'].includes(code))
+        fail(code, 'Check PC Access in Lab.')
+      fail('UNAVAILABLE', 'The app could not return a valid result. Check Activity in Lab.')
+    } finally {
+      clearInterval(timer)
     }
   }
   owner(id: string, request: Command, signal?: AbortSignal) {
@@ -701,6 +786,8 @@ export class Router {
         scope || q.repository,
       )
     }
+    if (c.handler === 'pc')
+      fail('DENIED', 'Use an approved external client or call lab.pc.execute from the app.')
     if (['health', 'test'].includes(c.handler)) {
       const integrations = [...this.clients.values()]
         .filter(

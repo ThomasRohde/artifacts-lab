@@ -1,3 +1,4 @@
+import { PcDetails } from './PcAccess'
 import { useState } from 'react'
 import { ShieldCheck, TriangleAlert } from 'lucide-react'
 import type { Approval, Choice } from '../shared/types'
@@ -37,9 +38,11 @@ export function Permission({
             {confirm === 'metered' ? 'Always allow paid requests?' : 'Skip prompts in this window?'}
           </h3>
           <p>
-            {confirm === 'metered'
-              ? 'This app can send data to this exact account and model again. Each request can cost money. Removing or replacing the key ends this permission.'
-              : 'Allow this request and other eligible actions while the window is in front. The app can read your clipboard, contact public sites and use connected services, including writes.'}
+            {confirm === 'yolo' && a.pc
+              ? 'This app can run native programs as your Windows user without asking again in this foreground window. They can read private data, use the network and change or delete files. Only trust code you have reviewed. Windows policy and UAC still apply.'
+              : confirm === 'metered'
+                ? 'This app can send data to this exact account and model again. Each request can cost money. Removing or replacing the key ends this permission.'
+                : 'Allow this request and other eligible actions while the window is in front. The app can read your clipboard, contact public sites and use connected services, including writes.'}
           </p>
           {confirm === 'metered' ? (
             <strong>{a.service}</strong>
@@ -78,7 +81,8 @@ export function Permission({
           </span>
         </div>
         <h3>{title}?</h3>
-        {a.service && <b className="serviceName">{a.service}</b>}
+        {a.pc && <PcDetails a={a} />}
+        {!a.pc && a.service && <b className="serviceName">{a.service}</b>}
         {privateData && (
           <p>
             {a.capability === 'clipboard.readImage'
@@ -86,7 +90,7 @@ export function Permission({
               : 'The clipboard may contain private text, including passwords.'}
           </p>
         )}
-        {a.mayWrite && (
+        {!a.pc && a.mayWrite && (
           <p className="warn">
             This action may change data in the connected service. Check the details before allowing it.
           </p>
@@ -97,20 +101,22 @@ export function Permission({
             cookies or sign-in are sent.
           </p>
         )}
-        {a.detail && !privateData && <pre className="permissionDetail">{a.detail}</pre>}
+        {!a.pc && a.detail && !privateData && <pre className="permissionDetail">{a.detail}</pre>}
         {billed && <p className="warn">This request can incur a charge on the selected API key.</p>}
         <p className="permissionNote">
           {a.preview
             ? 'This action can use real data once. Installed app permissions stay separate.'
             : a.onceOnly
               ? 'This request needs your confirmation each time.'
-              : a.job
-                ? 'Allow once continues this run. Always allow only applies to this action in this workflow.'
-                : a.capability === 'automations.schedule'
-                  ? 'Allow once saves this schedule. Every sensitive step asks separately. Manage it in Automations.'
-                  : web
-                    ? 'Always allow covers future requests from this app to this exact website. Revoke in Connections → Permissions.'
-                    : 'Review or revoke saved access in Connections → Permissions.'}
+              : a.pc
+                ? 'Always allow remembers this exact app build, program, working folder and input. Revoke in Permissions.'
+                : a.job
+                  ? 'Allow once continues this run. Always allow only applies to this action in this workflow.'
+                  : a.capability === 'automations.schedule'
+                    ? 'Allow once saves this schedule. Every sensitive step asks separately. Manage it in Automations.'
+                    : web
+                      ? 'Always allow covers future requests from this app to this exact website. Revoke in Connections → Permissions.'
+                      : 'Review or revoke saved access in Connections → Permissions.'}
         </p>
         {a.yolo && (
           <details className="advancedAccess">
@@ -124,7 +130,9 @@ export function Permission({
       <div className="actions">
         <button onClick={() => answer('deny')}>Deny</button>
         {!a.onceOnly && (
-          <button onClick={() => (billed ? ask('metered') : answer('allow'))}>Always allow</button>
+          <button onClick={() => (billed ? ask('metered') : answer('allow'))}>
+            {a.pc ? 'Always allow this operation' : 'Always allow'}
+          </button>
         )}
         {
           <button className="primary" onClick={() => answer('once')}>

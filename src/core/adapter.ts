@@ -35,6 +35,7 @@ export type Caller = {
   onReview?: () => void
   onDispatch?: (metered: boolean) => void
   chain?: string[]
+  externalPc?: { label: string; scope: string; check: () => void }
   session?: AbortSignal
 }
 export type Connection = {
@@ -47,6 +48,7 @@ export type Connection = {
 }
 export type Hooks = {
   devices?: import('../devices/driver').DeviceDriver[]
+  pcHelper?: () => string
   media?: import('../devices/media').MediaHost
   credentials?: Credentials
   transport?: Transport
@@ -70,6 +72,9 @@ export type Request = {
   key: number
   connection?: Connection
   // Trusted preflight state, never copied from guest input.
+  timeoutMs?: number
+  pcExit?: number
+  pc?: import('./pc').PreparedPc
   task?: string
   declined?: boolean
   endpoint?: string
@@ -80,6 +85,7 @@ export type Request = {
   verifySources?: () => void
 }
 export type Plan = {
+  pc?: import('../contracts/pc').PcReview
   // Stable opaque fingerprint. Includes the real service, account and destination.
   binding?: string
   resource?: string

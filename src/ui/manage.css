@@ -563,3 +563,134 @@ dialog .permission .actions {
 .publication {
   flex-wrap: wrap;
 }
+
+.appApproval[open]:has(.pcDetails) {
+  width: min(590px, calc(100% - 28px));
+  max-height: min(820px, calc(100vh - 60px));
+}
+.permissionBody:has(.pcDetails) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pcDetails {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  line-height: 1.45;
+}
+.pcPurpose,
+.pcWarning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.pcPurpose svg,
+.pcWarning svg {
+  flex: none;
+  margin-top: 2px;
+}
+.pcWarning {
+  background: color-mix(in srgb, var(--amber, #cd831f) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, #cd831f 42%, transparent);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 13px;
+}
+.pcWarning p {
+  margin: 3px 0 0;
+}
+.pcDetails small,
+.pcOperation small {
+  color: var(--muted);
+  display: block;
+  font-size: 12px;
+}
+.pcScope {
+  background: var(--bg);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+  max-height: 192px;
+  overflow: auto;
+  min-width: 0;
+  font-size: 13px;
+}
+.pcScope > div {
+  display: grid;
+  grid-template-columns: minmax(70px, 24%) minmax(0, 1fr);
+  gap: 10px;
+}
+.pcDetails summary,
+.pcInstall summary {
+  cursor: pointer;
+  color: var(--blueText);
+  font-size: 13px;
+}
+.pcDetails summary svg {
+  vertical-align: middle;
+  margin: 0 6px;
+}
+.pcDetails pre,
+.pcCompare pre {
+  font:
+    12px/1.53 Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 32vh;
+  overflow: auto;
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 8px;
+  margin: 6px 0;
+  user-select: text;
+  unicode-bidi: plaintext;
+}
+.pcDetails .pcScope pre {
+  margin: 0;
+  padding: 0;
+  max-height: none;
+  overflow: visible;
+  font: inherit;
+}
+.pcInstall {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pcInstall > b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.pcInstall p {
+  margin: 0;
+}
+.pcOperation {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pcOperation > b {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.pcCompare {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sourceTabs {
+  flex-wrap: wrap;
+}
+.sourceTabs select {
+  max-width: 210px;
+}

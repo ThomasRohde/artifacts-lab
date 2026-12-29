@@ -20,7 +20,7 @@ import * as host from '../src/core/updates.ts'
 import { NtExecutable, NtExecutableResource } from 'resedit'
 import { extractFile, listPackage } from '@electron/asar'
 const stable = '69fb42b87dff481af720f1cf86f1c1bf94342c23'
-const previous = '2.3.2'
+const previous = '3.0.0'
 const candidate = JSON.parse(readFileSync('out/build.json', 'utf8'))
 assert.equal(candidate.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.equal(candidate.githubRelease, true)
@@ -132,7 +132,13 @@ try {
   assert.deepEqual(embedded.map((item) => sha(Buffer.from(item.bin))).sort(), expectedIcons.sort())
   assert.equal(resources.entries.filter((item) => item.type === 14).length, 1)
   const native = JSON.parse(packed('dist', 'native.json'))
-  assert.deepEqual(Object.keys(native).sort(), ['LabAudio.exe', 'LabDevices.exe', 'LabGateway.exe', 'LabPlayer.exe'])
+  assert.deepEqual(Object.keys(native).sort(), [
+    'LabAudio.exe',
+    'LabDevices.exe',
+    'LabGateway.exe',
+    'LabPc.exe',
+    'LabPlayer.exe',
+  ])
   for (const [file, hash] of Object.entries(native)) {
     assert.equal(sha(readFileSync(join(dirname(asar), file))), hash)
     assert.equal(candidate.files['resources/' + file], hash)

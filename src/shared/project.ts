@@ -52,7 +52,7 @@ export type Manifest = import('../contracts/manifest').IntentManifest & {
   checks: string[]
   interactions?: { click?: string; fill?: string; value?: string; expect: string }[]
 }
-export type Source = { manifest: Manifest; tsx: string; css: string }
+export type Source = { manifest: Manifest; tsx: string; css: string; native?: Record<string, string> }
 export type JobPlan = {
   name: string
   trigger: 'interval' | 'resume' | 'unlock' | 'startup'

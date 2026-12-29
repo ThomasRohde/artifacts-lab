@@ -19,7 +19,7 @@ export const areas: Record<string, Domain> = Object.fromEntries(
     Intelligence: 'ai',
     Productivity: 'calendar mail contacts tasks messages',
     'Files and documents': 'files documents',
-    'This computer': 'app window ui notifications system clipboard shell media audio',
+    'This computer': 'pc app window ui notifications system clipboard shell media audio',
     'Online services': 'web services repositories',
     'Connected devices': 'devices',
     'Application data': 'settings data cache search secrets',

@@ -34,6 +34,10 @@ export const canReadHere = (id: string) =>
 export const canReviewInPreview = (id: string) =>
   canReadHere(id) ||
   [
+    'pc.execute',
+    'pc.run',
+    'pc.pickFolder',
+    'pc.runtimes',
     'clipboard.readText',
     'clipboard.readImage',
     'clipboard.writeText',

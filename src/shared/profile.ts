@@ -29,6 +29,7 @@ export type Policy = {
   device: boolean
   profile: Profile
   managed: boolean
+  pc?: import('../contracts/pc').PcPolicy
   gateway?: {
     clients: string[]
     capabilities: string[]

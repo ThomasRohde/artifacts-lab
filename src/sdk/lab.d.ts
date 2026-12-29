@@ -3,6 +3,14 @@ interface LabOptions {
   /** Only read if access is already granted. Decline instead of opening a picker or approval. */
   ifGranted?: boolean
   signal?: AbortSignal
+  /** PC runtime output and structured progress. Output stays in the requesting app. */
+  onProgress?: (event: {
+    type: 'stdout' | 'stderr' | 'progress' | 'started'
+    text?: string
+    percent?: number
+    data?: unknown
+    pid?: number
+  }) => void
   onDelta?: (text: string) => void
   timeoutMs?: number
 }

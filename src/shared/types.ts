@@ -106,7 +106,25 @@ export type Job = JobPlan & {
   error?: string
   busy?: boolean
 }
+export type PcRecord = {
+  app: string
+  at: number
+  duration: number
+  operation: string
+  runtime: string
+  outcome: string
+  context: string
+  elevated: boolean
+}
 export type Grant = {
+  pc?: {
+    operation: string
+    runtime: string
+    digest: string
+    hash: string
+    parameters: string
+    elevated: boolean
+  }
   workflow?: string
   connection?: string
   capability?: string
@@ -124,6 +142,7 @@ export type Grant = {
 export type Share = { id: string; owner: string; target: string; key: string; write: boolean }
 export type Choice = 'allow' | 'once' | 'deny' | 'yolo' | 'allowMetered'
 export type Approval = {
+  pc?: import('../contracts/pc').PcReview
   workflow?: string
   binding?: string
   capability?: string
@@ -247,6 +266,8 @@ export type Snapshot = {
   scenarios: Record<string, string>
   realPreview?: string
   openIds: string[]
+  pcYolo: string[]
+  pcAudit: PcRecord[]
   yolo: string[]
   version: string
   build: string
@@ -345,7 +366,7 @@ export type ActionMap = {
   exportApp: [{ id: string; installed: boolean; original?: boolean }, boolean]
   respond: [{ id: string; choice: Choice }, void]
   revoke: [string, void]
-  yolo: [{ id: string; on: boolean }, void]
+  yolo: [{ id: string; on: boolean; pc?: boolean }, void]
   forgetHandle: [{ appId: string; id: string }, void]
   automation: [{ id: string; action: Control }, void]
   saveFlow: [{ appId: string; recipe: Recipe; id?: string }, string]

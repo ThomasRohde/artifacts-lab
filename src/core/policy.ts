@@ -6,6 +6,7 @@ import { providers, type Provider } from '../shared/agent'
 import type { Profile, Policy, Switch } from '../shared/profile'
 import { usageTool, activityTool, usageServer } from '../shared/capabilities'
 
+import { pcPolicy } from './pc-spec'
 const work = z
   .object({
     copilotLogin: z
@@ -22,6 +23,7 @@ const work = z
     attachments: z.boolean().default(false),
     sharing: z.boolean().default(false),
     background: z.boolean().default(false),
+    pc: pcPolicy.optional(),
     gateway: z
       .object({
         clients: z

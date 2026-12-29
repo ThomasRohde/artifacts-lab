@@ -1,3 +1,4 @@
+import { pcManifest } from './pc-spec'
 import { surface } from '../contracts/surface'
 import { z } from 'zod'
 import { catalogue } from '../contracts/catalog'
@@ -75,6 +76,7 @@ export const manifestFields = {
     .strict()
     .optional(),
   gateway: surface.optional(),
+  pc: pcManifest.optional(),
   publishes: z.array(publication).max(30).optional(),
   background: z.boolean().optional(),
   automations: z

@@ -382,7 +382,7 @@ export class StudioService {
           if (marker >= 0) {
             m.response = stream.slice(0, marker).trim()
             const file = stream
-              .match(/<<<(manifest.json|app.tsx|styles.css)>>>/g)
+              .match(/<<<(manifest.json|app.tsx|styles.css|pc\/[a-zA-Z0-9._-]+)>>>/g)
               ?.at(-1)
               ?.slice(3, -3)
             if (file && !m.events.some((e) => e.title === 'Receiving ' + file)) step('Receiving ' + file)

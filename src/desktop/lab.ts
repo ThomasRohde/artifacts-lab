@@ -2,6 +2,7 @@ import { Notices } from '../core/notices'
 import type { Issue } from '../shared/activity'
 import { OpenSwim } from '../devices/open-swim'
 import { WindowsDevices } from '../devices/windows'
+import { intents, intentId } from '../contracts/manifest'
 import { WindowsMedia, nativeBinary } from '../devices/media'
 import { Explorer } from '../core/explore'
 import { changeService, connectExisting } from './services'
@@ -121,6 +122,7 @@ export class Lab {
     const hardware = policy.profile === 'Personal' && process.platform === 'win32'
     this.broker = new Broker(db, this.mcp, this.agents, {
       devices: hardware ? [new OpenSwim(new WindowsDevices(() => nativeTool('LabDevices.exe')))] : [],
+      pcHelper: () => nativeTool('LabPc.exe'),
       media: hardware ? new WindowsMedia(nativeTool) : undefined,
       theme: this.theme,
       credentials: this.credentials,
@@ -278,6 +280,13 @@ export class Lab {
   }
   private async native(c: Caller, method: string, args: unknown[]) {
     if (c.signal.aborted) throw Error('Window closed')
+    if (method === 'pc.folder') {
+      const { canceled, filePaths } = await dialog.showOpenDialog({
+        title: 'Choose a folder for this PC operation',
+        properties: ['openDirectory'],
+      })
+      return canceled ? null : filePaths[0]
+    }
     if (method === 'gateway.info') return this.external.info(c.appId)
     if (method === 'gateway') return this.external.configure(c.appId, args[0], c.signal)
     if (method === 'contributor') {
@@ -371,6 +380,8 @@ export class Lab {
       return m ? [{ id: m.id, appId, at: m.at, title: 'Working in Studio', steps: m.events.length }] : []
     }),
     realPreview: this.broker.realPreview,
+    pcAudit: this.db.pcAudit(),
+    pcYolo: this.broker.pcYolo(),
     yolo: this.broker.yolo(),
     openIds: this.windows.openIds,
     distribution: this.npm ? 'npm' : this.updates ? 'github' : 'local',
@@ -635,10 +646,33 @@ export class Lab {
     const latest = this.db.require('project', id)
     if (p.installed?.version !== latest.installed?.version)
       throw Error('A different version was just installed. Review it first.')
+    if (
+      hash !== p.installed?.hash &&
+      intents(bundle.source.manifest).some((x) => ['pc.execute', 'pc.run'].includes(intentId(x)))
+    ) {
+      const ok = await this.windows.confirm(
+        'Install an app with PC Access?',
+        bundle.source.manifest.name +
+          ' can ask to run code as your Windows account. That code could read or change files and use the network. Installation grants no access. New builds require new approvals.',
+        'Install and ask first',
+      )
+      if (!ok) throw Error('No changes were made.')
+    }
     const previous = p.installed?.manifest.gateway
     const next = bundle.source.manifest.gateway
-    const previousHash = previous ? fingerprint(previous) : undefined
-    if (previous && (!next || previousHash !== fingerprint(next))) {
+    const previousHash = previous
+      ? fingerprint(
+          previous.capabilities.some((c) => c.handler === 'pc')
+            ? [previous, p.installed!.hash]
+            : previous,
+        )
+      : undefined
+    if (
+      previous &&
+      (!next ||
+        previousHash !==
+          fingerprint(next.capabilities.some((c) => c.handler === 'pc') ? [next, hash] : next))
+    ) {
       const ok = await this.windows.confirm(
         'Review service changes',
         p.manifest.name +
@@ -1081,7 +1115,7 @@ export class Lab {
       ),
     withdraw: ({ owner, name }) => this.broker.publications.withdraw(owner, name),
     revoke: (id) => this.broker.revoke(id),
-    yolo: (r) => this.windows.yolo(r.id, r.on),
+    yolo: (r) => this.windows.yolo(r.id, r.on === true, r.pc === true),
     forgetHandle: ({ appId, id }) => {
       this.broker.files.release(appId, id)
       this.broker.reconcile(appId)
