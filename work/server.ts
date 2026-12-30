@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { randomBytes, randomInt, createHash } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { platform } from './platform'
-import { redact } from '../src/agents/process'
+import { cleanEnv, redact } from '../src/agents/process'
 
 import { version } from './upgrade'
 const opts = process.argv.slice(2)
@@ -27,7 +27,7 @@ function browser(url: string) {
     const child = spawn(
       join(process.env.SystemRoot, 'System32', 'rundll32.exe'),
       ['url.dll,FileProtocolHandler', url],
-      { windowsHide: true, stdio: 'ignore' },
+      { windowsHide: true, stdio: 'ignore', env: cleanEnv() },
     )
     child.on('error', () => console.error('Open the address above in your browser.'))
     child.unref()

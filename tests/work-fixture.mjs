@@ -17,6 +17,7 @@ export async function browserWork(root, options = {}) {
   }
   for (const k of Object.keys(env))
     if (/TOKEN|SECRET|API.?KEY|PASSWORD|PRIVATE_KEY|WORK_KEYS?/i.test(k)) delete env[k]
+  if (options.studioKey) env.ARTIFACTS_LAB_WORK_OPENAI_KEY = options.studioKey
   const child = spawn(
     process.execPath,
     [

@@ -429,7 +429,8 @@ export function RuntimePicker({ p }: { p?: Project }) {
     list: AgentSettings[] = []
   if (a?.runtime)
     for (const m of a.models) list.push({ provider: 'codex', model: m.id, identity: a.identity })
-  if (s.key) list.push({ provider: 'copilot', model: s.key.model, keyId: s.key.id })
+  if (s.policy.profile === 'Personal' && s.key)
+    list.push({ provider: 'copilot', model: s.key.model, keyId: s.key.id })
   const active = selected || (p ? s.settings.runtime : undefined)
   const i = selected
     ? list.findIndex(

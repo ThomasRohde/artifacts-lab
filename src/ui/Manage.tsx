@@ -44,7 +44,18 @@ function Secret() {
     [model, choose] = useState(''),
     [error, fail] = useState(''),
     [remove, clear] = useState(false)
-  if (s.policy.profile !== 'Personal') return <p>Personal API keys are unavailable in Work.</p>
+  if (s.policy.profile !== 'Personal')
+    return s.key ? (
+      <div className="well">
+        <b>Copilot · OpenAI API · Studio only</b>
+        <Route r={{ provider: 'copilot', keyId: s.key.id, model: s.key.model }} />
+        <small>
+          Metered separately. Select it in the agent picker. Stop the server to release the key.
+        </small>
+      </div>
+    ) : (
+      <p>Personal API keys are unavailable in Work.</p>
+    )
   return (
     <div className="keyline">
       <div className="line">
@@ -212,7 +223,9 @@ function AgentRow({ id }: { id: Provider }) {
                     (s.key
                       ? 'select Copilot · OpenAI API in the agent picker.'
                       : 'add your key below, then select Copilot · OpenAI API. Lab cannot import a key from Copilot Desktop.')
-                  : 'You are signed in. Check your organization’s allowance before trying again.'
+                  : s.key
+                    ? 'No allowance remains. Select Copilot · OpenAI API explicitly to use the metered Work session key.'
+                    : 'You are signed in. Check your organization’s allowance before trying again.'
                 : 'Lab uses the Copilot CLI login for this profile. Each request starts a new session with tools disabled.'}
             </p>
           )}

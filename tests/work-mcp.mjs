@@ -9,13 +9,21 @@ const root = mkdtempSync(join(dir, 'connector Ø '))
 const script = join(root, 'tool.mjs')
 const code = `import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
-if(process.env.ARTIFACTS_LAB_WORK_POLICY || process.env.ARTIFACTS_LAB_WORK_KEYS || process.env.USERPROFILE!==process.cwd())throw Error('wrong environment')
+if(process.env.ARTIFACTS_LAB_WORK_OPENAI_KEY || process.env.ARTIFACTS_LAB_WORK_POLICY || process.env.ARTIFACTS_LAB_WORK_KEYS || process.env.USERPROFILE!==process.cwd())throw Error('wrong environment')
 const server=new McpServer({name:'Visits',version:'1.0'})
 for(const name of ['estimate','disallowed'])server.registerTool(name,{inputSchema:{}},async()=>({content:[{type:'text',text:'{"visitors":17}'}]}))
 await server.connect(new StdioServerTransport())`
 writeFileSync(script, code)
 const config = {
+  studioKey: 'synthetic-mcp-exclusion',
   policy: {
+    providers: ['copilot'],
+    copilotLogin: 'example-work',
+    agent: {
+      path: 'C:\\work-test-fixture\\copilot.exe',
+      models: ['fixture'],
+      studioApiModel: 'gpt-test',
+    },
     connectors: [
       {
         script,
@@ -31,6 +39,8 @@ const { state, call, page } = client
 page.setDefaultTimeout(7500)
 try {
   const initial = await state()
+  assert.equal(initial.key.model, 'gpt-test')
+  assert.ok(!JSON.stringify(initial).includes(config.studioKey))
   const server = initial.servers[0].id
   assert.equal(initial.servers[0].enabled, false)
   assert.equal(initial.tools.length, 0)

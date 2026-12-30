@@ -277,7 +277,11 @@ function Install({ p }: { p: Project }) {
             <p>{p.manifest.description}</p>
           </div>
         </div>
-        {!review.installable ? (
+        {s.policy.installation === false ? (
+          <div className="well" role="status">
+            Work policy allows editing this draft but blocks installing or replacing apps.
+          </div>
+        ) : !review.installable ? (
           <div className="well" role="status">
             <b>This version needs changes before installation</b>
             <p>
@@ -344,7 +348,10 @@ function Install({ p }: { p: Project }) {
           <button onClick={() => pop()}>Cancel</button>
           <button
             disabled={
-              !review.installable || saving || (upgrade && (!reviewed || reviewed !== p.draftHash))
+              s.policy.installation === false ||
+              !review.installable ||
+              saving ||
+              (upgrade && (!reviewed || reviewed !== p.draftHash))
             }
             className="primary"
             onClick={async () => {

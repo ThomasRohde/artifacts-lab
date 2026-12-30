@@ -29,6 +29,8 @@ export type Policy = {
   device: boolean
   profile: Profile
   managed: boolean
+  installation?: boolean
+  retention?: import('./types').Retention
   pc?: import('../contracts/pc').PcPolicy
   gateway?: {
     clients: string[]
@@ -43,6 +45,8 @@ export type Policy = {
   providers: Provider[]
   workCodex?: { path: string; models: string[]; binding: string; workspace: string }
   copilotPath?: string
+  copilotKeychain?: boolean
+  studioApiModel?: string
   copilotModels?: string[]
   copilotLogin?: string
   copilotHost: string

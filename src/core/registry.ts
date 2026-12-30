@@ -281,7 +281,9 @@ export class Registry {
     this.policy[key] = enabled
   }
   retention(): Retention {
-    return this.policy.profile === 'Personal' ? (this.settings().retention ?? defaults) : defaults
+    return this.policy.profile === 'Personal'
+      ? (this.settings().retention ?? defaults)
+      : (this.policy.retention ?? defaults)
   }
   add(goal: string, settings: AgentSettings, origin: Project['origin'] = 'import') {
     const at = Date.now(),

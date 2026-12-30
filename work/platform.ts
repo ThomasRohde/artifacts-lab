@@ -67,11 +67,18 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       .object({
         path: z.string().regex(/^[A-Za-z]:\\[^\r\n"]+\\copilot\.exe$/i),
         models: z.array(z.string().min(1).max(128)).min(1),
+        keychain: z.boolean().default(false),
+        studioApiModel: z
+          .string()
+          .regex(/^gpt-[a-z0-9.-]{1,60}$/)
+          .optional(),
       })
       .strict()
       .parse(approved)
     policy.copilotPath = agent.path
     policy.copilotModels = agent.models
+    policy.copilotKeychain = agent.keychain
+    policy.studioApiModel = agent.studioApiModel
   }
   if (codex !== undefined) {
     policy.workCodex = z
@@ -88,8 +95,30 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
   const exchange = new Exchange(policy.storage, folders)
   const managed = workServers(mcpInput, policy)
   await protectWork(policy.storage)
+  const credential = policy.studioApiModel && process.env.ARTIFACTS_LAB_WORK_OPENAI_KEY
+  delete process.env.ARTIFACTS_LAB_WORK_OPENAI_KEY
+  // Rotate the opaque route ID on every launch. Never resume metered queued work using a replacement key.
+  const studioKey =
+    policy.studioApiModel && credential
+      ? { id: randomUUID(), model: policy.studioApiModel, label: 'Work session key', verified: false }
+      : undefined
   const db = new Registry(policy),
-    agents = new Gateway(join(policy.storage, 'Sessions'), policy)
+    agents = new Gateway(
+      join(policy.storage, 'Sessions'),
+      policy,
+      studioKey && credential
+        ? {
+            record: () => studioKey,
+            token: async (id: string) => {
+              if (id !== studioKey.id) throw Error('Review the current Work key before sending.')
+              return credential
+            },
+            mark: (id: string) => {
+              if (id === studioKey.id) studioKey.verified = true
+            },
+          }
+        : undefined,
+    )
   const mcp = new Connectors(db, agents, managed)
   const tests = new Map<string, (issue: string) => void>()
   const views = new Map<string, View>()
@@ -328,6 +357,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
     for (const [id, v] of views) if (v.owner === owner) dispose(id)
   }
   async function install(id: string, version?: string) {
+    if (!policy.installation) throw Error('Installing or replacing apps is blocked by Work policy.')
     const p = db.require('project', id)
     const older = version ? db.require('version', version) : null
     if (older && older.appId !== id) throw Error('Unknown release')
@@ -354,6 +384,8 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
     if (source.manifest.sdkVersion !== 2) throw Error('Import an SDK 2 package.')
     const copy = release && existing(source)
     if (copy) return copy
+    if (release && !policy.installation)
+      throw Error('Installation blocked by Work policy. Choose Create in Studio.')
     const p = db.add(source.manifest.description, developmentRoute(db.settings()), 'import')
     try {
       await studio.manual(p.id, source)
@@ -423,6 +455,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
         return {
           ...platformState({ db, studio, broker }),
           policy,
+          key: studioKey,
           theme: theme(),
           agents: [...agents.agents.values()],
           credentials: [],
@@ -439,6 +472,8 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
           build: 'Work',
         }
       case 'server':
+        if (!managed.servers.length || v?.action === 'add')
+          throw Error('Adding external connectors is blocked by Work policy.')
         await managed.change(mcp, v, review)
         broker.refreshConnections()
         changed()

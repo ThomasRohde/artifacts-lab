@@ -117,7 +117,7 @@ export function LocalSettings() {
   const { s, refresh, go } = useLab()
   const policy = s.policy,
     locked = policy.profile === 'Work'
-  const values = locked ? defaults : s.settings.retention || defaults
+  const values = locked ? (policy.retention ?? defaults) : s.settings.retention || defaults
   function retention(key: keyof Retention, title: string, options: number[]) {
     return (
       <label className="row">

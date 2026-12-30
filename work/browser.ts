@@ -41,19 +41,26 @@ function pair() {
     document.body.append(dialog)
     dialog.showModal()
     dialog.oncancel = (e) => e.preventDefault()
-    const { id, code } = await json('/pair', {})
-    dialog.querySelector('strong')!.textContent = code
-    while (true) {
-      await pause(600)
-      const { key } = await json('/claim', { id })
-      if (key) {
-        auth = key
-        sessionStorage.setItem('work-session', key)
-        break
+    try {
+      for (;;) {
+        const { id, code } = await json('/pair', {})
+        dialog.querySelector('strong')!.textContent = code
+        for (;;) {
+          await pause(600)
+          const res = await request('/claim', { id })
+          if (res.status === 410) break
+          const { key, error } = await res.json()
+          if (!res.ok) throw Error(error || 'Cannot pair with Work.')
+          if (!key) continue
+          auth = key
+          sessionStorage.setItem('work-session', key)
+          return
+        }
       }
+    } finally {
+      dialog.close()
+      dialog.remove()
     }
-    dialog.close()
-    dialog.remove()
   })().finally(() => (pairing = undefined))
   return pairing
 }
@@ -271,6 +278,55 @@ async function upload() {
   if (file.size > 4000000) throw Error('Choose a source package under 4 MB.')
   return rpc('importApp', await file.text())
 }
+// Failed saves stay in this tab only. A reconnect never submits a prompt or silently
+// overwrites a newer draft in another tab. Serialize writes before sends.
+const unsaved = new Map<string, { value: any; failed: boolean }>()
+const draftBar = document.createElement('aside')
+draftBar.className = 'serverStatus unsavedDraft'
+draftBar.hidden = true
+draftBar.setAttribute('role', 'status')
+document.body.append(draftBar)
+function renderDraft() {
+  draftBar.replaceChildren()
+  const pending = Array.from(unsaved.values()).find((d) => d.failed)
+  draftBar.hidden = !pending
+  if (!pending) return
+  const label = String(pending.value.input?.text || 'Attachment or selection').slice(0, 55)
+  const button = document.createElement('button')
+  button.textContent = 'Save draft'
+  button.onclick = async () => {
+    button.disabled = true
+    try {
+      await saveDraft(pending.value)
+    } finally {
+      button.disabled = false
+    }
+  }
+  draftBar.append('Only in this tab · ' + label + ' ', button)
+}
+let writing = Promise.resolve()
+function saveDraft(v: any) {
+  const k = v.id + '/' + v.session
+  const current = { value: v, failed: false }
+  unsaved.set(k, current)
+  writing = writing.then(async () => {
+    if (unsaved.get(k) !== current) return
+    try {
+      await rpc('draft', v)
+      if (unsaved.get(k) === current) unsaved.delete(k)
+    } catch {
+      current.failed = true
+    }
+    renderDraft()
+  })
+  return writing
+}
+window.addEventListener('beforeunload', (event) => {
+  if (unsaved.size) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+})
 const bridge = {
   on(fn: (event: any) => void) {
     listeners.add(fn)
@@ -278,6 +334,11 @@ const bridge = {
   },
   legacy: { review: () => rpc('legacyReview'), import: (value: unknown) => rpc('legacyImport', value) },
   async call(key: string, v: any) {
+    if (key === 'draft') return saveDraft(v)
+    if (key === 'send' || key === 'queue' || key === 'changeSession' || key === 'quit') {
+      await writing
+      if (unsaved.size) throw Error('Save the pending draft in this tab before continuing.')
+    }
     if (key === 'capture') return capture(v)
     if (key === 'guide') {
       window.open('/guide', '_blank')

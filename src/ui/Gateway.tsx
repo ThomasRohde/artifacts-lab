@@ -197,9 +197,13 @@ export function ExampleShelf() {
                   <button className="secondary" disabled={!!busy} onClick={() => add(x.key, false)}>
                     Create in Studio
                   </button>
-                  <button className="primary" disabled={!!busy} onClick={() => add(x.key, true)}>
-                    {busy === x.key ? <Spin /> : installed ? 'Open installed copy' : 'Install & open'}
-                  </button>
+                  {s.policy.installation === false && !installed ? (
+                    <small>Installation blocked by policy</small>
+                  ) : (
+                    <button className="primary" disabled={!!busy} onClick={() => add(x.key, true)}>
+                      {busy === x.key ? <Spin /> : installed ? 'Open installed copy' : 'Install & open'}
+                    </button>
+                  )}
                 </div>
               )}
             </article>

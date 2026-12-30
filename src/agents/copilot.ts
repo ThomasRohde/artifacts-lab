@@ -1,6 +1,6 @@
 import { CopilotClient, RuntimeConnection } from '@microsoft/copilot-sdk'
 import { join, parse } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import type { Agent, Turn } from '../shared/agent'
 import type { Policy } from '../shared/profile'
@@ -113,9 +113,12 @@ export function copilotEnv(cwd: string, policy: Policy) {
   return env
 }
 // Empty mode forces COPILOT_DISABLE_KEYTAR, hiding a normal Windows CLI login.
-// Only Personal can use that credential store. Work keeps its own managed home.
+// Work opts into the Windows keychain only for a named, separately signed-in CLI account.
 export function nativeMode(policy: Policy) {
-  return policy.profile === 'Personal' ? 'coding-agent' : 'empty'
+  return policy.profile === 'Personal' ||
+    (policy.copilotKeychain && policy.copilotPath && policy.copilotLogin)
+    ? 'coding-agent'
+    : 'empty'
 }
 export function eligibleModel(
   m: { id: string; provider?: { kind: string }; policy?: { state: string } },
@@ -130,6 +133,12 @@ export function eligibleModel(
   )
 }
 async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
+  if (
+    policy.profile === 'Work' &&
+    policy.copilotKeychain &&
+    !existsSync(join(copilotHome(policy), 'config.json'))
+  )
+    throw Error('Sign in separately using the approved Work Copilot home before refreshing.')
   const env = copilotEnv(cwd, policy)
   const c = new CopilotClient({
     mode: nativeMode(policy),
@@ -359,27 +368,36 @@ export async function byok(
   token: () => Promise<string>,
   baseUrl = 'https://api.openai.com/v1',
 ) {
-  if (policy.profile !== 'Personal' || !t.keyId || !t.model || t.provider !== 'copilot')
-    throw Error('Personal OpenAI route required.')
+  if (
+    !t.keyId ||
+    !t.model ||
+    t.provider !== 'copilot' ||
+    (policy.profile === 'Work' &&
+      (t.runtime || policy.studioApiModel !== t.model || !policy.copilotPath))
+  )
+    throw Error('This API route is blocked.')
   requireProvider(policy, 'copilot')
   if (baseUrl !== 'https://api.openai.com/v1' && !/^http:\/\/127\.0\.0\.1:\d+\/v1$/.test(baseUrl))
     throw Error('Invalid inference endpoint.')
   const cwd = t.cwd
   const env = {
-    ...cleanEnv(),
+    ...copilotEnv(cwd, policy),
     COPILOT_TELEMETRY_DISABLED: 'true',
     COPILOT_OTEL_ENABLED: 'false',
     COPILOT_DISABLE_LOGIN_SHELL_ENV: '1',
     GH_CONFIG_DIR: join(cwd, 'empty-gh'),
     PATH: join(process.env.SYSTEMROOT!, 'System32'),
-    COPILOT_CACHE_HOME: join(cwd, 'cache'),
+    // The independently installed Windows CLI extracts its own versioned runtime here.
+    // Reuse it across Work calls rather than unpacking it in each short-lived session.
+    COPILOT_CACHE_HOME:
+      policy.profile === 'Work' ? join(policy.storage, 'CopilotCache') : join(cwd, 'cache'),
     COPILOT_HOME: join(cwd, 'private'),
   }
   const c = new CopilotClient({
     mode: 'empty',
     github: { useLoggedInUser: false },
     runtime: RuntimeConnection.forSpawnedStdio({
-      path: executable('copilot'),
+      path: policy.copilotPath || executable('copilot'),
       workingDirectory: cwd,
       baseDirectory: join(cwd, 'private'),
       env,

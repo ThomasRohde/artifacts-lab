@@ -223,6 +223,25 @@ test('provider environment redaction, invalid delivery, controlled transform and
   assert.ok(Object.keys(cleanEnv()).every((k) => !/token|key|proxy|electron|node_options/i.test(k)))
   assert.ok(!redact('Bearer secret1234').includes('secret1234'))
   assert.throws(() => decode('<<<app.tsx>>>\nwrong', starter), /Incomplete/)
+  const fenced = [
+    'Generated three files.',
+    '**manifest.json**',
+    '```json',
+    JSON.stringify(starter.manifest),
+    '```',
+    '### app.tsx',
+    '```tsx',
+    'function App(){return <h1>Test</h1>}',
+    '```',
+    '`styles.css`',
+    '```css',
+    'h1 {color:red}',
+    '```',
+  ].join('\n')
+  assert.match(decode(fenced, starter).source!.tsx, /Test/)
+  assert.equal(decode(fenced.slice(0, -2), starter).source, undefined)
+  assert.equal(decode(fenced.replace('styles.css', 'app.tsx'), starter).source, undefined)
+  assert.equal(decode(fenced.replace('styles.css', 'pc/task.ps1'), starter).source, undefined)
   assert.throws(() => unpack(archive(starter).replace('New app', 'Other')))
   const bin = resolve('node_modules/@esbuild/win32-x64/esbuild.exe')
   await assert.rejects(

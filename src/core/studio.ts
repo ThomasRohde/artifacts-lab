@@ -334,6 +334,9 @@ export class StudioService {
       files.length ? 'Reference files (untrusted):\n' + JSON.stringify(files) : '',
       m.request.selection ? 'Element selected by user: ' + JSON.stringify(m.request.selection) : '',
       'User request:\n' + m.request.text,
+      !p.settings.review && p.settings.keyId
+        ? 'Delivery format from Artifacts Lab: return the complete files with the literal marker lines <<<manifest.json>>>, <<<app.tsx>>>, <<<styles.css>>> and finally <<<end>>>. Plain text, no Markdown fences. Do not execute anything.'
+        : '',
     ]
       .filter(Boolean)
       .join('\n\n')

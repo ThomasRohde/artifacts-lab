@@ -15,6 +15,8 @@ test('Windows login stays in Personal and Copilot policy is enforced per named m
   )
   assert.equal(nativeMode(personal), 'coding-agent')
   assert.equal(nativeMode(work), 'empty')
+  assert.equal(nativeMode({ ...work, copilotKeychain: true }), 'empty')
+  assert.equal(nativeMode({ ...work, copilotKeychain: true, copilotPath: 'approved' }), 'coding-agent')
   const model = { id: 'model', provider: { kind: 'copilot' } }
   assert.ok(eligibleModel(model, personal))
   assert.ok(!eligibleModel(model, work))
@@ -73,4 +75,41 @@ test('Studio, host routing and billing agree across all agents without changing 
   const old = developmentRoute({ ...settings, developmentModels: { claude: 'retired' } })
   assert.equal(selectedModel(gateway.agents.get('claude'), old.model), undefined)
   assert.throws(() => gateway.validate(old), /Model unavailable/)
+})
+
+test('Work API sessions require a reviewed model, current key and explicit Studio route', () => {
+  const policy = policyFor(
+    'Work',
+    tmpdir(),
+    JSON.stringify({ providers: ['copilot'], copilotLogin: 'example-work' }),
+  )
+  const key = { id: 'test-id', label: 'Work session key', model: 'gpt-test' }
+  const gateway = new Gateway(tmpdir(), policy, {
+    record: () => key,
+    mark: () => {},
+    token: async () => {
+      throw Error('no credential needed')
+    },
+  })
+  const request = { provider: 'copilot' as const, model: key.model, keyId: key.id }
+  gateway.agents.set('copilot', {
+    id: 'copilot',
+    version: 'test',
+    available: false,
+    models: [],
+    runtime: false,
+    auth: 'Test',
+    detail: '',
+    issue: 'Quota exhausted',
+  })
+  assert.throws(() => gateway.validate(request), /blocked/)
+  policy.studioApiModel = key.model
+  policy.copilotPath = 'approved'
+  assert.throws(() => gateway.validate({ provider: 'copilot' }), /Quota exhausted/)
+  assert.equal(gateway.apiRecord(), undefined)
+  assert.doesNotThrow(() => gateway.validate(request))
+  assert.throws(() => gateway.validate(request, true), /blocked/)
+  assert.throws(() => gateway.validate({ ...request, keyId: 'older-session' }), /changed/)
+  assert.throws(() => gateway.validate({ ...request, model: 'other' }), /blocked/)
+  assert.equal(gateway.billing(request).cost, 'Metered API')
 })

@@ -55,6 +55,8 @@ jobs:
           node tests/work-mcp.mjs
           if ($LASTEXITCODE) {throw 'MCP failed'}
           node --import tsx tests/work-compatibility.mjs
+          if ($LASTEXITCODE) {throw 'App compatibility failed'}
+          node tests/work-browser.mjs chrome --packed --gateway --migration --guide --documents
       - name: Prepare offline test kit
         env:
           WORK_REGISTRY_VERSION: ${{ inputs.version }}

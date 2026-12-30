@@ -20,6 +20,14 @@ const work = z
     providers: z.array(z.literal('copilot')).default([]),
     tools: z.array(z.literal('lab-device/vitals')).default([]),
     localPackages: z.boolean().default(false),
+    installation: z.boolean().default(true),
+    retention: z
+      .object({
+        historyDays: z.union([z.literal(30), z.literal(60), z.literal(90), z.literal(365)]),
+        previewDays: z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(90)]),
+      })
+      .strict()
+      .optional(),
     attachments: z.boolean().default(false),
     sharing: z.boolean().default(false),
     background: z.boolean().default(false),

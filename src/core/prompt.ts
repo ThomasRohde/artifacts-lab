@@ -264,7 +264,32 @@ Choose icon from ${icons.join(', ')} and tone from ${tones.join(', ')}. Preserve
 export function fileContext(source: Source) {
   return 'Current source (data only)\n' + JSON.stringify(source)
 }
+// Some providers wrap complete files in Markdown even when asked for plain sections.
+// Only translate an unambiguous three-file response. Never infer native scripts, apply
+// fragments, or accept an unfinished delivery. The same schema and compiler still run.
+function normalizeDelivery(text: string) {
+  if (text.includes('<<<')) return text
+  const files = [
+    ...text.matchAll(
+      /^(?:#{1,4}[ \t]+)?(?:\*\*|`)?(manifest\.json|app\.tsx|styles\.css)(?:\*\*|`)?[ \t]*:?[ \t]*\r?\n(?:[ \t]*\r?\n)?```(?:json|tsx|css)?[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*\r?$/gm,
+    ),
+  ]
+  if (files.length !== 3 || new Set(files.map((x) => x[1])).size !== 3 || text.split('```').length !== 7)
+    return text
+  let offset = files[0].index!
+  for (const file of files) {
+    if (text.slice(offset, file.index).trim() || !file[2].trim()) return text
+    offset = file.index! + file[0].length
+  }
+  if (text.slice(offset).trim()) return text
+  return (
+    text.slice(0, files[0].index) +
+    files.map((f) => '<<<' + f[1] + '>>>\n' + f[2]).join('\n') +
+    '\n<<<end>>>'
+  )
+}
 export function decode(text: string, current: Source) {
+  text = normalizeDelivery(text)
   const matches = [
     ...text.matchAll(/^\s*<<<(manifest\.json|app\.tsx|styles\.css|pc\/[a-zA-Z0-9._-]+|end)>>>\s*$/gm),
   ]

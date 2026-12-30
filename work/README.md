@@ -8,4 +8,6 @@ Use `--no-open` to open the loopback address yourself, `--port 4210` for a fixed
 
 4.x opens Work in a browser. 3.x remains the native launcher. No existing profile, apps, sign-ins or permissions are imported automatically. Personal runs in [Artifacts Lab Desktop](https://github.com/ThomasRohde/artifacts-lab/releases). Open your existing Windows shortcut or pin `npx artifacts-lab@3` for the older launcher.
 
+See the [Work setup guide](https://github.com/ThomasRohde/artifacts-lab/blob/main/docs/work.md) and [workstation review](https://github.com/ThomasRohde/artifacts-lab/blob/main/docs/work-it.md) for deployment, policy and the scope of optional agent and Gateway integrations. Core Work needs no AI account.
+
 The package ships prebuilt JavaScript, the SDK, examples and offline model data. It requires no npm runtime dependencies or install scripts. See SBOM.json, THIRD-PARTY.txt and MODEL.md. Keep the terminal and browser on a trusted workstation. Same-user processes are outside the protection of browser pairing.

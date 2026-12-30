@@ -58,8 +58,37 @@ try {
   const f = app.frameLocator('iframe.installed')
   await f.getByText('Count 0').click()
   await f.getByText('Count 1').waitFor()
-  await client.close()
-  client = await browserWork(root, config)
+  await app.close()
+  const previous = client
+  await previous.stop()
+  await page.getByText('Work disconnected', { exact: false }).first().waitFor()
+  await input.fill('Keep this unsent draft while disconnected')
+  await page.locator('.unsavedDraft button').waitFor()
+  await previous.shot('disconnected')
+  try {
+    client = await browserWork(root, config)
+    assert.equal(client.origin, previous.origin)
+    await page.waitForFunction(
+      () => document.querySelector('.workPair strong')?.textContent.length > 7,
+      null,
+      { timeout: 15000 },
+    )
+    client.child.stdin.write(
+      (await page.locator('.workPair strong').textContent()).replaceAll(' ', '') + '\n',
+    )
+    await page.locator('.workPair').waitFor({ state: 'hidden', timeout: 10000 })
+    await page.locator('.unsavedDraft button').click()
+    await page.locator('.unsavedDraft').waitFor({ state: 'hidden' })
+    assert.equal(
+      (await client.state()).projects[0].input.text,
+      'Keep this unsent draft while disconnected',
+    )
+    console.log(
+      'Work recovered a disconnected tab and explicitly saved its prompt without replaying the agent turn.',
+    )
+  } finally {
+    await previous.close()
+  }
   const snap = await client.state()
   assert.equal(snap.projects[0].id, id)
   assert.equal(
@@ -72,9 +101,18 @@ try {
   await client.page.getByRole('link', { name: 'Open in Studio' }).click()
   await client.page.frameLocator('iframe.preview').getByText('Count 0').waitFor()
   await client.close()
+  config.policy.installation = false
+  config.policy.retention = { historyDays: 60, previewDays: 14 }
   config.policy.codex.binding = '1'.repeat(64)
   client = await browserWork(root, config)
   await client.call('refresh')
+  await assert.rejects(client.hostCall('install', { id }), /blocked by Work policy/)
+  assert.equal((await client.state()).policy.retention.previewDays, 14)
+  await assert.rejects(
+    client.hostCall('example', { name: 'pulse', install: true }),
+    /blocked by Work policy/,
+  )
+  assert.equal((await client.state()).projects.length, 1)
   const blocked = (await client.state()).agents.find((x) => x.id === 'codex')
   assert.ok(!blocked.available && !blocked.models.length)
   assert.match(blocked.issue, /approved Work identity/)

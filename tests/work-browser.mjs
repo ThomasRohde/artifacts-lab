@@ -8,14 +8,16 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { spawn, execFile, execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, resolve, dirname } from 'node:path'
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 const channel = process.argv[2] || 'chrome'
 const dest = resolve('.local/w4', channel)
 mkdirSync(dest, { recursive: true })
-const root = mkdtempSync(join(dest, 'profile-'))
+const packed = process.argv.includes('--packed')
+const root = mkdtempSync(join(packed ? tmpdir() : dest, 'profile-Work-'))
 const gateway = process.argv.includes('--gateway')
 const dir = join(root, 'Studio sample Ø')
 const policy = join(root, 'policy.json')
@@ -43,6 +45,7 @@ if (gateway) {
     policy,
     JSON.stringify({
       exchangeFolders: ['Review'],
+      legacyImport: process.argv.includes('--migration'),
       background: true,
       localPackages: true,
       sharing: true,
@@ -82,10 +85,41 @@ if (migrate) {
   )
   db.close()
 }
+const launchEnv = { ...process.env, LOCALAPPDATA: local, ARTIFACTS_LAB_WORK_HOME: root }
+for (const k of Object.keys(launchEnv))
+  if (/TOKEN|SECRET|API.?KEY|PASSWORD|PRIVATE_KEY|WORK_KEYS?|WORK_POLICY/i.test(k)) delete launchEnv[k]
+let args = [resolve('out/work/host.cjs')]
+const cwd = join(root, 'empty')
+mkdirSync(cwd)
+if (packed) {
+  launchEnv.npm_config_update_notifier = 'false'
+  const npm =
+    process.env.npm_execpath || join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
+  const [pack] = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [npm, 'pack', './out/work', '--ignore-scripts', '--json', '--pack-destination', root],
+      { encoding: 'utf8', env: launchEnv },
+    ),
+  )
+  args = [
+    join(dirname(npm), 'npx-cli.js'),
+    '--offline',
+    '--yes',
+    '--ignore-scripts',
+    '--package=' + join(root, pack.filename),
+    'artifacts-lab',
+  ]
+  Object.assign(launchEnv, {
+    npm_config_cache: join(root, 'cache'),
+    npm_config_update_notifier: 'false',
+    npm_config_ignore_scripts: 'true',
+  })
+}
 const start = performance.now()
-const host = spawn(process.execPath, [resolve('out/work/host.cjs'), '--no-open'], {
-  cwd: root,
-  env: { ...process.env, ...scoped, LOCALAPPDATA: local, ARTIFACTS_LAB_WORK_HOME: root },
+const host = spawn(process.execPath, [...args, '--no-open'], {
+  cwd,
+  env: { ...launchEnv, ...scoped },
   windowsHide: true,
 })
 host.stderr.on('data', (d) => console.log('server', String(d).slice(-600)))
@@ -102,7 +136,11 @@ const p = await context.newPage()
 try {
   if (host.exitCode !== null) throw Error('Host closed')
   const url = await new Promise((ok, fail) => {
-    const t = setTimeout(() => fail(Error('No address')), 8000)
+    const t = setTimeout(() => fail(Error('No address')), packed ? 35000 : 10000)
+    host.once('exit', (code) => {
+      clearTimeout(t)
+      fail(Error('Exited before startup: ' + code))
+    })
     host.stdout.on('data', (d) => {
       const m = String(d).match(/http:\/\/127\.0\.0\.1:\d+/)
       if (m) {
@@ -328,11 +366,26 @@ try {
     const first = await summary()
     console.log('Work fixture summary', first)
     assert.equal(first.count, 1)
+    await app
+      .frames()[1]
+      .locator('body')
+      .getByText(/1 succeeded · 0 unknown/)
+      .first()
+      .waitFor({ timeout: 8000 })
     await sleep(900)
     await shot(app, 'observations')
     await app.close()
     fixture(2)
     assert.equal((await summary()).count, 2)
+    const opened = context.waitForEvent('page', { timeout: 10000 })
+    await work('launch', service.id)
+    const restored = await opened
+    await restored
+      .frameLocator('iframe')
+      .getByText(/2 succeeded · 0 unknown/)
+      .first()
+      .waitFor({ timeout: 12000 })
+    await shot(restored, 'restored')
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [exe, 'mcp', '--stdio'],
@@ -371,7 +424,11 @@ try {
 } finally {
   await browser.close()
   if (host.exitCode === null) {
-    host.kill()
-    await once(host, 'exit')
+    const end = once(host, 'exit')
+    host.stdin.end('stop\n')
+    const timeout = setTimeout(() => host.kill(), 9000)
+    const [code] = await end
+    clearTimeout(timeout)
+    assert.equal(code, 0, 'server should close cleanly')
   }
 }

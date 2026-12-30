@@ -204,7 +204,16 @@ export class Gateway {
   validate(s: AgentSettings, runtime = false) {
     requireProvider(this.policy, s.provider, runtime && !s.keyId)
     if (s.keyId) {
-      if (this.policy.profile !== 'Personal' || s.provider !== 'copilot' || s.identity || s.effort)
+      if (
+        (this.policy.profile === 'Work' &&
+          (runtime ||
+            !this.policy.studioApiModel ||
+            this.policy.studioApiModel !== s.model ||
+            !this.policy.copilotPath)) ||
+        s.provider !== 'copilot' ||
+        s.identity ||
+        s.effort
+      )
         throw Error('This API route is blocked.')
       const key = this.keys?.record()
       if (!key || key.id !== s.keyId || s.model !== key.model)
