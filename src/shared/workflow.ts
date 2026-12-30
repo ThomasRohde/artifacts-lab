@@ -10,6 +10,10 @@ export type Trigger = {
   below?: number
   missed?: 'skip' | 'latest'
 }
+/** Browser Work has no Windows session monitor or persistent file handles. */
+export function supportsTrigger(profile: 'Personal' | 'Work', type: Trigger['type']) {
+  return profile === 'Personal' || !['login', 'resume', 'unlock', 'file', 'folder'].includes(type)
+}
 export type Condition = { path: string; op: (typeof operators)[number]; value?: unknown }
 export type Step = {
   id: string

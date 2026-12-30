@@ -152,7 +152,12 @@ async function loadView(app: string, target: string, reset = false, clear = fals
   if (!reset && scene?.app === app && scene.target === target) return scene
   dispose()
   const serial = seq
-  const { id, ...bundle } = await rpc('openView', { app, target, reset: clear })
+  const { id, ...bundle } = await rpc('openView', {
+    app,
+    target,
+    reset: clear,
+    opening: !reset && target === 'installed',
+  })
   if (serial !== seq) {
     void rpc('closeView', id)
     return

@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { Adapter, Caller, Request, Dependency, SourceBinding } from './adapter'
 import type { Broker } from './broker'
 import type { Execution, Flow, Recipe, RunStep, Trigger, Control } from '../shared/workflow'
-import { describeTrigger, nextTime, localDay, polled } from '../shared/workflow'
+import { describeTrigger, nextTime, localDay, polled, supportsTrigger } from '../shared/workflow'
 import { automationContracts } from '../contracts/automation'
 import { catalogue } from '../contracts/catalog'
 import { stop, recovery, errorOf, CapabilityError } from '../contracts/errors'
@@ -89,6 +89,7 @@ export class Automations {
   }
   private check(f: Flow) {
     const installed = this.current(f.appId)
+    if (!supportsTrigger(this.db.policy.profile, f.trigger.type)) stop('POLICY')
     if (f.hash !== installed.hash) stop('CHANGED', 'Review this workflow after the app update.')
     if (f.grant && !this.broker.allowed(f.appId, f.grant)) stop('DENIED')
     for (const s of f.steps) {
@@ -117,6 +118,8 @@ export class Automations {
   private checkRecipe(appId: string, recipe: Recipe, host = false) {
     const installed = this.current(appId)
     validateRecipe(installed.manifest, recipe, host)
+    if (!supportsTrigger(this.db.policy.profile, recipe.trigger.type))
+      stop('POLICY', 'Work cannot observe that trigger. Choose a schedule or an app event.')
     const f = this.key(appId, installed.hash, recipe)
     return { hash: installed.hash, key: f }
   }

@@ -90,7 +90,11 @@ function Rule({ item: [key, title, hint] }: { item: [Switch, string, string] }) 
     <div className="accessRule">
       <div>
         <b>{title}</b>
-        <small id={'hint-' + key}>{hint}</small>
+        <small id={'hint-' + key}>
+          {locked && key === 'background'
+            ? 'Approved jobs can run while the Work server is running.'
+            : hint}
+        </small>
       </div>
       {locked ? (
         <span className="managedValue">
@@ -181,7 +185,7 @@ export function LocalSettings() {
         )}
         {groups.map(([name, items]) => (
           <div key={name}>
-            <h3>{name}</h3>
+            <h3>{locked && name === 'Windows & connections' ? 'Connections' : name}</h3>
             <div className="rules">
               {items.map((row) => (
                 <Rule key={row[0]} item={row} />

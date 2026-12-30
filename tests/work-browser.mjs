@@ -313,7 +313,7 @@ try {
       })
     const cli = await approve('cli', 'Script'),
       mcp = await approve('mcp', 'Reader')
-    const exe = join(root, 'Profiles', 'Work', 'Gateway', 'lab-work-client.cjs')
+    const exe = join(canonical, 'Profiles', 'Work', 'Gateway', 'lab-work-client.cjs')
     const command = async (key, ...args) =>
       JSON.parse(
         (

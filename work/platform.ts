@@ -574,11 +574,14 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
           db.ensurePreview(id, true)
           invalidate(id, 'preview')
         }
-        return open(
-          owner,
-          z.string().uuid().parse(v.app),
-          z.enum(['installed', 'preview']).parse(v.target),
-        )
+        {
+          const appId = z.string().uuid().parse(v.app)
+          const target = z.enum(['installed', 'preview']).parse(v.target)
+          const view = open(owner, appId, target)
+          if (policy.background && target === 'installed' && v.opening === true)
+            broker.flows.tick('open', Date.now(), appId)
+          return view
+        }
       case 'closeView':
         if (views.get(v)?.owner === owner) dispose(v)
         return
@@ -662,6 +665,10 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
   await agents.discover(false)
   broker.reconcileSharing()
   router.sync()
+  if (policy.background) {
+    broker.tick('startup')
+    broker.tick()
+  }
   const maintenance = setInterval(() => {
     router.maintenance()
     if (policy.background) broker.tick()

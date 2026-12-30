@@ -43,7 +43,7 @@
     "build:desktop": "node --import tsx scripts/icons.ts && node --import tsx scripts/reference.ts && node scripts/build.mjs",
     "dev:work": "node work/start.mjs",
     "build:work": "node work/start.mjs --build-only",
-    "test:work": "node tests/work-package.mjs --browser --upgrade --failures && node tests/work-studio.mjs && node tests/work-mcp.mjs && node --import tsx tests/work-compatibility.mjs"
+    "test:work": "node tests/work-package.mjs --browser --upgrade --failures && node tests/work-studio.mjs && node tests/work-automation.mjs && node tests/work-mcp.mjs && node --import tsx tests/work-compatibility.mjs"
   },
   "dependencies": {
     "@microsoft/copilot-sdk": "2.0.16",

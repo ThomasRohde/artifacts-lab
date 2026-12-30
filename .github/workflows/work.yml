@@ -52,6 +52,8 @@ jobs:
         run: |
           node tests/work-studio.mjs
           if ($LASTEXITCODE) {throw 'Studio failed'}
+          node tests/work-automation.mjs
+          if ($LASTEXITCODE) {throw 'Work automation failed'}
           node tests/work-mcp.mjs
           if ($LASTEXITCODE) {throw 'MCP failed'}
           node --import tsx tests/work-compatibility.mjs

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import {
   describeTrigger,
+  supportsTrigger,
   nextTime,
   polled,
   type Condition,
@@ -91,11 +92,13 @@ function Timing({ t, change }: { t: Trigger; change: (v: Trigger) => void }) {
           value={t.type}
           onChange={(e) => change(initial(e.target.value as Trigger['type']))}
         >
-          {triggerKinds.map((k) => (
-            <option key={k} value={k}>
-              {choices[k]}
-            </option>
-          ))}
+          {triggerKinds
+            .filter((k) => supportsTrigger(s.policy.profile, k))
+            .map((k) => (
+              <option key={k} value={k}>
+                {choices[k]}
+              </option>
+            ))}
         </select>
         {t.type === 'once' && (
           <input
@@ -602,6 +605,7 @@ export function Automations({ initial }: { initial?: string }) {
   const eligible = s.projects.filter((p) => !p.archived && p.installed?.manifest.background)
   const runs = s.executions.filter((e) => e.flow === f?.id),
     busy = running(runs[0]),
+    work = s.policy.profile === 'Work',
     allowed = s.policy.background
   const proposals = s.approvals.filter((a) => a.job === f?.id && a.background)
   const incident = f && s.issues.find((i) => i.flow === f.id && i.severity !== 'approval')
@@ -636,11 +640,18 @@ export function Automations({ initial }: { initial?: string }) {
               <Power />
               <div className="grow">
                 <b>
-                  {s.policy.profile} · {allowed ? 'Tray host running' : 'Background work disabled'}
+                  {s.policy.profile} ·{' '}
+                  {allowed
+                    ? work
+                      ? 'Local server running'
+                      : 'Tray host running'
+                    : 'Background work disabled'}
                 </b>
                 <small>
                   {allowed
-                    ? 'Close the window to keep running. Quit from the tray to stop.'
+                    ? work
+                      ? 'Approved jobs continue after you close the tab. Press Ctrl+C in the terminal to stop Work.'
+                      : 'Close the window to keep running. Quit from the tray to stop.'
                     : 'This profile cannot schedule work.'}
                 </small>
               </div>
