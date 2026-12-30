@@ -25,9 +25,8 @@ import { StudioService, agentSchema } from '../core/studio'
 import { archive, unpack, hashSource, sourceSchema } from '../core/build'
 import { migrationPlan } from '../core/semantic'
 import { automaticPreview, privateUpdate } from '../shared/migration'
-import { sessions } from '../core/sessions'
+import { platformCommands, platformState } from '../core/shell-commands'
 import { developmentRoute, providers, type Provider } from '../shared/agent'
-import { starter } from '../shared/project'
 import { exampleNames, type ExampleName } from '../shared/examples'
 import type { Policy } from '../shared/profile'
 import type { ActionMap, ShellEvent, Snapshot, Settings, Project } from '../shared/types'
@@ -342,48 +341,17 @@ export class Lab {
     return nativeAction(this, c, method, args)
   }
   private snapshot = (): Snapshot => ({
+    ...platformState(this),
     policy: this.policy,
     theme: this.theme(),
     key: this.vault.record(),
-    scenarios: this.broker.previewScenarios,
-    services: this.broker.services.state(),
     credentials: this.credentials.list(),
-    tasks: this.db.all('task', undefined, 100).map(({ id, appId, at, end, status, calls, images }) => ({
-      id,
-      appId,
-      at,
-      end,
-      status,
-      calls,
-      images,
-    })),
-    settings: this.db.settings(),
-    projects: this.db.all('project'),
     agents: [...this.agents.agents.values()],
     discovering: this.discovering,
     tools: this.mcp.tools,
-    publications: this.broker.publications.info(),
     servers: this.mcp.servers(),
-    grants: this.db.all('grant'),
-    capabilities: this.broker.inventory(),
-    handles: this.broker.files.summaries(),
-    jobs: this.db.all('job'),
-    flows: this.db.all('flow'),
-    executions: this.db.all('execution', undefined, 150),
     login: this.login,
-    approvals: this.broker.approvals(),
-    activity: this.db.activity.latest(),
     issues: this.issues(),
-    activityRevision: this.db.activity.revision,
-    operations: this.broker.operations(),
-    builds: this.studio.active.flatMap((appId) => {
-      const m = this.studio.current(appId)
-      return m ? [{ id: m.id, appId, at: m.at, title: 'Working in Studio', steps: m.events.length }] : []
-    }),
-    realPreview: this.broker.realPreview,
-    pcAudit: this.db.pcAudit(),
-    pcYolo: this.broker.pcYolo(),
-    yolo: this.broker.yolo(),
     openIds: this.windows.openIds,
     distribution: this.npm ? 'npm' : this.updates ? 'github' : 'local',
     update: this.updates?.state,
@@ -744,6 +712,7 @@ export class Lab {
     if (existsSync(icon)) unlinkSync(icon)
   }
   private commands: Commands = {
+    ...platformCommands(this),
     gatewayStatus: () => this.external.status(),
     gatewayManage: (q) => this.external.manage(q),
     gatewayTrial: ({ id, input, denied }) => this.broker.gateway.trial(id, input, denied),
@@ -929,49 +898,6 @@ export class Lab {
       if (v.theme) this.windows.publishTheme()
       this.changed()
     },
-    sessions: (id) => sessions(this.db, id),
-    reviewTurn: (r) => this.studio.reviewTurn(r),
-    changeSession: (change) => this.studio.changeSession(change),
-    preferences: ({ id, settings, session }) => this.studio.setAgent(id, settings, session),
-    studio: ({ id, limit }) => {
-      const session = this.db.require('project', id).sessionId ?? id
-      const messages = this.db.conversation(id, session, Math.min(Math.max(1, limit), 500)).reverse()
-      const active = this.studio.current(id)
-      if (active && messages.at(-1)?.id === active.id) messages[messages.length - 1] = active
-      return {
-        messages,
-        count: this.db.conversationCount(id, session),
-        versions: this.db.all('version', id),
-        keys: this.db.keys(id, 'installed'),
-      }
-    },
-    create: (r) => this.studio.create(r.input, r.settings),
-    send: (r) => this.studio.send(r.id, r.input, r.session),
-    cancel: (id) => this.studio.cancel(id),
-    queue: (q) => this.studio.queue(q),
-    draft: (r) => this.studio.persist(r.id, r.input, r.session),
-    handover: (r) => this.studio.handover(r.id, r.summary, r.cancel, r.session),
-    attach: (file) => {
-      requireOption(this.policy, 'attachments')
-      const v = z
-        .object({
-          mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'text/plain']),
-          name: z.string().max(160),
-          data: z
-            .string()
-            .max(11000000)
-            .regex(/^[A-Za-z0-9+/=]+$/),
-        })
-        .parse(file)
-      rejectCredential(v.name)
-      if (v.mime === 'text/plain') rejectCredential(Buffer.from(v.data, 'base64').toString('utf8'))
-      return this.db.attach(v)
-    },
-    media: (hash) => {
-      requireOption(this.policy, 'attachments')
-      const m = this.db.media(hash)
-      return 'data:' + m.mime + ';base64,' + m.data
-    },
     capture: async (id) => {
       const m = await this.windows.capture(id)
       if (!m) throw Error('No visible preview to capture.')
@@ -979,35 +905,12 @@ export class Lab {
     },
     reviewNative: ({ id, enabled }) => this.windows.reviewNative(id, enabled),
     preview: async (spec) => this.windows.show(previewSchema.parse(spec)),
-    source: ({ id, hash }) => {
-      const p = this.db.require('project', id)
-      if (
-        hash &&
-        hash !== p.draftHash &&
-        hash !== p.upgrade?.source &&
-        hash !== p.upgrade?.installed?.hash &&
-        !this.db.all('version', id).some((v) => v.hash === hash)
-      )
-        throw Error('No matching source')
-      return hash || p.draftHash ? this.db.bundle((hash || p.draftHash)!).source : starter
-    },
-    saveSource: ({ id, source }) => this.studio.manual(id, source),
     openFolder: async (id) => {
       const p = this.db.require('project', id)
       if (!p.draftHash) throw Error('Build a draft first.')
       const path = this.db.materialize(id, this.db.bundle(p.draftHash))
       const error = await shell.openPath(path)
       if (error) throw Error(error)
-    },
-    saveCheckpoint: ({ id, label }) => {
-      this.db.checkpoint(this.db.require('project', id), label || 'Manual checkpoint', true)
-      this.changed()
-    },
-    deleteCheckpoint: ({ id, version }) => {
-      const v = this.db.require('version', version)
-      if (v.appId !== id || v.kind !== 'manual') throw Error('No matching manual checkpoint')
-      this.db.delete('version', v.id)
-      this.changed()
     },
     restore: async ({ id, version }) => {
       const v = this.db.require('version', version)
@@ -1020,12 +923,6 @@ export class Lab {
     },
     install: (r) => this.release(r.id, r.desktop, undefined, false, r.reviewed),
     launch: (id) => this.windows.launch(id),
-    pin: (id) => {
-      const p = this.db.require('project', id)
-      p.pinned = !p.pinned
-      this.db.put('project', p)
-      this.changed()
-    },
     runtime: ({ id, route }) => {
       const p = this.db.require('project', id)
       if (route) this.agents.validate(agentSchema.parse(route), true)
@@ -1107,25 +1004,9 @@ export class Lab {
       writeFileSync(filePath, archive(source))
       return true
     },
-    respond: (r) =>
-      this.broker.respond(
-        r.id,
-        z.enum(['allow', 'once', 'deny', 'yolo', 'allowMetered']).parse(r.choice),
-      ),
-    withdraw: ({ owner, name }) => this.broker.publications.withdraw(owner, name),
     pcAccess: ({ id, enabled }) => this.broker.pcAccess(id, z.boolean().parse(enabled)),
-    revoke: (id) => this.broker.revoke(id),
     yolo: (r) => this.windows.yolo(r.id, r.on === true, r.pc === true),
-    forgetHandle: ({ appId, id }) => {
-      this.broker.files.release(appId, id)
-      this.broker.reconcile(appId)
-    },
-    saveFlow: ({ appId, recipe, id }) => this.broker.flows.save(appId, recipe, id).id,
     startup: (enabled) => this.startup(enabled),
-    automation: (r) => {
-      this.broker.flows.control(r.id, r.action)
-    },
-    job: (r) => this.broker.manage(r.id, r.action),
     server: async (r) => {
       requireOption(this.policy, 'customMcp')
       if (r.action === 'remove') {
@@ -1156,20 +1037,6 @@ export class Lab {
       }
       this.changed()
     },
-    history: (q) => this.db.activity.page(q),
-    acknowledge: (id) => {
-      this.db.activity.change(id, 'seen')
-      this.changed()
-    },
-    dismiss: (id) => {
-      this.db.activity.change(id, 'dismissed')
-      this.changed()
-    },
-    restoreIssue: (id) => {
-      this.db.activity.change(id, 'open')
-      this.changed()
-    },
-    stopOperation: (id) => this.broker.stopOperation(z.string().uuid().parse(id)),
     copy: async (text) => {
       requireOption(this.policy, 'clipboard')
       await clipboard.writeText(text.slice(0, 500000))

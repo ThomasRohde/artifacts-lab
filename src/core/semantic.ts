@@ -7,6 +7,7 @@ import { declared } from '../contracts/manifest'
 import type { Source } from '../shared/project'
 
 export type SemanticCheck = {
+  javascript?: string
   warnings: string[]
   uses: string[]
   errors: string[]
@@ -15,7 +16,12 @@ export type SemanticCheck = {
 let warmed: Worker | undefined,
   idle: NodeJS.Timeout | undefined,
   tail = Promise.resolve()
-function checkOnce(source: Source, signal?: AbortSignal, migrate = false): Promise<SemanticCheck> {
+function checkOnce(
+  source: Source,
+  signal?: AbortSignal,
+  migrate = false,
+  emit = false,
+): Promise<SemanticCheck> {
   signal?.throwIfAborted()
   clearTimeout(idle)
   if (!warmed) {
@@ -84,12 +90,18 @@ function checkOnce(source: Source, signal?: AbortSignal, migrate = false): Promi
     worker.postMessage({
       source,
       migrate,
+      emit,
       allowed: contracts.filter((c) => declared(source.manifest, c)).map((d) => d.id),
     })
   })
 }
-export async function inspectSource(source: Source, signal?: AbortSignal, migrate = false) {
-  const result = tail.then(() => checkOnce(source, signal, migrate))
+export async function inspectSource(
+  source: Source,
+  signal?: AbortSignal,
+  migrate = false,
+  emit = false,
+) {
+  const result = tail.then(() => checkOnce(source, signal, migrate, emit))
   tail = result.then(
     () => {},
     () => {},

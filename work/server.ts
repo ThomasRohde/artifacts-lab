@@ -1,0 +1,277 @@
+import { createServer } from 'node:http'
+import { createServer as pipe, connect } from 'node:net'
+import { readFileSync, mkdirSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { spawn } from 'node:child_process'
+import { join, resolve } from 'node:path'
+import { randomBytes, randomInt, createHash } from 'node:crypto'
+import { createInterface } from 'node:readline'
+import { platform } from './platform'
+import { redact } from '../src/agents/process'
+
+const version = '4.0.0',
+  opts = process.argv.slice(2)
+function option(name: string) {
+  const i = opts.indexOf(name)
+  if (i < 0) {
+    const j = opts.findIndex((s) => s.startsWith(name + '='))
+    return j < 0 ? undefined : opts.splice(j, 1)[0].slice(name.length + 1)
+  }
+  if (!opts[i + 1]) throw Error('Missing ' + name + ' value')
+  return opts.splice(i, 2)[1]
+}
+function browser(url: string) {
+  if (opts.includes('--no-open')) return
+  if (process.platform === 'win32' && process.env.SystemRoot) {
+    const child = spawn(
+      join(process.env.SystemRoot, 'System32', 'rundll32.exe'),
+      ['url.dll,FileProtocolHandler', url],
+      { windowsHide: true, stdio: 'ignore' },
+    )
+    child.on('error', () => console.error('Open the address above in your browser.'))
+    child.unref()
+  }
+}
+const token = () => randomBytes(32).toString('base64url')
+async function start() {
+  if (opts.includes('--version')) return console.log(version)
+  if (opts.includes('--help'))
+    return console.log(
+      'Artifacts Lab Work ' +
+        version +
+        '\nUsage: npx artifacts-lab [--no-open] [--port 4210] [--profile work]\nWork runs in your browser. For Personal, install Artifacts Lab Desktop from GitHub Releases.\nUse Ctrl+C to stop the server. Closing a tab leaves it running.',
+    )
+  const profile = option('--profile')?.toLowerCase()
+  if (profile && profile !== 'work')
+    throw Error(
+      'For Personal, open Artifacts Lab Desktop. Install it from https://github.com/ThomasRohde/artifacts-lab/releases. Work was not started.',
+    )
+  const requested = Number(option('--port') ?? 0)
+  if (
+    !Number.isInteger(requested) ||
+    requested < 0 ||
+    requested > 65535 ||
+    opts.some((x) => x !== '--no-open')
+  )
+    throw Error('Check the port and arguments with --help.')
+  const base = resolve(process.env.ARTIFACTS_LAB_WORK_HOME || join(homedir(), '.artifacts-lab-work'))
+  mkdirSync(base, { recursive: true, mode: 0o700 })
+  const root = realpathSync(base)
+  const name = createHash('sha256')
+    .update(process.platform === 'win32' ? root.toLowerCase() : root)
+    .digest('hex')
+    .slice(0, 32)
+  const socket =
+    process.platform === 'win32' ? '\\\\.\\pipe\\ArtifactsLabWork-' + name : join(root, 'work.sock')
+  let port = 0
+  const lock = pipe((c) => {
+    c.on('error', () => {})
+    c.end(version + ' ' + port)
+  })
+  const owner = await new Promise<boolean>((ok, fail) => {
+    lock.once('error', (e: NodeJS.ErrnoException) => (e.code === 'EADDRINUSE' ? ok(false) : fail(e)))
+    lock.listen(socket, () => ok(true))
+  })
+  if (!owner) {
+    for (let i = 0; i < 30; i++) {
+      const info = await new Promise<string>((ok, fail) => {
+        const s = connect(socket)
+        s.on('error', fail)
+        s.setTimeout(1500, () => s.destroy(Error('Server unavailable')))
+        s.once('data', (d) => {
+          s.destroy()
+          ok(String(d))
+        })
+      })
+      const [v, p] = info.split(' ')
+      if (v !== version)
+        throw Error('Stop the previous Work server with Ctrl+C before starting this version.')
+      if (/^[1-9]\d{0,4}$/.test(p) && +p <= 65535) {
+        const url = 'http://127.0.0.1:' + p
+        console.log('Work is already running. Pair in the original terminal.\n' + url)
+        browser(url)
+        return
+      }
+      await new Promise((r) => setTimeout(r, 150))
+    }
+    throw Error('Workspace is starting. Retry shortly.')
+  }
+  const sessions = new Map<string, { until: number; key: string }>(),
+    challenges = new Map<string, { until: number; code: string; approved: boolean }>()
+  const streams = new Set<{ owner: string; send: (s: string) => void; end: () => void }>()
+  function emit(event: unknown, owner?: string) {
+    const line = JSON.stringify(event) + '\n'
+    for (const s of streams) if (!owner || s.owner === owner) s.send(line)
+  }
+  const app = await platform(root, emit)
+  const revoke = (id: string) => {
+    sessions.delete(id)
+    for (const s of streams) if (s.owner === id) s.end()
+    app.disconnect(id)
+  }
+  const heartbeat = setInterval(() => {
+    for (const [id, s] of sessions) if (s.until <= Date.now()) revoke(id)
+    for (const [id, c] of challenges) if (c.until <= Date.now()) challenges.delete(id)
+    for (const s of streams) s.send('\n')
+  }, 15000)
+  let origin = '',
+    budget = 0
+  const reset = setInterval(() => (budget = 0), 1000)
+  const shell =
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Artifacts Lab · Work</title><link rel="stylesheet" href="/shell.css"></head><body style="margin:0"><div id="app"></div><script src="/shell.js"></script></body></html>'
+  const frame =
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/design.css"></head><body style="margin:0"><div id="root"></div><script src="/channel.js"></script></body></html>'
+  const server = createServer(
+    { maxHeaderSize: 8192, requestTimeout: 15000, headersTimeout: 10000 },
+    async (req, res) => {
+      const path = req.url || ''
+      const send = (code: number, data: unknown) => {
+        res.writeHead(code, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify(data))
+      }
+      const guest = path === '/frame'
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('Referrer-Policy', 'no-referrer')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader(
+        'Permissions-Policy',
+        'camera=(), microphone=(), geolocation=(), usb=(), bluetooth=()',
+      )
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; " +
+          (guest
+            ? "sandbox allow-scripts; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; connect-src 'none'"
+            : "script-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'"),
+      )
+      try {
+        if (req.headers.host !== '127.0.0.1:' + port || !origin)
+          return send(403, { error: 'Invalid host' })
+        if (++budget > 320) return send(429, { error: 'Too many requests' })
+        if (req.method === 'GET') {
+          if (path === '/' || /^\/app\/[a-f0-9-]{36}$/.test(path) || guest) {
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            return res.end(guest ? frame : shell)
+          }
+          if (!['/channel.js', '/runtime.js', '/design.css', '/shell.js', '/shell.css'].includes(path))
+            return send(404, {})
+          res.setHeader('Content-Type', path.endsWith('.js') ? 'text/javascript' : 'text/css')
+          return res.end(readFileSync(join(__dirname, 'public', path.slice(1))))
+        }
+        if (
+          req.method !== 'POST' ||
+          req.headers.origin !== origin ||
+          req.headers['content-type'] !== 'application/json' ||
+          req.headers['x-lab-work'] !== '4' ||
+          (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')
+        )
+          return send(403, { error: 'Request denied' })
+        const length = Number(req.headers['content-length'])
+        if (!Number.isSafeInteger(length) || length < 1 || length > 12000000)
+          return send(413, { error: 'Request too large' })
+        const parts: Buffer[] = []
+        for await (const part of req) parts.push(part)
+        const data = JSON.parse(Buffer.concat(parts).toString())
+        if (path === '/pair') {
+          if (challenges.size >= 12) return send(429, { error: 'Wait for pairing to expire' })
+          const id = token(),
+            code = String(randomInt(10000000, 100000000))
+          challenges.set(id, { code, until: Date.now() + 90000, approved: false })
+          return send(200, { id, code })
+        }
+        if (path === '/claim') {
+          const c = challenges.get(data.id)
+          if (!c || c.until < Date.now())
+            return send(410, { error: 'Pairing expired. Reload to try again.' })
+          if (!c.approved) return send(200, {})
+          challenges.delete(data.id)
+          const key = token()
+          sessions.set(key, { until: Date.now() + 8 * 3600000, key: token() })
+          return send(200, { key })
+        }
+        const auth = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1] || ''
+        const session = sessions.get(auth)
+        if (!session || session.until <= Date.now())
+          return send(401, { error: 'Pair this browser with the Work terminal.' })
+        const owner = session.key
+        if (path === '/logout') {
+          revoke(auth)
+          return send(200, {})
+        }
+        if (path === '/stream') {
+          if (streams.size >= 50) return send(429, { error: 'Too many open views' })
+          res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
+          res.write('\n')
+          const s = {
+            owner,
+            send: (x: string) => {
+              if (res.writableLength > 4000000) res.destroy()
+              else res.write(x)
+            },
+            end: () => res.end(),
+          }
+          streams.add(s)
+          res.once('close', () => streams.delete(s))
+          return
+        }
+        if (path !== '/call' || typeof data.key !== 'string') return send(404, {})
+        const value = await app.call(owner, data.key, data.value)
+        if (!sessions.has(auth)) return send(401, { error: 'Pairing revoked' })
+        send(200, { value })
+      } catch (e) {
+        if (!res.headersSent) send(400, { error: redact(e) })
+      }
+    },
+  )
+  server.maxConnections = 120
+  await new Promise<void>((ok, fail) => {
+    server.once('error', fail)
+    server.listen(requested, '127.0.0.1', () => ok())
+  })
+  const addr = server.address()
+  if (!addr || typeof addr === 'string') throw Error('No loopback port available')
+  port = addr.port
+  origin = 'http://127.0.0.1:' + port
+  console.log(
+    'Artifacts Lab Work ' +
+      version +
+      '\n\n' +
+      origin +
+      '\nEnter the pairing number shown in your browser. Type revoke to disconnect browsers. Ctrl+C stops Work.',
+  )
+  const terminal = createInterface({ input: process.stdin, terminal: false })
+  terminal.on('line', (line) => {
+    if (line.trim() === 'revoke') {
+      challenges.clear()
+      for (const id of sessions.keys()) revoke(id)
+      console.log('Browser sessions revoked.')
+      return
+    }
+    for (const c of challenges.values())
+      if (c.until > Date.now() && c.code === line.replace(/\s/g, '')) {
+        c.approved = true
+        console.log('Browser approved.')
+        return
+      }
+    console.log('No active pairing matches.')
+  })
+  const stop = () => {
+    clearInterval(heartbeat)
+    clearInterval(reset)
+    server.close()
+    server.closeAllConnections()
+    terminal.close()
+    app.close()
+    lock.close(() => process.exit(0))
+    setTimeout(() => process.exit(0), 1000).unref()
+  }
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  browser(origin)
+}
+start().catch((e) => {
+  console.error(
+    e.code === 'EADDRINUSE' ? 'That port is in use. Choose another --port or omit it.' : redact(e),
+  )
+  process.exit(1)
+})

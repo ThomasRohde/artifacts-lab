@@ -1,0 +1,227 @@
+import './work.css'
+let auth = sessionStorage.getItem('work-session') || ''
+const listeners = new Set<(e: any) => void>()
+const emit = (event: any) => listeners.forEach((fn) => fn(event))
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const request = (path: string, data: unknown) =>
+  fetch(path, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json', 'X-Lab-Work': '4', Authorization: 'Bearer ' + auth },
+    body: JSON.stringify(data),
+  })
+async function json(path: string, data: unknown) {
+  const r = await request(path, data),
+    result = await r.json()
+  if (!r.ok) throw Error(result.error || 'Work is unavailable')
+  return result
+}
+const rpc = async (key: string, value: unknown = null) => (await json('/call', { key, value })).value
+const root = document.getElementById('app')!
+const offline = document.createElement('aside')
+offline.className = 'serverStatus'
+offline.hidden = true
+document.body.append(offline)
+let pairing: Promise<void> | undefined
+function pair() {
+  if (pairing) return pairing
+  pairing = (async () => {
+    const dialog = document.createElement('dialog')
+    dialog.className = 'workPair'
+    dialog.innerHTML =
+      '<div class="workBadge">Artifacts Lab · Work</div><h1>Connect this browser</h1><p>Enter this number in the terminal where you started Lab, then press Enter.</p><strong></strong><p>Only enter a number from your own browser. It expires in 90 seconds.</p>'
+    document.body.append(dialog)
+    dialog.showModal()
+    dialog.oncancel = (e) => e.preventDefault()
+    const { id, code } = await json('/pair', {})
+    dialog.querySelector('strong')!.textContent = code
+    while (true) {
+      await pause(600)
+      const { key } = await json('/claim', { id })
+      if (key) {
+        auth = key
+        sessionStorage.setItem('work-session', key)
+        break
+      }
+    }
+    dialog.close()
+    dialog.remove()
+  })().finally(() => (pairing = undefined))
+  return pairing
+}
+let scene:
+  { frame: HTMLIFrameElement; app: string; id: string; port: MessagePort; target: string } | undefined
+let seq = 0
+function dispose() {
+  seq++
+  if (!scene) return
+  const { id, frame, port } = scene
+  scene = undefined
+  frame.remove()
+  port.close()
+  void rpc('closeView', id).catch(() => {})
+}
+async function show(app: string, target: string, reset = false) {
+  if (!reset && scene?.app === app && scene.target === target) return scene
+  dispose()
+  const serial = seq
+  const { id, ...bundle } = await rpc('openView', { app, target })
+  if (serial !== seq) {
+    void rpc('closeView', id)
+    return
+  }
+  const frame = document.createElement('iframe'),
+    { port1: port, port2 } = new MessageChannel()
+  frame.setAttribute('sandbox', 'allow-scripts')
+  frame.title = bundle.env.name
+  frame.className = 'labView ' + target
+  frame.src = '/frame'
+  const active = (scene = { frame, app, id, port, target })
+  let started = false
+  frame.onload = () => {
+    if (scene !== active) return
+    if (started) {
+      dispose()
+      return
+    }
+    started = true
+    frame.contentWindow!.postMessage('lab:start', '*', [port2])
+    port.postMessage({ start: true, ...bundle })
+    emit({ kind: 'preview', appId: app, state: 'ready' })
+  }
+  port.onmessage = async ({ data }) => {
+    if (scene !== active || !Array.isArray(data?.args) || data.args.length > 5) return
+    const { method, args } = data
+    try {
+      const result = await rpc('guest', { id, method, args })
+      if (method === 'invoke') port.postMessage({ key: args[2], result })
+    } catch {
+      port.postMessage({
+        key: args[2],
+        result: { code: 'UNAVAILABLE', error: 'The Work server is unavailable.' },
+      })
+    }
+  }
+  document.body.append(frame)
+  if (target === 'installed') document.title = frame.title + ' · Work'
+  return active
+}
+async function upload() {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = '.json'
+  const file = await new Promise<File | undefined>((ok) => {
+    input.onchange = () => ok(input.files?.[0])
+    input.oncancel = () => ok(undefined)
+    input.click()
+  })
+  if (!file) return
+  if (file.size > 4000000) throw Error('Choose a source package under 4 MB.')
+  return rpc('importApp', await file.text())
+}
+const bridge = {
+  on(fn: (event: any) => void) {
+    listeners.add(fn)
+    return () => listeners.delete(fn)
+  },
+  async call(key: string, v: any) {
+    if (key === 'launch') {
+      const url = '/app/' + encodeURIComponent(v)
+      window.open(url, '_blank')
+      return
+    }
+    if (key === 'preview') {
+      if (!v.id) {
+        dispose()
+        return
+      }
+      if (v.hide || !v.bounds) {
+        if (scene) scene.frame.hidden = true
+        return
+      }
+      const view = await show(v.id, 'preview', v.restart)
+      if (!view || view !== scene) return
+      const { x, y, width, height } = v.bounds
+      Object.assign(view.frame.style, {
+        top: y + 'px',
+        left: x + 'px',
+        width: width + 'px',
+        height: height + 'px',
+      })
+      view.frame.hidden = false
+      return
+    }
+    if (key === 'importApp') return upload()
+    if (key === 'exportApp') {
+      const file = await rpc(key, v),
+        link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([file], { type: 'application/json' }))
+      link.download = 'Work app.artifact.json'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+      return true
+    }
+    if (key === 'copy') return navigator.clipboard.writeText(v)
+    if (key === 'quit') {
+      await json('/logout', {})
+      sessionStorage.clear()
+      location.reload()
+      return
+    }
+    return rpc(key, v)
+  },
+}
+async function subscribe() {
+  let retry = false
+  for (;;) {
+    try {
+      const r = await request('/stream', {})
+      if (r.status === 401) {
+        await pair()
+        continue
+      }
+      if (!r.ok) throw Error('Unavailable')
+      const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader()
+      if (retry) {
+        emit({ kind: 'change' })
+        if (scene) await show(scene.app, scene.target, true)
+      }
+      offline.hidden = true
+      let text = ''
+      for (;;) {
+        const part = await reader.read()
+        if (part.done) break
+        text += part.value
+        const lines = text.split('\n')
+        text = lines.pop()!
+        for (const line of lines) {
+          if (!line) continue
+          const e = JSON.parse(line)
+          if (e.kind === 'guest') {
+            if (scene && scene.id === e.id) scene.port.postMessage(e)
+          } else if (e.kind === 'replace') {
+            if (scene && scene.id === e.id) void show(scene.app, scene.target, true)
+          } else emit(e)
+        }
+      }
+    } catch {}
+    retry = true
+    offline.hidden = false
+    offline.textContent = 'Work disconnected · Keep this tab open. Trying to reconnect…'
+    await pause(2500)
+  }
+}
+async function start() {
+  if (!auth || (await request('/call', { key: 'snapshot' })).status === 401) await pair()
+  Object.assign(window, { desktop: bridge })
+  void subscribe()
+  if (location.pathname.startsWith('/app/')) {
+    document.body.className = 'workApp'
+    await show(location.pathname.split('/')[2], 'installed')
+  } else await import('../src/ui/main')
+}
+start().catch((e) => {
+  const el = document.querySelector('.workPair') || root
+  el.textContent = e.message + ' Reload to reconnect.'
+})

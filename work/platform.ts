@@ -1,0 +1,325 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { Registry } from '../src/core/registry'
+import { policyFor } from '../src/core/policy'
+import { Broker, type Caller } from '../src/core/broker'
+import { Gateway } from '../src/agents'
+import { Connectors } from '../src/core/connectors'
+import { StudioService } from '../src/core/studio'
+import { platformCommands, platformState } from '../src/core/shell-commands'
+import { developmentRoute } from '../src/shared/agent'
+import { redact } from '../src/agents/process'
+import { archive, hashSource, sourceSchema, unpack } from '../src/core/build'
+import { errorOf } from '../src/contracts/errors'
+import { Explorer } from '../src/core/explore'
+import { starter, type Source } from '../src/shared/project'
+import { intents, intentId } from '../src/contracts/manifest'
+
+type Emit = (event: unknown, session?: string) => void
+type View = { owner: string; abort: AbortController; ctx: Caller; last: number }
+export async function platform(root: string, emit: Emit) {
+  const policy = policyFor(
+    'Work',
+    root,
+    JSON.stringify({
+      localPackages: true,
+      sharing: true,
+      attachments: true,
+      background: true,
+      gateway: { clients: ['artifact'], capabilities: ['*'] },
+    }),
+  )
+  policy.managed = false
+  const db = new Registry(policy),
+    agents = new Gateway(join(policy.storage, 'Sessions'), policy)
+  const mcp = new Connectors(db, agents)
+  const views = new Map<string, View>()
+  let serial = 0,
+    dirty = false
+  const changed = () => {
+    if (!dirty) {
+      dirty = true
+      setTimeout(() => {
+        dirty = false
+        emit({ kind: 'change' })
+      }, 30)
+    }
+  }
+  const theme = () => (db.settings().theme === 'Dark' ? 'dark' : 'light')
+  function broadcast(
+    app: string | undefined,
+    target: string | undefined,
+    watch: string,
+    value?: string,
+  ) {
+    for (const [id, { owner, ctx }] of views)
+      if ((!app || ctx.appId === app) && (!target || target === ctx.target))
+        emit({ kind: 'guest', id, watch, value }, owner)
+  }
+  const broker = new Broker(db, mcp, agents, {
+    changed,
+    theme,
+    devices: [],
+    approvals: () => {
+      changed()
+      emit({ kind: 'navigate', page: 'Connections', panel: 'approval' })
+    },
+    event: (app, target, event) => broadcast(app, target, 'event', event),
+    storage: (app, target, key) => broadcast(app, target, 'storage', key),
+    accessChanged: (id) => broadcast(id, undefined, 'connection-access'),
+    native: async (c, method) => {
+      if (method === 'gateway.info') return []
+      throw Error('Unavailable in Work.')
+    },
+  })
+  const router = broker.gateway.router
+  router.opened = (id) =>
+    [...views.values()].some((v) => v.ctx.appId === id && v.ctx.target === 'installed')
+  router.changed = changed
+  const explorer = new Explorer(broker)
+  const studio = new StudioService(db, agents, {
+    compiler: ':typescript:',
+    cwd: policy.storage,
+    dir: __dirname,
+    changed,
+    stream: (message) => emit({ kind: 'message', message }),
+    capture: async () => undefined,
+    inventory: () =>
+      broker.inventory().map(({ id, blocked, available }) => ({ id, blocked, available })),
+    check: async (_, bundle) => {
+      if (!bundle.js) throw Error('Compilation produced no JavaScript.')
+      return ['TypeScript and manifest validated']
+    },
+    refresh: async (id) => {
+      invalidate(id, 'preview')
+    },
+  })
+  const commands = platformCommands({ db, policy, studio, broker, changed })
+  const samples = JSON.parse(readFileSync(join(__dirname, 'examples.json'), 'utf8'))
+  const existing = (source: Source) =>
+    db.all('project').find((p) => !p.archived && p.installed?.hash === hashSource(source))?.id
+  function invalidate(app: string, target?: string) {
+    for (const [key, v] of views)
+      if (v.ctx.appId === app && (!target || v.ctx.target === target)) {
+        dispose(key)
+        emit({ kind: 'replace', id: key }, v.owner)
+      }
+  }
+  function dispose(id: string) {
+    const v = views.get(id)
+    views.delete(id)
+    v?.abort.abort()
+  }
+  function disconnect(owner: string) {
+    for (const [id, v] of views) if (v.owner === owner) dispose(id)
+  }
+  async function install(id: string, version?: string) {
+    const p = db.require('project', id)
+    const older = version ? db.require('version', version) : null
+    if (older && older.appId !== id) throw Error('Unknown release')
+    const hash = older?.hash || p.draftHash
+    if (!hash || p.active || p.archived) throw Error('Review the current draft first.')
+    const bundle = db.bundle(hash),
+      man = bundle.source.manifest
+    if (man.sdkVersion !== 2 || !bundle.js || hashSource(bundle.source) !== hash)
+      throw Error('Rebuild this source using SDK 2.')
+    if (man.pc || intents(man).some((v) => intentId(v).startsWith('pc.')))
+      throw Error(
+        'This app needs Windows PC Access. You can review its source here or install it in Desktop.',
+      )
+    if (p.installed && p.installed.manifest.dataVersion !== man.dataVersion)
+      throw Error('Changing the storage format requires a separate data migration.')
+    db.release(id, hash, version, false)
+    invalidate(id)
+    router.sync()
+    broker.reconcile(id)
+    broker.reconcileSharing(id)
+    changed()
+  }
+  async function add(input: unknown, release = false) {
+    const source = sourceSchema.parse(input)
+    if (source.manifest.sdkVersion !== 2) throw Error('Import an SDK 2 package.')
+    const copy = release && existing(source)
+    if (copy) return copy
+    const p = db.add(source.manifest.description, developmentRoute(db.settings()), 'import')
+    try {
+      await studio.manual(p.id, source)
+    } catch (e) {
+      db.archive(p.id, true)
+      throw e
+    }
+    if (release) await install(p.id)
+    return p.id
+  }
+  function open(owner: string, appId: string, target: 'installed' | 'preview') {
+    if (views.size >= 80) throw Error('Close an unused tab before opening another app.')
+    const p = db.require('project', appId),
+      hash = target === 'installed' ? p.installed?.hash : p.draftHash
+    if (!hash || p.archived) throw Error('This app has no available build.')
+    const b = db.bundle(hash)
+    if (!b.js || b.source.manifest.sdkVersion !== 2) throw Error('Build this source in Studio.')
+    const id = randomUUID(),
+      abort = new AbortController()
+    const ctx: Caller = {
+      appId,
+      target,
+      hash,
+      signal: abort.signal,
+      windowId: ++serial,
+      focused: () => true,
+      delta: (key, delta) => emit({ kind: 'guest', id, key, delta }, owner),
+    }
+    views.set(id, { owner, abort, ctx, last: Date.now() })
+    return {
+      id,
+      js: b.js,
+      css: b.source.css,
+      env: {
+        name: b.source.manifest.name,
+        preview: target === 'preview',
+        theme: theme(),
+        version: p.installed?.version || 0,
+      },
+    }
+  }
+  async function call(owner: string, key: string, v: any): Promise<unknown> {
+    if (Object.hasOwn(commands, key)) return commands[key as keyof typeof commands](v as never)
+    switch (key) {
+      case 'snapshot':
+        return {
+          ...platformState({ db, studio, broker }),
+          policy,
+          theme: theme(),
+          agents: [...agents.agents.values()],
+          credentials: [],
+          servers: mcp.servers(),
+          tools: mcp.tools,
+          discovering: false,
+          login: { enabled: false, available: false },
+          issues: db.activity.current(broker.approvals()),
+          openIds: [...views.values()]
+            .filter((x) => x.ctx.target === 'installed')
+            .map((x) => x.ctx.appId),
+          distribution: 'npm',
+          version: '4.0.0',
+          build: 'Work',
+        }
+      case 'refresh':
+        await agents.discover()
+        broker.refreshConnections()
+        changed()
+        return
+      case 'settings': {
+        const patch = z
+          .object({
+            theme: z.enum(['System', 'Light', 'Dark']),
+            notifications: z.boolean(),
+            preferred: z.enum(['copilot', 'codex', 'claude', 'agy']),
+            recovery: z.enum(['stop', 'ask']),
+          })
+          .partial()
+          .strict()
+          .parse(v)
+        if (patch.preferred && !policy.providers.includes(patch.preferred))
+          throw Error('Agent unavailable under Work policy.')
+        db.saveSettings({ ...db.settings(), ...patch })
+        changed()
+        return
+      }
+      case 'openView':
+        return open(
+          owner,
+          z.string().uuid().parse(v.app),
+          z.enum(['installed', 'preview']).parse(v.target),
+        )
+      case 'closeView':
+        if (views.get(v)?.owner === owner) dispose(v)
+        return
+      case 'guest': {
+        const view = views.get(v.id)
+        if (
+          !view ||
+          view.owner !== owner ||
+          !Array.isArray(v.args) ||
+          v.args.length > 5 ||
+          !['cancel', 'invoke'].includes(v.method) ||
+          JSON.stringify(v.args).length > 1100000
+        )
+          throw Error('Request denied')
+        view.last = Date.now()
+        const ctx = view.ctx
+        const p = db.require('project', ctx.appId)
+        if (p.archived || ctx.hash !== (ctx.target === 'installed' ? p.installed?.hash : p.draftHash))
+          throw Error('This view has changed.')
+        try {
+          return { value: await broker.call(ctx, v.method, v.args) }
+        } catch (e) {
+          const fault = errorOf(e, redact(e))
+          return { error: redact(fault), code: fault.code }
+        }
+      }
+      case 'exampleCopies':
+        return Object.fromEntries(
+          Object.entries(samples).map(([name, s]) => [name, existing(sourceSchema.parse(s))]),
+        )
+      case 'example':
+        if (!Object.hasOwn(samples, v.name)) throw Error('This example requires Desktop.')
+        return add(samples[v.name], v.install === true)
+      case 'blank':
+        return add(starter)
+      case 'importApp':
+        if (!policy.localPackages) throw Error('Import blocked')
+        return add(unpack(z.string().max(4000000).parse(v)))
+      case 'exportApp': {
+        if (!policy.localPackages) throw Error('Export blocked')
+        const p = db.require('project', v.id),
+          hash = v.installed ? p.installed?.hash : p.draftHash
+        if (!hash) throw Error('Build first')
+        return archive(db.bundle(hash).source)
+      }
+      case 'install':
+        return install(v.id)
+      case 'restore':
+        if (db.require('version', v.version).kind === 'release') return install(v.id, v.version)
+        db.restoreDraft(v.id, v.version)
+        invalidate(v.id, 'preview')
+        changed()
+        return
+      case 'trial':
+        return explorer.run(v, () => true)
+      case 'cancelTrial':
+        return explorer.cancel(v)
+      case 'exploreDraft':
+        return explorer.draft(v)
+      case 'gatewayTrial':
+        return broker.gateway.trial(v.id, v.input, v.denied)
+      case 'cancelTask':
+        return broker.ai.cancel(v)
+      case 'scenario':
+        return broker.setScenario(v.id, v.name)
+      case 'stopOperation':
+        return broker.stopOperation(v)
+      default:
+        throw Error('This action is unavailable in Work.')
+    }
+  }
+  await agents.discover()
+  broker.reconcileSharing()
+  router.sync()
+  const maintenance = setInterval(() => {
+    router.maintenance()
+    if (policy.background) broker.tick()
+  }, 30000)
+  return {
+    call,
+    disconnect,
+    close: () => {
+      clearInterval(maintenance)
+      for (const id of views.keys()) dispose(id)
+      router.flush()
+      db.close()
+    },
+  }
+}

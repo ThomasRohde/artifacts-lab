@@ -92,10 +92,16 @@ export async function compile(
     throw Error('Use the built-in React globals. Imports and exports are not available.')
   if (/@import\b|url\s*\(\s*["']?(?!data:|#)[a-z]+:/i.test(source.css))
     throw Error('Use local styles, no external resources.')
-  const validation = await inspectSource(source, signal)
+  const validation = await inspectSource(source, signal, false, binary === ':typescript:')
   if (validation.errors.length)
     throw Error('TypeScript validation failed\n' + validation.errors.join('\n'))
   signal?.throwIfAborted()
+  if (binary === ':typescript:') {
+    const { javascript, ...diagnostics } = validation
+    if (!javascript || javascript.length > 2000000)
+      throw Error('Compilation failed or output exceeds 2 MB.')
+    return { hash: hashSource(source), source, js: javascript, validation: diagnostics }
+  }
   const js = await new Promise<string>((resolve, reject) => {
     const child = spawn(binary, compilerArgs(), {
       signal,

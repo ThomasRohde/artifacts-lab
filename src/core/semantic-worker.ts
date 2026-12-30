@@ -259,9 +259,23 @@ function typecheck(source: Source, allowed: string[], migrate = false): Semantic
   visit(app)
   return { warnings: [...warnings], errors: [...errors], uses: [...uses] }
 }
-parentPort!.on('message', ({ source, allowed, migrate }) => {
+parentPort!.on('message', ({ source, allowed, migrate, emit }) => {
   try {
-    parentPort!.postMessage(typecheck(source, allowed, migrate))
+    const check = typecheck(source, allowed, migrate)
+    if (emit && !check.errors.length) {
+      // Only emit the already checked virtual file. No disk module resolution or execution.
+      check.javascript = ts.transpileModule(source.tsx + '\n;window.__mount(App);', {
+        fileName: 'app.tsx',
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2023,
+          jsx: ts.JsxEmit.React,
+          module: ts.ModuleKind.None,
+          inlineSourceMap: true,
+          inlineSources: true,
+        },
+      }).outputText
+    }
+    parentPort!.postMessage(check)
   } catch {
     parentPort!.postMessage({
       warnings: [],
