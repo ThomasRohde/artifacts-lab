@@ -12,7 +12,7 @@ async function start(cwd: string, signal: AbortSignal) {
     const info = await p.request('initialize', {
       protocolVersion: 1,
       clientCapabilities: {},
-      clientInfo: { name: 'Artifacts Lab', version: '4.0.1' },
+      clientInfo: { name: 'Artifacts Lab', version: '4.1.0' },
     })
     if (info.protocolVersion !== 1) throw Error('Unsupported ACP protocol')
     const session = await p.request('session/new', { cwd, mcpServers: [] })

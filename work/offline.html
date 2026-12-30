@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b1c20" media="(prefers-color-scheme: dark)" />
+    <title>Reconnect · Artifacts Lab</title>
+    <link rel="icon" href="/lab-192.png" />
+    <link rel="stylesheet" href="/offline.css" />
+    <script defer src="/offline.js"></script>
+  </head>
+  <body>
+    <main>
+      <header><img src="/lab-192.png" alt="" width="42" height="42" />Artifacts Lab</header>
+      <h1>Start Lab on this computer</h1>
+      <p>
+        Your library lives on this PC. Run this command in a terminal and keep it open while you use Lab.
+      </p>
+      <div class="command">
+        <code>npx artifacts-lab</code>
+        <button id="copy">Copy command</button>
+      </div>
+      <div class="actions">
+        <button id="retry">Reconnect</button>
+        <a href="/guide">Open the offline guide <span aria-hidden="true">→</span></a>
+      </div>
+      <p role="status">This window will reconnect when Lab is ready.</p>
+      <details>
+        <summary>Still waiting?</summary>
+        <p>
+          Without internet, try <code>npx --offline artifacts-lab</code> if npm has already cached the
+          package.
+        </p>
+        <p>
+          If Lab opens at a different address, use that tab. To keep this shortcut, start Lab on its
+          original port with <code id="port"></code> when the port is free.
+        </p>
+      </details>
+    </main>
+  </body>
+</html>

@@ -229,7 +229,7 @@ try {
   const pulse = p.locator('.gw-example').filter({ hasText: 'Developer Pulse' }).first()
   await shot(p, 'examples')
   const before = performance.now()
-  await pulse.locator('.primary').click()
+  await pulse.getByRole('button', { name: 'Install & open' }).click()
   await p.waitForTimeout(600)
   for (let i = 0; i < 75 && !context.pages()[1]; i++) {
     if (await p.locator('.gw .warn').count()) throw Error(await p.locator('.gw .warn').innerText())
@@ -260,7 +260,7 @@ try {
     await p.bringToFront()
     await p.locator('.gw-examples').click()
     const example = p.locator('.gw-example').filter({ hasText: 'Document Intelligence' })
-    await example.locator('button.primary').click()
+    await example.getByRole('button', { name: 'Install & open' }).click()
     const next = await context.waitForEvent('page', { timeout: 14000 })
     await next.bringToFront()
     const frame = next.frameLocator('iframe')

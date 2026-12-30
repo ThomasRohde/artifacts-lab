@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.1.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v4.1.0)
+
+* Browse Examples in up to three columns on Desktop and in the browser. The gallery adjusts as the window narrows.
+* Install the [browser app](docs/browser.md#install-the-browser-app) in Chrome or Edge. Reopen it from Start, use taskbar shortcuts and opt in to quiet Activity alerts.
+* Return to the same local library during a live session. With the server stopped, use the reconnect screen or play three narrated lessons offline.
+
 ## [4.0.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v4.0.1)
 
 * `npx artifacts-lab` opens the Library directly. Type `open` to reopen it. The manual connection check is available for independently opened tabs.

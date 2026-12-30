@@ -16,6 +16,12 @@ You'll need Windows, Node.js 24 or newer, npm and an existing browser such as Ch
 
 Your apps, drafts and data stay on this PC outside the npm cache. Lab includes the editor, local search model and examples. There are no npm runtime dependencies, lifecycle scripts, installers or bundled browsers.
 
+## Add Lab to Start
+
+In Chrome or Edge, choose **Install Lab** and confirm in the browser. You can also install from the browser menu. Open **Artifacts Lab (Browser)** from Start or right-click its taskbar icon for **New app**, **Examples**, **Activity** and **Lab Guide**. Your tabs and installed window share the same library.
+
+Keep the terminal running for your apps and Studio. After restarting your PC, run `npx artifacts-lab` again. The installed window can reconnect automatically in the same browser. **Settings → Offline guide** shows when the three narrated lessons are available without the server. Optional notifications show an attention count while the window is in the background.
+
 ## Everyday commands
 
 | Goal | Command |
@@ -26,6 +32,6 @@ Your apps, drafts and data stay on this PC outside the npm cache. Lab includes t
 | Start offline with a populated cache | `npx --offline artifacts-lab` |
 | Choose your own browser and port | `npx artifacts-lab --no-open --port 4210` |
 
-Version 4 opens in your browser. Version 3 remains available with `npx artifacts-lab@3` for the older Windows launcher. For native windows, shortcuts and PC Access, use [Artifacts Lab Desktop](https://github.com/ThomasRohde/artifacts-lab/releases/latest). Your Desktop library stays separate.
+Version 4 opens in your browser. Version 3 remains available with `npx artifacts-lab@3` for the older Windows launcher. For native windows, per-app Windows shortcuts and PC Access, use [Artifacts Lab Desktop](https://github.com/ThomasRohde/artifacts-lab/releases/latest). Your Desktop library stays separate.
 
 [Browser guide](https://github.com/ThomasRohde/artifacts-lab/blob/main/docs/browser.md) · [What's inside the package](https://github.com/ThomasRohde/artifacts-lab/blob/main/docs/browser-runtime.md) · [Source and SDK](https://github.com/ThomasRohde/artifacts-lab)

@@ -1,6 +1,6 @@
 # Windows and npm release procedure
 
-> These instructions describe the 3.x Windows distribution. For 4.x use [the browser guide](browser.md) and [current release procedure](release-4.0.1.md).
+> These instructions describe the 3.x Windows distribution. For 4.x use [the browser guide](browser.md) and [current release procedure](release-4.1.0.md).
 
 Always release the same version and Windows build on both channels. The desktop source package and the single-archive engineering tarball stay private. Use a reviewed clean checkout, PowerShell 7.4 or newer, Node with TypeScript stripping, npm 11, 7-Zip, NSIS 3 and the build tools in [packaging](packaging.md). The **end user** needs only Windows and Node with npm for the registry path.
 

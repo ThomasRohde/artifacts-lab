@@ -1,0 +1,126 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  --bg: #faf9f6;
+  --ink: #21252d;
+  --muted: #565e6e;
+  --surface: white;
+  --line: #dedee2;
+  --blue: #204ecb;
+  margin: 0;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  font:
+    15px/1.55 'Segoe UI Variable Text',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    --bg: #1b1c20;
+    --ink: #f3f4f8;
+    --muted: #b0b6c4;
+    --surface: #23252b;
+    --line: #484c56;
+    --blue: #99b5ff;
+  }
+}
+main {
+  width: min(94%, 534px);
+  padding: 28px clamp(8px, 4vw, 22px);
+}
+header,
+.command,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  font-weight: 630;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+}
+header img,
+.command {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+h1 {
+  margin: 26px 0 8px;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  font-size: clamp(24px, 5vw, 32px);
+  font-weight: 640;
+}
+p {
+  color: var(--muted);
+  margin: 8px 0 18px;
+}
+.command {
+  padding: 10px 12px 10px 16px;
+  justify-content: space-between;
+  background: var(--surface);
+}
+code {
+  font:
+    14px/1.4 'Cascadia Mono',
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+button,
+a,
+summary {
+  cursor: pointer;
+  color: var(--blue);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 555;
+  text-decoration: none;
+}
+:is(button, a, summary):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+a:hover,
+summary:hover {
+  text-decoration: underline;
+}
+button {
+  border: 1px solid var(--line);
+  background: transparent;
+  padding: 7px 12px;
+  border-radius: 8px;
+}
+#retry {
+  background: #2456de;
+  border-color: #2456de;
+  color: white;
+  padding-inline: 20px;
+}
+button:hover {
+  box-shadow: 0 1px 5px #204ecb45;
+}
+.actions {
+  margin: 22px 0 12px;
+  gap: 20px;
+}
+[role='status'],
+details {
+  font-size: 13px;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+summary {
+  color: var(--ink);
+}

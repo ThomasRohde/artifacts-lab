@@ -48,6 +48,11 @@ jobs:
           if((Test-Path node_modules/electron) -or (Test-Path work/node_modules/electron)){throw 'Unexpected Desktop dependency'}
       - name: Install test instrumentation only after clean launch
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Windows PWA install, shortcuts, offline guide and reconnect
+        run: |
+          node tests/work-pwa.mjs chrome --os-install
+          if ($LASTEXITCODE) {throw 'Chrome installation failed'}
+          node tests/work-pwa.mjs msedge
       - name: Browser Studio and MCP on synthetic data
         run: |
           node tests/work-launch.mjs

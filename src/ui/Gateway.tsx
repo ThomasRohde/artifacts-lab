@@ -54,23 +54,23 @@ const examples = [
     name: 'Developer Pulse',
     icon: 'trace',
     tone: 'charcoal',
-    desc: 'See the live trail of a coding session. Compare tools, find failed tests and explore your activity calendar.',
-    cap: 'A repository is connected only when you choose one.',
+    desc: 'Follow a coding session, compare tools and spot failed tests on your activity calendar.',
+    cap: 'You choose which repositories to connect.',
   },
   {
     key: 'journal',
     name: 'Build Journal',
     icon: 'notebook',
     tone: 'copper',
-    desc: 'Keep build results next to release notes. Try a sample build in Studio or follow a Developer Pulse summary.',
-    cap: 'A small example of a query, action, event and subscription.',
+    desc: 'Keep build results with release notes. Try a sample build or follow Developer Pulse.',
+    cap: 'Gateway queries, actions and events',
   },
   {
     key: 'documents',
     name: 'Document Intelligence',
     icon: 'lens',
     tone: 'cobalt',
-    desc: 'Build a searchable library of local documents. Compare versions and trace answers to their sources.',
+    desc: 'Search local documents, compare versions and trace answers to their sources.',
     cap: 'Choose individual files · Local search · Optional AI',
   },
   {
@@ -102,7 +102,7 @@ const examples = [
     name: 'Tune my PC',
     icon: 'pulse',
     tone: 'cobalt',
-    desc: 'See where disk space goes, review build outputs and restore recycled items. Check Windows performance, startup and Wi-Fi.',
+    desc: 'Find large folders, review cleanup options and check Windows performance, startup and Wi-Fi.',
     cap: 'PC Access · Each cleanup requires your approval.',
   },
   {
@@ -119,16 +119,33 @@ const examples = [
     icon: 'cube',
     tone: 'pine',
     desc: 'Check the exact versions of development tools available to Windows.',
-    cap: 'PC Access · Run one program with fixed version arguments.',
+    cap: 'PC Access · Fixed version checks',
   },
 ] as const
+type Example = (typeof examples)[number]
+function ExampleArt({ app, size = 40 }: { app: Example; size?: number }) {
+  return (
+    <Art
+      m={{
+        name: app.name,
+        description: app.desc,
+        tone: app.tone,
+        icon: app.icon,
+        dataVersion: 1,
+        checks: [],
+      }}
+      size={size}
+    />
+  )
+}
+
 function useExamples() {
   const { go, refresh, pop } = useLab(),
-    [busy, set] = useState(''),
+    [busy, set] = useState<{ name: ExampleName; install: boolean }>(),
     [error, fail] = useState('')
   async function add(name: ExampleName, install: boolean) {
     if (busy) return
-    set(name)
+    set({ name, install })
     fail('')
     try {
       const id = await call('example', { name, install })
@@ -141,7 +158,7 @@ function useExamples() {
     } catch (e) {
       fail(label(e))
     } finally {
-      set('')
+      set(undefined)
     }
   }
   return { busy, error, fail, add }
@@ -179,17 +196,7 @@ export function ExampleStart() {
               onClick={() => add(x.key, false)}
               aria-label={'Try ' + x.name + ' in Studio'}
             >
-              <Art
-                m={{
-                  name: x.name,
-                  description: x.desc,
-                  tone: x.tone,
-                  icon: x.icon,
-                  dataVersion: 1,
-                  checks: [],
-                }}
-                size={44}
-              />
+              <ExampleArt app={x} size={44} />
               <div>
                 <b>{x.name}</b>
                 <small>
@@ -200,7 +207,7 @@ export function ExampleStart() {
                       : 'Search and compare files'}
                 </small>
               </div>
-              {busy === x.key ? <Spin /> : <ChevronRight size={16} />}
+              {busy?.name === x.key ? <Spin /> : <ChevronRight size={16} />}
             </button>
           ))}
       </div>
@@ -221,65 +228,80 @@ export function ExampleShelf() {
       .then(identify)
       .catch((e) => fail(label(e)))
   }, [])
+  const desktopOnly = (app: Example) =>
+    s.build === 'Work' && ['processes', 'tune', 'toolbox', 'quota'].includes(app.key)
+  const desktop = examples.filter(desktopOnly)
   return (
     <Modal title="Examples">
-      <section className="gw">
+      <section className="gw exampleShelf">
         <p>
-          These apps are included with Lab. Each copy starts empty in this library. You own the source
-          and decide what to connect.
+          Start with your own copy. Edit the source in Studio or install the app and choose what to
+          connect.
         </p>
-        {examples.map((x) => {
-          const installed = copies[x.key]
-          const work = s.build === 'Work'
-          const unavailable =
-            work &&
-            (['processes', 'tune', 'toolbox', 'quota'].includes(x.key) ||
-              (x.key === 'documents' && !s.policy.attachments))
-          return (
-            <article className="gw-example" key={x.key}>
-              <div className="gw-line">
-                <Art
-                  m={{
-                    name: x.name,
-                    description: x.desc,
-                    tone: x.tone,
-                    icon: x.icon,
-                    dataVersion: 1,
-                    checks: [],
-                  }}
-                  size={47}
-                />
-                <div>
-                  <h3>{x.name}</h3>
+        <div className="exampleGrid" aria-busy={!!busy}>
+          {examples
+            .filter((x) => !desktopOnly(x))
+            .map((x) => {
+              const installed = copies[x.key]
+              const filesDisabled = s.build === 'Work' && x.key === 'documents' && !s.policy.attachments
+              return (
+                <article className="gw-example" key={x.key} aria-labelledby={'example-' + x.key}>
+                  <div className="exampleHeading">
+                    <ExampleArt app={x} />
+                    <h3 id={'example-' + x.key}>{x.name}</h3>
+                  </div>
                   <p>{x.desc}</p>
-                </div>
-              </div>
-              <small>{x.cap}</small>
-              {unavailable ? (
-                <small>
-                  {x.key === 'documents'
-                    ? 'File selection is disabled in this library.'
-                    : x.key === 'quota'
-                      ? 'Usage connections require Desktop.'
-                      : 'Desktop only · Requires Windows PC Access.'}
-                </small>
-              ) : (
-                <div className="gw-line">
-                  <button className="secondary" disabled={!!busy} onClick={() => add(x.key, false)}>
-                    Create in Studio
-                  </button>
-                  {s.policy.installation === false && !installed ? (
-                    <small>Editing only</small>
+                  <small>{x.cap}</small>
+                  {filesDisabled ? (
+                    <small>File selection is disabled in this library.</small>
                   ) : (
-                    <button className="primary" disabled={!!busy} onClick={() => add(x.key, true)}>
-                      {busy === x.key ? <Spin /> : installed ? 'Open installed copy' : 'Install & open'}
-                    </button>
+                    <div className="exampleActions">
+                      <button
+                        className="secondary"
+                        aria-describedby={'example-' + x.key}
+                        disabled={!!busy}
+                        onClick={() => add(x.key, false)}
+                      >
+                        {busy?.name === x.key && !busy.install ? <Spin /> : 'Create in Studio'}
+                      </button>
+                      {s.policy.installation === false && !installed ? (
+                        <small>Editing only</small>
+                      ) : (
+                        <button
+                          className="exampleLaunch"
+                          aria-describedby={'example-' + x.key}
+                          disabled={!!busy}
+                          onClick={() => add(x.key, true)}
+                        >
+                          {busy?.name === x.key && busy.install ? (
+                            <Spin />
+                          ) : installed ? (
+                            'Open installed copy'
+                          ) : (
+                            'Install & open'
+                          )}
+                        </button>
+                      )}
+                    </div>
                   )}
-                </div>
-              )}
-            </article>
-          )
-        })}
+                </article>
+              )
+            })}
+          {desktop.length > 0 && (
+            <aside className="exampleDesktop">
+              <h3>Only on Desktop</h3>
+              <p>These apps use Windows tools or account usage connections.</p>
+              <ul>
+                {desktop.map((app) => (
+                  <li key={app.key}>
+                    <ExampleArt app={app} size={26} />
+                    {app.name}
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          )}
+        </div>
         {error && (
           <p className="warn" role="alert">
             {error}

@@ -6,6 +6,7 @@ foreach($sub in 'tests/registry','work','guide','models','node_modules'){
 Copy-Item -LiteralPath tests/registry/isolation.ps1,tests/registry/controls.mjs,tests/registry/work.ps1,tests/registry/work-cert.ps1,tests/registry/work-journey.mjs -Destination kit/tests/registry
 Copy-Item -LiteralPath tests/work-package.mjs -Destination kit/tests
 Copy-Item -LiteralPath work/package.mjs -Destination kit/work
+Copy-Item -LiteralPath work/icons,work/previews -Destination kit/work -Recurse
 Copy-Item -LiteralPath models/potion8.q8 -Destination kit/models
 Copy-Item -LiteralPath guide/0.ogg,guide/5.ogg,guide/9.ogg -Destination kit/guide
 # Locked Playwright driver is a development-only test instrument. No browsers are installed here.

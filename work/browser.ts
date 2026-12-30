@@ -1,5 +1,6 @@
 import './work.css'
 import { Documents } from './documents'
+import { browserApp } from './pwa'
 const tab = crypto.randomUUID()
 let auth = sessionStorage.getItem('work-session') || ''
 const listeners = new Set<(e: any) => void>()
@@ -24,29 +25,65 @@ async function json(path: string, data: unknown) {
   if (!r.ok) throw Error(result.error || 'Lab is unavailable')
   return result
 }
-const rpc = async (key: string, value: unknown = null) => (await json('/call', { key, value })).value
+const pwa = browserApp(json)
+let appearance = 'System'
+const rpc = async (key: string, value: unknown = null) => {
+  const result = (await json('/call', { key, value })).value
+  if (key === 'snapshot') {
+    appearance = result.settings.theme
+    result.theme = pwa.theme(appearance)
+    pwa.attention(result.issues, result.settings.browserAlerts === true)
+  }
+  return result
+}
+pwa.scheme.addEventListener('change', () => {
+  if (appearance !== 'System') return
+  scene?.port.postMessage({ theme: pwa.theme(appearance) })
+  emit({ kind: 'change' })
+})
 const root = document.getElementById('app')!
 const offline = document.createElement('aside')
 offline.className = 'serverStatus'
 offline.hidden = true
+offline.setAttribute('role', 'status')
 document.body.append(offline)
 let pairing: Promise<void> | undefined
 function pair() {
   if (pairing) return pairing
   pairing = (async () => {
+    auth = ''
+    sessionStorage.removeItem('work-session')
+    const tryWindow = async () => {
+      const key = await pwa.resume()
+      if (!key) return false
+      auth = key
+      sessionStorage.setItem('work-session', key)
+      return true
+    }
+    let retryWindow = false
+    const wake = () => {
+      retryWindow = true
+    }
+    pwa.channel.addEventListener('message', wake)
     const dialog = document.createElement('dialog')
     dialog.className = 'workPair'
-    dialog.innerHTML =
-      '<div class="workBadge">Artifacts Lab</div><h1>Connect this browser</h1><p>To open the Library automatically, type <b>open</b> in the terminal running Lab.</p><p>To connect this tab instead, type this number in that terminal and press Enter.</p><strong></strong><p>Only use a number from your own tab. It expires in 90 seconds.</p>'
-    document.body.append(dialog)
-    dialog.showModal()
-    dialog.oncancel = (e) => e.preventDefault()
+    dialog.innerHTML = pwa.mode.matches
+      ? '<div class="workBadge">Artifacts Lab</div><h1>Reconnect this window</h1><p>Type <b>open</b> in the terminal running Lab. This window will reconnect when your browser opens.</p><details><summary>Connect manually</summary><p>In the Lab terminal, enter this number from your own window. It expires in 90 seconds.</p><strong></strong></details>'
+      : '<div class="workBadge">Artifacts Lab</div><h1>Connect this browser</h1><p>To open the Library automatically, type <b>open</b> in the terminal running Lab.</p><p>To connect this tab instead, type this number in that terminal and press Enter.</p><strong></strong><p>Only use a number from your own tab. It expires in 90 seconds.</p>'
     try {
+      if (await tryWindow()) return
+      document.body.append(dialog)
+      dialog.showModal()
+      dialog.oncancel = (e) => e.preventDefault()
       for (;;) {
         const { id, code } = await json('/pair', {})
         dialog.querySelector('strong')!.textContent = code
         for (;;) {
           await pause(600)
+          if (retryWindow) {
+            retryWindow = false
+            if (await tryWindow()) return
+          }
           const res = await request('/claim', { id })
           if (res.status === 410) break
           const { key, error } = await res.json()
@@ -58,6 +95,7 @@ function pair() {
         }
       }
     } finally {
+      pwa.channel.removeEventListener('message', wake)
       dialog.close()
       dialog.remove()
     }
@@ -178,6 +216,7 @@ async function loadView(app: string, target: string, reset = false, clear = fals
     }
     started = true
     frame.contentWindow!.postMessage('lab:start', '*', [port2])
+    bundle.env.theme = pwa.theme(appearance)
     port.postMessage({ start: true, ...bundle })
     emit({ kind: 'preview', appId: app, state: 'ready' })
   }
@@ -333,6 +372,7 @@ window.addEventListener('beforeunload', (event) => {
   }
 })
 const bridge = {
+  browser: pwa.api,
   on(fn: (event: any) => void) {
     listeners.add(fn)
     return () => listeners.delete(fn)
@@ -347,12 +387,14 @@ const bridge = {
     }
     if (key === 'capture') return capture(v)
     if (key === 'guide') {
-      window.open('/guide', '_blank')
+      if (pwa.mode.matches) location.assign('/guide')
+      else window.open('/guide', '_blank')
       return
     }
     if (key === 'launch') {
       const url = '/app/' + encodeURIComponent(v)
-      window.open(url, '_blank')
+      if (pwa.mode.matches) location.assign(url)
+      else window.open(url, '_blank')
       return
     }
     if (key === 'preview') {
@@ -395,6 +437,7 @@ const bridge = {
     }
     if (key === 'copy') return navigator.clipboard.writeText(v)
     if (key === 'quit') {
+      pwa.disconnected()
       await json('/logout', {})
       sessionStorage.clear()
       location.reload()
@@ -443,7 +486,9 @@ async function subscribe() {
     try {
       const r = await request('/stream', {})
       if (r.status === 401) {
+        pwa.disconnected()
         await pair()
+        pwa.connected()
         continue
       }
       if (!r.ok) throw Error('Unavailable')
@@ -472,14 +517,8 @@ async function subscribe() {
             continue
           }
           if (e.kind === 'theme') {
-            scene?.port.postMessage({
-              theme:
-                e.theme === 'System'
-                  ? matchMedia('(prefers-color-scheme: dark)').matches
-                    ? 'dark'
-                    : 'light'
-                  : e.theme.toLowerCase(),
-            })
+            appearance = e.theme
+            scene?.port.postMessage({ theme: pwa.theme(appearance) })
             continue
           }
           if (e.kind === 'workReview' || e.kind === 'dismissReview') {
@@ -513,7 +552,7 @@ async function subscribe() {
     reviews.clear()
     retry = true
     offline.hidden = false
-    offline.textContent = 'Lab disconnected · Keep this tab open. Trying to reconnect…'
+    offline.textContent = 'Lab disconnected · Keep this tab open. Run npx artifacts-lab to reconnect.'
     await pause(2500)
   }
 }
@@ -530,9 +569,32 @@ async function start() {
     return
   }
   if (!auth || (await request('/call', { key: 'snapshot' })).status === 401) await pair()
+  pwa.connected()
   Object.assign(window, { desktop: bridge })
+  navigator.serviceWorker?.addEventListener('message', (e) => {
+    if (e.source === navigator.serviceWorker.controller && e.data === 'lab:activity') {
+      if (location.pathname === '/') emit({ kind: 'navigate', page: 'Activity' })
+      else location.assign('/#Activity')
+    }
+  })
   void subscribe()
   if (location.pathname.startsWith('/app/')) {
+    // An app in its own window has no Library component refreshing Activity.
+    // Coalesce changes and request only issue IDs instead of the full snapshot.
+    if (pwa.mode.matches) {
+      let pending = false
+      bridge.on((e) => {
+        if (e.kind !== 'change' || pending) return
+        pending = true
+        setTimeout(() => {
+          pending = false
+          void rpc('browserAttention')
+            .then(({ issues, enabled }) => pwa.attention(issues, enabled))
+            .catch(() => {})
+        }, 500)
+      })
+    }
+    await rpc('snapshot')
     document.body.className = 'workApp'
     const id = location.pathname.split('/')[2]
     const nav = document.createElement('nav')

@@ -453,6 +453,11 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
         return gateway.manage(v)
       case 'answerReview':
         return reviews.get(v.id)?.(v.answer)
+      case 'browserAttention':
+        return {
+          issues: db.activity.current(broker.approvals()).map(({ id }) => ({ id })),
+          enabled: db.settings().browserAlerts === true,
+        }
       case 'snapshot':
         return {
           ...platformState({ db, studio, broker }),
@@ -546,6 +551,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
           .object({
             theme: z.enum(['System', 'Light', 'Dark']),
             notifications: z.boolean(),
+            browserAlerts: z.boolean(),
             developmentModels: z.partialRecord(
               z.enum(['copilot', 'codex', 'claude', 'agy']),
               z.string().max(120),

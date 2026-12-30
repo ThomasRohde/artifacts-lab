@@ -63,6 +63,52 @@ body {
   border-radius: 10px;
   letter-spacing: 3px;
 }
+@media (prefers-color-scheme: dark) {
+  .workPair {
+    background: #23252b;
+    color: #f3f4f8;
+    border-color: #484c56;
+  }
+  .workPair::backdrop {
+    background: #1b1c20;
+  }
+  .workPair p {
+    color: #b0b6c4;
+  }
+  .workPair .workBadge,
+  .workPair details summary {
+    color: #99b5ff;
+  }
+  .workPair strong {
+    color: #99b5ff;
+    background: #24365d;
+  }
+}
+.workPair details {
+  margin-top: 16px;
+  line-height: 1.65;
+}
+.workPair summary {
+  color: #204ecb;
+  cursor: pointer;
+}
+.browserInstall code {
+  font: 0.96em var(--mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.browserInstall .row {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.browserInstall .row .grow {
+  min-width: min(230px, 100%);
+}
+@media (max-width: 520px) {
+  .installLab span {
+    display: none;
+  }
+}
 .workPair p:last-child {
   font-size: 13px;
 }
@@ -127,11 +173,81 @@ body {
 .shell.work .workspace > header {
   padding-right: 14px;
 }
-.shell.work .profile {
-  pointer-events: none;
+.shell.work .library {
+  container-type: inline-size;
 }
-.shell.work .profile svg {
-  display: none;
+@container (max-width: 520px) {
+  .library .heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .library .heading .search {
+    width: 100%;
+    flex: 1 0 100%;
+  }
+  .library .idea {
+    display: grid;
+    grid-template-columns: 21px minmax(0, 1fr);
+    gap: 8px 10px;
+  }
+  .library .idea textarea {
+    width: 100%;
+  }
+  .library .ideaTools {
+    grid-column: 1/-1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .library .ideaTools .route {
+    overflow-wrap: anywhere;
+  }
+  .library .exampleStart {
+    margin-top: 24px;
+  }
+  .library .exampleStart .line {
+    flex-wrap: wrap;
+  }
+  .library .exampleStart .grow {
+    flex: 1 0 auto;
+  }
+}
+@media (max-width: 560px) {
+  .shell.work .scroll {
+    scrollbar-gutter: auto;
+  }
+  .shell.work .page {
+    padding-top: 14px;
+  }
+  .shell.work .manage .group {
+    padding: 14px;
+  }
+  .shell.work .manage .row {
+    flex-wrap: wrap;
+    row-gap: 9px;
+  }
+  .shell.work .manage .row:has(.segments) > div:first-child {
+    width: 100%;
+  }
+  .shell.work .manage .segments {
+    max-width: 100%;
+  }
+  .shell.work .manage .segments button {
+    padding-inline: 8px;
+  }
+  .shell.work .workspace > header .brand:has(+ .crumb),
+  .shell.work .workspace > header .crumb,
+  .shell.work .workspace > header .tag {
+    display: none;
+  }
+}
+@media (max-height: 480px) {
+  .shell.work > nav {
+    overflow-y: auto;
+  }
+  .shell.work > nav button {
+    flex: none;
+  }
 }
 
 .serverStatus.unsavedDraft:not([hidden]) {

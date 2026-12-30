@@ -1,7 +1,7 @@
 # Test the previous shipped setup, cached in-app update, relaunch, and shortcut continuity.
 # Only temporary roots are accepted. No real pins, profiles or Windows registry entries.
 param(
-  [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Previous='4.0.0',
+  [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Previous='4.0.1',
   [switch]$Preprovision
 )
 $ErrorActionPreference='Stop'

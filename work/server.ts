@@ -4,6 +4,7 @@ import { createServer as pipe, connect } from 'node:net'
 import { readFileSync, mkdirSync, realpathSync, writeFileSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { browserLaunch } from './launch'
+import { windowAccess } from './window-access'
 import { join, resolve } from 'node:path'
 import { randomBytes, randomInt, createHash } from 'node:crypto'
 import { createInterface } from 'node:readline'
@@ -139,7 +140,9 @@ async function start() {
     for (const s of streams) if (!owner || s.owner === owner) s.send(line)
   }
   const app = await platform(root, emit, () => Array.from(streams)[0]?.owner)
+  const windows = windowAccess((id) => (sessions.get(id)?.until || 0) > Date.now())
   const revoke = (id: string) => {
+    windows.unlink(id)
     const session = sessions.get(id)
     sessions.delete(id)
     if (session)
@@ -157,7 +160,7 @@ async function start() {
     budget = 0
   const reset = setInterval(() => (budget = 0), 1000)
   const shell =
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Artifacts Lab</title><link rel="stylesheet" href="/shell.css"></head><body style="margin:0"><div id="app"></div><script src="/shell.js"></script></body></html>'
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Artifacts Lab</title><meta name="theme-color" content="#faf9f6"><meta name="application-name" content="Artifacts Lab"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/lab-192.png"><link rel="apple-touch-icon" href="/lab-192.png"><link rel="stylesheet" href="/shell.css"></head><body style="margin:0"><div id="app"></div><script src="/shell.js"></script></body></html>'
   const frame =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/design.css"></head><body style="margin:0"><div id="root"></div><script src="/channel.js"></script></body></html>'
   const server = createServer(
@@ -182,7 +185,9 @@ async function start() {
       // form-action 'none' still forbids every network destination.
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data: blob: " +
+        "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src data: blob:" +
+          (guest ? '' : " 'self'; manifest-src 'self'") +
+          '; media-src data: blob: ' +
           (guide ? "'self'" : '') +
           '; font-src data:; ' +
           (guest
@@ -194,6 +199,28 @@ async function start() {
           return send(403, { error: 'Invalid host' })
         if (++budget > 320) return send(429, { error: 'Too many requests' })
         if (req.method === 'GET') {
+          if (path === '/ready') return send(200, { app: 'artifacts-lab' })
+          if (path === '/manifest.webmanifest') {
+            const manifest = JSON.parse(
+              readFileSync(join(__dirname, 'public', 'manifest.webmanifest'), 'utf8'),
+            )
+            // Chromium checks this self-reference before reporting an existing installation.
+            manifest.related_applications = [
+              { platform: 'webapp', url: origin + path, id: origin + '/' },
+            ]
+            res.setHeader('Content-Type', 'application/manifest+json')
+            return res.end(JSON.stringify(manifest))
+          }
+          if (
+            path === '/offline.html' ||
+            /^\/(lab-(192|512|maskable)|examples|studio|pulse)\.png$/.test(path)
+          ) {
+            res.setHeader(
+              'Content-Type',
+              path.endsWith('.png') ? 'image/png' : 'text/html; charset=utf-8',
+            )
+            return res.end(readFileSync(join(__dirname, 'public', path.slice(1))))
+          }
           if (guide) {
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             return res.end(shell.replaceAll('/shell.', '/guide.'))
@@ -208,6 +235,9 @@ async function start() {
           }
           if (
             ![
+              '/lab-worker.js',
+              '/offline.js',
+              '/offline.css',
               '/pdf.mjs',
               '/pdf.worker.mjs',
               '/channel.js',
@@ -253,7 +283,11 @@ async function start() {
         )
           return send(403, { error: 'Request denied' })
         const length = Number(req.headers['content-length'])
-        if (!Number.isSafeInteger(length) || length < 1 || length > 12000000)
+        if (
+          !Number.isSafeInteger(length) ||
+          length < 1 ||
+          length > (path.startsWith('/window/') ? 1024 : 12000000)
+        )
           return send(413, { error: 'Request too large' })
         const parts: Buffer[] = []
         for await (const part of req) parts.push(part)
@@ -278,12 +312,18 @@ async function start() {
           sessions.set(key, { until: Date.now() + 8 * 3600000, tabs: new Map() })
           return send(200, { key })
         }
+        if (path === '/window/challenge') return send(200, { challenge: windows.challenge(data?.id) })
+        if (path === '/window/resume') {
+          const key = await windows.resume(data?.id, data?.challenge, data?.signature)
+          return send(200, { key })
+        }
         const auth = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1] || ''
         const session = sessions.get(auth)
         if (!session || session.until <= Date.now())
           return send(401, { error: 'Reconnect this browser to Lab.' })
         const tab = String(req.headers['x-lab-tab'] || '')
         if (!/^[a-f0-9-]{36}$/.test(tab)) return send(403, { error: 'Missing tab identity' })
+        if (path === '/window/link') return send(200, { linked: await windows.link(auth, data?.id) })
         if (!session.tabs.has(tab)) {
           if (session.tabs.size >= 64) return send(429, { error: 'Close unused tabs first.' })
           session.tabs.set(tab, token())
@@ -348,7 +388,10 @@ async function start() {
   const addr = server.address()
   if (!addr || typeof addr === 'string') throw Error('No loopback port available')
   port = addr.port
-  writeFileSync(portPath, String(port), { mode: 0o600 })
+  // A browser installation, shortcuts, and its offline content belong to one
+  // origin. A temporary port collision must not permanently move them.
+  if (!previous || requested || previous === port) writeFileSync(portPath, String(port), { mode: 0o600 })
+  else console.log('The usual Lab port is busy. Using a temporary address for this session.')
   origin = 'http://127.0.0.1:' + port
   console.log(
     'Artifacts Lab ' +

@@ -14,6 +14,17 @@ try {
   await wide(d, 1220, 860)
   await d.call('settings', { theme: 'Light', desktop: false })
   await d.click('Examples')
+  const examples = page.getByRole('dialog', { name: 'Examples' })
+  await examples.waitFor()
+  const layout = await examples.evaluate((dialog) => ({
+    columns: new Set([...dialog.querySelectorAll('article')].map((card) => card.offsetLeft)).size,
+    overflow: dialog.scrollWidth - dialog.clientWidth,
+    count: dialog.querySelectorAll('article').length,
+  }))
+  assert.equal(layout.columns, 3)
+  assert.equal(layout.overflow, 0)
+  assert.equal(layout.count, 9)
+  assert.equal(await page.getByRole('button', { name: 'Install Lab', exact: true }).count(), 0)
   await shot('gw-examples')
   await d.click('Create in Studio', page.locator('.gw-example').filter({ hasText: name }))
   await preview.wait('Release notes', 20000)

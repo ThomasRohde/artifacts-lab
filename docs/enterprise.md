@@ -1,6 +1,6 @@
 # Deploy Artifacts Lab through an approved npm registry
 
-> These instructions describe the 3.x Windows distribution. For 4.x use [the browser guide](browser.md) and [current release procedure](release-4.0.1.md).
+> These instructions describe the 3.x Windows distribution. For 4.x use [the browser guide](browser.md) and [current release procedure](release-4.1.0.md).
 
 ## Start here
 

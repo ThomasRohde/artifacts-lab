@@ -1,5 +1,6 @@
 // Build-time dependencies only. The consumer gets prebuilt JS and static assets.
 import { build } from 'esbuild'
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
 import { resolve, basename } from 'node:path'
 import { applicationSource } from '../scripts/source.mjs'
@@ -73,6 +74,26 @@ await bundle('gateway-reader.cjs', 'src/gateway/read-worker.ts', true)
 await bundle('shell.js', 'work/browser.ts')
 await bundle('guide.js', 'guide/work.jsx')
 for (const id of [0, 5, 9]) copyFileSync('guide/' + id + '.ogg', web + '/' + id + '.ogg')
+// The guide and recovery page are the only offline pages. Bump the worker
+// on every release and on source edits to the public content in a dev build.
+const offline = ['manifest.webmanifest', 'offline.html', 'offline.css', 'offline.js']
+const icons = ['lab-192.png', 'lab-512.png', 'lab-maskable.png']
+for (const name of ['examples.png', 'studio.png', 'pulse.png'])
+  copyFileSync('work/previews/' + name, web + '/' + name)
+for (const name of offline) copyFileSync('work/' + name, web + '/' + name)
+for (const name of icons) copyFileSync('work/icons/' + name, web + '/' + name)
+const publicHash = createHash('sha256')
+for (const file of [...offline, ...icons, 'guide.js', 'guide.css', '0.ogg', '5.ogg', '9.ogg'])
+  publicHash.update(readFileSync(web + '/' + file))
+publicHash.update(readFileSync('work/server.ts'))
+publicHash.update(readFileSync('work/lab-worker.js'))
+writeFileSync(
+  web + '/lab-worker.js',
+  readFileSync('work/lab-worker.js', 'utf8').replace(
+    '__LAB_PUBLIC_REVISION__',
+    dev.version + '-' + publicHash.digest('hex').slice(0, 16),
+  ),
+)
 await bundle('runtime.js', 'src/sdk/runtime.tsx')
 await bundle('channel.js', 'work/channel.ts')
 for (const name of ['pdf', 'pdf.worker'])

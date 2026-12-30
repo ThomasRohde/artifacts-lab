@@ -1,3 +1,4 @@
+import { BrowserInstall } from './BrowserInstall'
 import { Explorer } from './Explorer'
 import { Automations } from './Automations'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -136,7 +137,12 @@ function App() {
     if (s?.build !== 'Work') return
     const navigate = () => {
       const [key, id] = location.hash.slice(1).split('/')
-      if (Object.hasOwn(nav, key)) go(key as Page, id)
+      if (key === 'Examples' || key === 'New') {
+        // Consume one-shot launcher shortcuts so Escape, Back and refresh behave normally.
+        history.replaceState(null, '', '/')
+        go('Library', undefined, key === 'Examples' && s.policy.localPackages ? 'examples' : undefined)
+        if (key === 'New') requestAnimationFrame(() => document.getElementById('idea')?.focus())
+      } else if (Object.hasOwn(nav, key)) go(key as Page, id)
       else go('Library')
     }
     navigate()
@@ -315,6 +321,7 @@ function App() {
                 Checking connections
               </small>
             )}
+            {window.desktop.browser && page === 'Library' && <BrowserInstall compact />}
             <Glyph
               icon={s.theme === 'light' ? Moon : Sun}
               label="Toggle appearance"

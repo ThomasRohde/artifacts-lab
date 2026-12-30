@@ -40,11 +40,82 @@
   display: grid;
   gap: 13px;
 }
+dialog:has(> .exampleShelf) {
+  width: min(1176px, 94vw);
+  max-height: 92dvh;
+}
+.exampleGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 305px), 1fr));
+  gap: 14px;
+}
 .gw-example {
   box-shadow: var(--shadow);
+  grid-template-rows: auto 1fr auto auto;
+  padding: 17px;
+  gap: 10px;
 }
-.gw-example > .gw-line:last-child {
-  justify-content: flex-end;
+.exampleHeading,
+.exampleDesktop li,
+.exampleActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.exampleHeading img,
+.exampleDesktop img {
+  flex: none;
+}
+.gw .exampleHeading h3 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.exampleActions {
+  margin-top: 4px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.exampleActions button {
+  flex: 1 1 max-content;
+  padding-inline: 9px;
+}
+.exampleLaunch {
+  color: var(--blueText);
+  background: var(--tint);
+  font-weight: 600;
+}
+.exampleLaunch:hover {
+  color: #fff;
+  background: var(--blue);
+}
+.exampleDesktop {
+  background: var(--bg);
+  border-radius: 13px;
+  padding: 20px;
+  display: grid;
+  align-content: center;
+  gap: 9px;
+}
+.exampleDesktop ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  gap: 13px 10px;
+  margin: 8px 0 0;
+  font-weight: 550;
+}
+.exampleDesktop li {
+  gap: 9px;
+}
+@media (max-width: 520px) {
+  .exampleShelf,
+  dialog:has(> .exampleShelf) .dialogHead {
+    padding-inline: 13px;
+  }
+  .gw-example {
+    padding: 13px;
+  }
 }
 .gw-line,
 .gw-note {
@@ -74,10 +145,6 @@
 }
 .gw .gw-line > div:not(.gw-fill) {
   min-width: 0;
-}
-.gw .gw-example .gw-line:first-child > div {
-  flex: 1;
-  min-width: 160px;
 }
 .gw :is(label small, .gw-code) {
   font-weight: 420;

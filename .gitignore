@@ -9,6 +9,8 @@ release/
 .env
 .env.*
 playwright-report/
+/output/playwright/
+/.playwright-cli/
 test-results/
 *.db*
 

@@ -8,6 +8,18 @@ npx artifacts-lab
 
 The Library opens in a tab. Leave the terminal running. There's no Lab account, installer or configuration file to set up.
 
+## Install the browser app
+
+1. Run `npx artifacts-lab`. In the Library or Settings, choose **Install Lab** and confirm in the browser. If the button is missing, check the address bar or the Chrome or Edge menu. Use a regular browser profile that allows app installation.
+2. Open **Artifacts Lab (Browser)** from Start. Pin it to the taskbar if you like. Right-click its icon for **New app**, **Examples**, **Activity** and **Lab Guide** on browsers that provide app shortcuts.
+3. Keep the Lab terminal running for the Library, Studio, your apps and automations. You can close all the windows. The shortcut reopens the same library during an active session in that browser. After stopping Lab or rebooting, run `npx artifacts-lab` again. The installed window will reconnect on the same address.
+
+**Two ways to work offline.** With a complete npm cache, `npx --offline artifacts-lab` starts the local server without internet. You can edit source and run local apps. Online agents and connectors still need their own connections. With the server stopped, the shortcut shows how to restart it and offers the narrated guide. Check **Settings → Offline guide** before going offline. Clearing browser data can remove the lessons and the saved window key. Opening Lab with the local server running prepares them again.
+
+**Attention.** Where supported, the installed window shows an Activity count on its icon. In that window you can enable **Settings → Notify me when Lab needs attention**. Lab asks for browser permission only when you turn it on. While the window is in the background, a new issue can trigger a quiet notification with a count. Open it to review Activity. Closing Lab windows stops these notifications. There is no push service.
+
+**Removing the shortcut.** Uninstall the web app in Chrome or Edge. Your library stays in its local folder. Type `revoke` in the Lab terminal to end browser access immediately. Use **Ctrl+C** to stop the server. No login task or Windows service is added.
+
 ## Try a real app
 
 Choose **Build Journal** on the empty Library screen. Studio opens your own copy with its source and a live preview. Try a sample build, change the text in the source and review the result. Choose **Install** to add the app to your Library. Installed apps have their own data, separate from the preview.
@@ -36,14 +48,15 @@ Lab checks the models available to that account and the allowance reported by Gi
 | Disconnect all tabs | Type `revoke` in the starting terminal. To reconnect, type `open`. |
 | Stop Lab | Save changes and press **Ctrl+C** in the starting terminal. |
 | Update | Stop the server, then run `npx artifacts-lab@latest`. |
-| Run a particular build | Use `npx artifacts-lab@4.0.1`. Version 3 starts the older Windows launcher. |
+| Run a particular build | Use `npx artifacts-lab@4.1.0`. Version 3 starts the older Windows launcher. |
 | Run offline | Use `npx --offline artifacts-lab` after caching the package and registry metadata. |
 
 Closing a tab leaves the server running. Automations and connected repositories remain available until you stop the server. **Lab starts** means the Node process starts. **Application opens** runs when you open or reload the installed app tab. Reconnecting to a running tab doesn't count as another open.
 
 ## Troubleshooting
 
-* **I see a number.** Only a tab opened directly by Lab can connect automatically. A copied address, independently opened bookmark, expired session or browser that couldn't open the temporary page may need confirmation. Type `open` in the original terminal for a new Library tab. To keep this tab, type its number there instead. Never enter a number sent by someone else.
+* **I see a number.** Tabs opened by Lab and the linked installed window can connect automatically. A copied address, independently opened bookmark, expired session or browser that couldn't open the temporary page may need confirmation. Type `open` in the original terminal for a new Library tab. To keep this tab, type its number there instead. Never enter a number sent by someone else.
+* **My shortcut is waiting.** Restart Lab with the same browser profile and port. The shortcut includes the original port. If it is temporarily busy, Lab opens a tab at another address and remembers the original for next time. Use that tab until the port is free. If you normally use `--no-open`, use **Connect manually** in the installed window.
 * **I still see the previous version.** Save your changes and stop that server before updating. Check the version in Settings. If your registry only has 3.x, use `npx artifacts-lab@4` to request the browser version explicitly.
 * **Lab can't find my CLI.** Check that `copilot --version` works in a new terminal. After installing or changing PATH, restart Lab from that terminal. Use **Connections → Refresh**. If the CLI shows a different account, review it before reconnecting.
 * **I lost the connection.** Keep the tab open. Copy any unsaved text. Restart Lab on the same port and reconnect that tab. Choose **Save draft** for text marked **Only in this tab**. Nothing is sent to an agent by reconnecting. Lab can only restore saved edits.

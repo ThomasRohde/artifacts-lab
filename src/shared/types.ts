@@ -217,6 +217,7 @@ export type Settings = {
   preferred: Provider
   developmentModels?: Partial<Record<Provider, string>>
   notifications: boolean
+  browserAlerts?: boolean
   desktop: boolean
 }
 export type Snapshot = {
@@ -406,7 +407,17 @@ export type LegacyRow = {
   issue: string
   convert?: boolean
 }
+export type BrowserInstall = {
+  snapshot: () => {
+    install: 'available' | 'menu' | 'prompting' | 'standalone' | 'installed'
+    guide: 'preparing' | 'ready' | 'unavailable'
+    linked: boolean
+  }
+  onChange: (listener: () => void) => () => void
+  install: () => Promise<void>
+}
 export type Shell = {
+  browser?: BrowserInstall
   copilot?: (action: 'connect' | 'disconnect' | { plan: string }) => Promise<void>
   legacy?: {
     review: () => Promise<LegacyRow[]>

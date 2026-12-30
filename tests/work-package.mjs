@@ -67,6 +67,21 @@ for (const [name, b] of files) {
     assert.ok(b.equals(readFileSync('guide/' + name.slice(7))))
     continue
   }
+  if (/^public\/lab-(192|512|maskable)\.png$/.test(name)) {
+    assert.equal(b.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    const size = name.includes('192') ? 192 : 512
+    assert.equal(b.readUInt32BE(16), size)
+    assert.equal(b.readUInt32BE(20), size)
+    assert.ok(b.equals(readFileSync('work/icons/' + name.slice(7))))
+    continue
+  }
+  if (/^public\/(examples|studio|pulse)\.png$/.test(name)) {
+    assert.equal(b.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    assert.equal(b.readUInt32BE(16), 1366)
+    assert.equal(b.readUInt32BE(20), 768)
+    assert.ok(b.equals(readFileSync('work/previews/' + name.slice(7))))
+    continue
+  }
   if (name === 'potion8.q8') {
     assert.ok(b.equals(readFileSync('models/potion8.q8')))
     continue

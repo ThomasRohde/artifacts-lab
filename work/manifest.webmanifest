@@ -1,0 +1,80 @@
+{
+  "id": "/",
+  "name": "Artifacts Lab (Browser)",
+  "short_name": "Artifacts Lab",
+  "description": "Build, edit and run your own local apps. Open your library, start a project in Studio or explore a ready-made example.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#faf9f6",
+  "categories": [
+    "productivity",
+    "developer tools",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "/lab-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/lab-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/lab-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/examples.png",
+      "sizes": "1366x768",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Choose a ready-made example from the Library"
+    },
+    {
+      "src": "/studio.png",
+      "sizes": "1366x768",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Edit Build Journal with a live preview in Studio"
+    },
+    {
+      "src": "/pulse.png",
+      "sizes": "1366x768",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Explore practice data in Developer Pulse"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New app",
+      "url": "/#New",
+      "description": "Describe a new app in the Library"
+    },
+    {
+      "name": "Examples",
+      "url": "/#Examples",
+      "description": "Browse apps you can customize"
+    },
+    {
+      "name": "Activity",
+      "url": "/#Activity",
+      "description": "Review issues and recent work"
+    },
+    {
+      "name": "Lab Guide",
+      "url": "/guide",
+      "description": "Open step-by-step lessons, including offline"
+    }
+  ]
+}

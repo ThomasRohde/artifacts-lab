@@ -1,3 +1,4 @@
+import { BrowserInstall } from './BrowserInstall'
 import { PcHistory, hasPc } from './PcAccess'
 import { ServiceHub } from './ServiceHub'
 import { Published, FileAccess } from './Published'
@@ -1032,6 +1033,7 @@ export function Settings() {
           <small>{s.build === 'Work' ? 'Browser · Local server' : 'Desktop · Personal'}</small>
         </Heading>
         {s.build !== 'Work' && <Updates />}
+        {window.desktop.browser && <BrowserInstall />}
         <section className="group">
           <h2>{s.build === 'Work' ? 'Preferences' : policy.profile}</h2>
           <div className="row">

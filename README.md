@@ -12,6 +12,8 @@ npx artifacts-lab
 
 Your Library opens in the default browser. Lab runs on your PC using the Node.js and browser you already have. The npm package includes the editor, compiler, examples and a local search model. There is no separate installer or bundled browser.
 
+**Prefer an app window?** Choose **Install Lab** in the Library or Settings and confirm in your browser. Open Artifacts Lab from Start and right-click its taskbar icon for shortcuts. Keep the terminal running for your apps. The [offline guide](docs/browser.md#install-the-browser-app) also works when the terminal is closed.
+
 **Try it in a minute.** Choose **Library → Examples → Document Intelligence**, open a document and search it locally. Try **Developer Pulse** to explore a coding session, or open any example in Studio to see how it works. These steps need no AI account.
 
 **Build with GitHub Copilot.** If you already use [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli), choose **Use my Copilot CLI** beside the prompt. Lab shows the account and available models. Try this in Studio.
@@ -27,7 +29,7 @@ Leave the terminal running while you use Lab. Type `open` there to reopen the Li
 | | Browser | Desktop |
 | --- | --- | --- |
 | Start | `npx artifacts-lab` | [Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/latest) |
-| Use an app | Tabs and bookmarks | Independent windows, Start shortcuts and system tray |
+| Use an app | Tabs, bookmarks or an installed web app | Independent windows, Start shortcuts and system tray |
 | Studio | Live preview, source editing, Copilot CLI and configurable Codex | Codex, Claude Code, Copilot and Antigravity |
 | Documents | Pick files, search locally and download results | Choose files and folders, work with local devices |
 | Automations | Run while the terminal is open | Run while Lab is open or in the tray |
@@ -127,7 +129,7 @@ For Desktop and the complete test suite use Windows x64 with the Windows packagi
 | Build, check and package an app | [Developer guide](docs/sdk.md), [capabilities](docs/reference.md), [types](docs/sdk-v2.d.ts), [gallery](docs/components.md) |
 | Use private data, publish a view or run on a schedule | [Data and composition](docs/data.md) and [automations](docs/automation.md) |
 | Understand and extend the host | [Architecture and adapters](docs/architecture.md) and [machine-readable contracts](docs/catalog.json) |
-| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-4.0.1.md) and [changelog](CHANGELOG.md) |
+| Test a release and understand its limits | [Contributing](CONTRIBUTING.md), [verification](docs/verification.md), [release notes](docs/release-4.1.0.md) and [changelog](CHANGELOG.md) |
 
 ## Privacy and licence
 

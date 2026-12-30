@@ -44,6 +44,10 @@ const topics = [
     'Choose Use my Copilot CLI beside the prompt or in Connections. Check the account and select a model. If the CLI needs a sign-in, run copilot login in a second terminal and try again. Disconnect in Connections to forget the account in Lab.',
   ],
   [
+    'Open Lab from Start',
+    'Choose Install Lab in the Library or Settings and confirm in Chrome or Edge. Right-click the taskbar icon for quick actions. Keep the terminal running for your apps. Once Settings shows the offline guide is ready, you can play these lessons even with the terminal closed.',
+  ],
+  [
     'Stop and reconnect',
     'Close a tab and your jobs keep running. Type open in the terminal to reopen the Library, or revoke to disconnect browsers. Press Ctrl+C to stop Lab. Run npx artifacts-lab to start again.',
   ],

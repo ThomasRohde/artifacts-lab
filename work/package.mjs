@@ -2,7 +2,21 @@ import { readFileSync, readdirSync, writeFileSync, copyFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'))
+const artwork = {
+  'public/examples.png': 'd42cdd4cfd13b26d3d289d47f8cd5de06eca03a7c0617fe629ce170c8d398622',
+  'public/studio.png': '08b3bf767d45b9f486afa04e3a36b762603537fdae6da051c26bfb37257cd3ab',
+  'public/pulse.png': '3edc06799d4658bf3e8b22d329fe88628c631fffcbe694c73893556656f2ae18',
+  'public/lab-192.png': 'ac59a2ec8ad01796e1d8bd62dfeca752df85d9eb7a56a100dd60e96f42ba6adb',
+  'public/lab-512.png': 'f311c377b840d450c06d76f8c4dd4f21b24104acb7707c3f363291f4b2c3d1ea',
+  'public/lab-maskable.png': '7b5cce4c64941a89fb81a4da65588d9cc35753350e1bf3816c39a598e622dd7d',
+}
 export const allowed = [
+  ...Object.keys(artwork),
+  'public/manifest.webmanifest',
+  'public/lab-worker.js',
+  'public/offline.html',
+  'public/offline.css',
+  'public/offline.js',
   'host.cjs',
   'lab-work-client.cjs',
   'gateway-reader.cjs',
@@ -124,7 +138,10 @@ export function packageWork(out, graph, version) {
       .replaceAll('\\', '/')
     if (!allowed.includes(file) || !path.isFile()) throw Error('Unexpected browser output ' + file)
     const bytes = readFileSync(join(out, file))
-    if (file.endsWith('.ogg')) {
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    if (Object.hasOwn(artwork, file)) {
+      if (sha256 !== artwork[file]) throw Error('Review changed Lab artwork ' + file)
+    } else if (file.endsWith('.ogg')) {
       if (
         !bytes.equals(readFileSync('guide/' + file.slice(7))) ||
         bytes.subarray(0, 4).toString() !== 'OggS'
@@ -132,7 +149,7 @@ export function packageWork(out, graph, version) {
         throw Error('Unexpected narration asset')
     } else if (file !== 'potion8.q8' && (bytes.includes(0) || bytes.toString().startsWith('MZ')))
       throw Error('Unexpected binary ' + file)
-    files[file] = { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
+    files[file] = { bytes: bytes.length, sha256 }
   }
   writeFileSync(
     out + '/SBOM.json',

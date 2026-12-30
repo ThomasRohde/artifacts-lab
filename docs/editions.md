@@ -1,5 +1,9 @@
 # Desktop and browser architecture
 
+## Version 4.1.0
+
+The browser can install the existing Library as a standalone web app. Its shortcut returns to the same loopback origin. The local server owns all data and permissions. Only the public guide, icons, manifest and reconnect page are cached for offline use. The browser-specific adapter handles installation, window access, notifications and updates to the public cache. Desktop shares the new Examples gallery and retains native Windows integration. [Browser runtime](browser-runtime.md) · [Release procedure](release-4.1.0.md)
+
 ## Version 4.0.1
 
 The browser launches via a one-time local form handed to the registered HTML handler. The trusted tab claims a session and replaces the form navigation. A manually opened tab can still be connected through the original terminal. A normal Library needs no configuration file. Choosing **Use my Copilot CLI** pins the direct GitHub login, CLI and home. Explicit configuration remains independent. [Runtime and verification](browser-runtime.md) · [Release procedure](release-4.0.1.md)
