@@ -277,22 +277,35 @@ function Install({ p }: { p: Project }) {
             <p>{p.manifest.description}</p>
           </div>
         </div>
-        <p>
-          {s.build === 'Work'
-            ? 'Launch in a new tab from the Work Library.'
-            : 'Launch independently from Windows Start or the Library.'}{' '}
-          {p.installed
-            ? 'Your previous version will be backed up.'
-            : 'The installed app starts with private storage. Preview data stays in Studio.'}
-        </p>
-        <div className="well">
-          <b>{everyday(p, s.policy) ? 'Everyday actions' : 'Ask first'}</b>
-          <p>
-            {everyday(p, s.policy)
-              ? 'This app can open file pickers, copy text, show notifications and refresh built-in readings you connect. Sensitive actions ask first.'
-              : 'Sensitive actions and new connections need permission. Choose how this app works in Permissions.'}
-          </p>
-        </div>
+        {!review.installable ? (
+          <div className="well" role="status">
+            <b>This version needs changes before installation</b>
+            <p>
+              {s.build === 'Work' && review.missing.some((x) => x.startsWith('pc.'))
+                ? 'This app needs Windows PC Access. Work cannot run its scripts or inspect your PC. Open the source in Desktop for native operations, or adapt it in Studio to accept imported results.'
+                : 'Review the required capabilities below. Keep the draft and edit it in Studio or use an edition that supports them.'}
+            </p>
+          </div>
+        ) : (
+          <>
+            <p>
+              {s.build === 'Work'
+                ? 'Launch in a new tab from the Work Library.'
+                : 'Launch independently from Windows Start or the Library.'}{' '}
+              {p.installed
+                ? 'Your previous version will be backed up.'
+                : 'The installed app starts with private storage. Preview data stays in Studio.'}
+            </p>
+            <div className="well">
+              <b>{everyday(p, s.policy) ? 'Everyday actions' : 'Ask first'}</b>
+              <p>
+                {everyday(p, s.policy)
+                  ? 'This app can open file pickers, copy text, show notifications and refresh built-in readings you connect. Sensitive actions ask first.'
+                  : 'Sensitive actions and new connections need permission. Choose how this app works in Permissions.'}
+              </p>
+            </div>
+          </>
+        )}
         {upgrade && (
           <div className="well">
             <b>Preserve the original and start with fresh permissions</b>
@@ -314,29 +327,13 @@ function Install({ p }: { p: Project }) {
             </label>
           </div>
         )}
-        {!!review.rows.length && (
-          <details className="well" open={!review.installable}>
-            <summary>
-              {review.installable
-                ? 'Compatibility and connections'
-                : 'Required capabilities unavailable'}{' '}
-              · {review.rows.length}
-            </summary>
-            {review.rows.map((row) => (
-              <div key={row.ids.join('/')}>
-                <b>{row.ids.join(' or ')}</b> · {row.required ? 'Required' : 'Optional'} ·{' '}
-                {row.ready
-                  ? 'Available, permissions still apply'
-                  : row.status === 'connection'
-                    ? 'Connect a provider'
-                    : 'Unavailable in this edition or blocked by policy'}
-              </div>
-            ))}
-          </details>
-        )}
-        <PcInstall app={p} />
+        {s.build !== 'Work' ? (
+          <PcInstall app={p} />
+        ) : p.manifest.pc && review.installable ? (
+          <p>Optional Windows operations are disabled in Work. No native scripts will run.</p>
+        ) : null}
         <InstallDisclosure p={p} />
-        <ServiceReview p={p} />
+        {review.installable && <ServiceReview p={p} />}
         {s.build !== 'Work' && (
           <label className="check">
             <input type="checkbox" checked={desktop} onChange={(e) => toggle(e.target.checked)} />

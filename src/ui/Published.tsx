@@ -9,8 +9,9 @@ export function InstallDisclosure({ p }: { p: Project }) {
     m = p.manifest
   const specs = intents(m)
   const items = specs.map((i) => catalogue.get(intentId(i))!).filter(Boolean)
-  const paid = items.some((d) => d.billing !== 'none'),
-    external = items.filter((d) => ['transfer', 'external'].includes(d.effect))
+  const usable = items.filter((d) => s.capabilities.some((c) => c.id === d.id && !c.blocked))
+  const paid = usable.some((d) => d.billing !== 'none'),
+    external = usable.filter((d) => ['transfer', 'external'].includes(d.effect))
   const published = m.publishes || []
   if (!specs.length && !published.length && !m.background)
     return <small>Private data stays with this app. No connected operations requested.</small>
@@ -25,13 +26,16 @@ export function InstallDisclosure({ p }: { p: Project }) {
               const id = intentId(intent),
                 def = catalogue.get(id),
                 status = s.capabilities.find((c) => c.id === id)
-              const state = status?.blocked
-                ? 'Blocked by policy'
-                : !status?.available
-                  ? 'Needs a connection'
-                  : def?.access === 'review' || def?.access === 'publish'
-                    ? 'Asks first'
-                    : 'Available'
+              const state =
+                !status || status.blocked
+                  ? s.build === 'Work' && id.startsWith('pc.')
+                    ? 'Desktop only'
+                    : 'Blocked by policy'
+                  : !status?.available
+                    ? 'Needs a connection'
+                    : def?.access === 'review' || def?.access === 'publish'
+                      ? 'Asks first'
+                      : 'Available'
               return (
                 <div key={id} className="disclosureLine">
                   <span title={def?.description}>
@@ -47,6 +51,35 @@ export function InstallDisclosure({ p }: { p: Project }) {
           </div>
         ) : null,
       )}
+      {m.capabilities?.alternatives?.map((group, i) => (
+        <div key={i}>
+          <small>Requires one of these options</small>
+          {group.map((intent) => {
+            const id = intentId(intent),
+              def = catalogue.get(id),
+              status = s.capabilities.find((c) => c.id === id)
+            return (
+              <div key={id} className="disclosureLine">
+                <span title={def?.description}>
+                  {def?.name || id}
+                  {typeof intent === 'object' && intent.resources
+                    ? ' · ' + intent.resources.join(', ')
+                    : ''}
+                </span>
+                <small>
+                  {!status || status.blocked
+                    ? 'Unavailable'
+                    : !status.available
+                      ? 'Needs a connection'
+                      : def?.access === 'review' || def?.access === 'publish'
+                        ? 'Asks first'
+                        : 'Available'}
+                </small>
+              </div>
+            )
+          })}
+        </div>
+      ))}
       {published.length > 0 && (
         <p>Can offer {published.map((q) => q.title).join(', ')} to other apps after approval.</p>
       )}

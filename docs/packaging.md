@@ -1,5 +1,7 @@
 # Install, test or package Lab on Windows
 
+> These instructions describe the 3.x Windows distribution. For 4.x use [Work setup](work.md) and [the new release procedure](release-4.0.0.md).
+
 ## Pick the right launch path
 
 Choose [npm](#launch-from-npm) or download the [Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.1) and choose **Install**. The portable directory and local npm tarball are developer build outputs. Only the installer and its verification files are distributed on GitHub. Use a dedicated test account or the isolated test root below when evaluating it beside 1.x. A normal launch of **any** of them uses the real profile.

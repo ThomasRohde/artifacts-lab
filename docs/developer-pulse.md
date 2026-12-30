@@ -1,5 +1,7 @@
 # Developer Pulse
 
+> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+
 Find a red test, follow the fix and see what your development agents are doing. Pulse runs as an ordinary [SDK 2 application](../apps/pulse) in your library. Nothing is monitored by installing Lab or Pulse. Each checkout is a separate choice.
 
 ## Connect a repository

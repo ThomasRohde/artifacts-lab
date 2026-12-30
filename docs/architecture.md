@@ -1,5 +1,7 @@
 # How Lab runs an app
 
+> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+
 An app describes a capability such as reading calendar events. The host chooses how to implement it in the current profile. A contract describes the operation. A connection identifies a particular source or destination. A grant authorizes a particular use. These are three separate decisions.
 
 ## Providing a capability

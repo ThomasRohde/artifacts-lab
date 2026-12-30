@@ -1,4 +1,4 @@
-name: Publish npm distribution
+name: Publish Work through npm
 run-name: ${{ github.event_name == 'release' && 'Publish' || 'Rehearse' }} npm · ${{ github.ref_name }}
 
 on:
@@ -13,70 +13,27 @@ concurrency:
   queue: max
 
 jobs:
-  prepare:
+  isolation:
     if: >-
       github.repository == 'ThomasRohde/artifacts-lab' && github.ref_type == 'tag' &&
-      github.ref_name != 'v3.1.2' && startsWith(github.ref_name, 'v') &&
+      startsWith(github.ref_name, 'v4.') &&
       (github.event_name == 'workflow_dispatch' ||
-        (github.event.release.draft == false && github.event.release.prerelease == false))
-    runs-on: windows-latest
-    timeout-minutes: 15
+        (github.event.release.draft == false && github.event.release.prerelease == false &&
+          github.event.release.tag_name == github.ref_name))
+    uses: ./.github/workflows/work.yml
     permissions:
       contents: read
-    outputs:
-      version: ${{ steps.pack.outputs.version }}
-      launcher: ${{ steps.pack.outputs.launcher }}
-      payload: ${{ steps.pack.outputs.payload }}
-      payload_publish: ${{ steps.pack.outputs.payload_publish }}
-      launcher_publish: ${{ steps.pack.outputs.launcher_publish }}
-      payload_tag: ${{ steps.pack.outputs.payload_tag }}
-      launcher_tag: ${{ steps.pack.outputs.launcher_tag }}
-      artifact: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26.15.1'
-          package-manager-cache: false
-      - run: node --test tests/npm-release.test.mjs
-      - name: Check both publisher signatures and inspect both packed archives
-        id: pack
-        run: npm run package:npm --ignore-scripts -- --from-github
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: upload
-        with:
-          name: verified-pair-${{ github.run_attempt }}
-          path: ${{ steps.pack.outputs.folder }}
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
-
-  isolation:
-    needs: prepare
-    uses: ./.github/workflows/registry-isolation.yml
-    permissions:
-      contents: read
-    with:
-      artifact: ${{ needs.prepare.outputs.artifact }}
 
   registry:
-    needs: [prepare, isolation]
-    if: needs.isolation.outputs.checked == 'true'
+    needs: isolation
     environment: npm
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 35
     permissions:
       id-token: write
+      contents: read
     env:
-      VERSION: ${{ needs.prepare.outputs.version }}
-      LAUNCHER: ${{ needs.prepare.outputs.launcher }}
-      PAYLOAD: ${{ needs.prepare.outputs.payload }}
-      PUBLISH_PAYLOAD: ${{ needs.prepare.outputs.payload_publish }}
-      PUBLISH_LAUNCHER: ${{ needs.prepare.outputs.launcher_publish }}
-      PAYLOAD_TAG: ${{ needs.prepare.outputs.payload_tag }}
-      LAUNCHER_TAG: ${{ needs.prepare.outputs.launcher_tag }}
+      VERIFIED_DIGEST: ${{ needs.isolation.outputs.digest }}
     steps:
       # No source checkout, repository scripts, install hooks or npm token.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -85,31 +42,35 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          artifact-ids: ${{ needs.isolation.outputs.kit }}
           merge-multiple: true
-      - name: Check both archives before requesting any publication
+          path: checked
+      - name: Check the isolated package and release identity
         shell: pwsh
         run: |
-          if($env:VERSION -cnotmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF -cne "refs/tags/v$env:VERSION"){throw 'Invalid version'}
+          if($env:GITHUB_REF -cnotmatch '^refs/tags/v(4[.]\d+[.]\d+)$'){throw 'Expected stable 4.x tag'}
+          $v=$Matches[1]
           if($env:NODE_AUTH_TOKEN -or $env:NPM_TOKEN -or !$env:ACTIONS_ID_TOKEN_REQUEST_URL){throw 'Expected GitHub OIDC'}
-          foreach($name in '@trohde/artifacts-lab-win32-x64','artifacts-lab'){
-            $win=$name -eq '@trohde/artifacts-lab-win32-x64'
-            $sri=if($win){$env:PAYLOAD}else{$env:LAUNCHER}
-            $file=($name.TrimStart('@').Replace('/','-'))+"-$env:VERSION.tgz"
-            $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA512).Hash
-            if(('sha512-'+[Convert]::ToBase64String([Convert]::FromHexString($hash))) -cne $sri){throw 'Archive integrity mismatch'}
-            $pkg=tar.exe -xOf $file package/package.json | ConvertFrom-Json
-            if($LASTEXITCODE -or $pkg.name -cne $name -or $pkg.version -cne $env:VERSION -or $pkg.scripts -or $pkg.private -or $pkg.optionalDependencies){throw 'Invalid package'}
-            if($win){
-              if($pkg.dependencies -or ($pkg.os -join ',') -cne 'win32' -or ($pkg.cpu -join ',') -cne 'x64'){throw 'Invalid platform'}
-            }elseif($pkg.dependencies.'@trohde/artifacts-lab-win32-x64' -cne $env:VERSION -or @($pkg.dependencies.psobject.Properties).Count -ne 1){throw 'Invalid dependency'}
+          $hash=(Get-FileHash -LiteralPath 'checked/candidate.tgz' -Algorithm SHA512).Hash
+          if($hash -cne $env:VERIFIED_DIGEST){throw 'Isolation digest mismatch'}
+          $pkg=tar.exe -xOf checked/candidate.tgz package/package.json | ConvertFrom-Json
+          if($LASTEXITCODE -or $pkg.name -cne 'artifacts-lab' -or $pkg.version -cne $v -or $pkg.bin.'artifacts-lab' -cne 'host.cjs'){throw 'Wrong package'}
+          foreach($key in 'dependencies','devDependencies','scripts','bundledDependencies','peerDependencies','optionalDependencies','os','cpu','private'){
+            if($key -in $pkg.PSObject.Properties.Name){throw "Unexpected $key"}
           }
-      - name: Publish and retrieve Windows first, then publish and retrieve the launcher
+          if($env:GITHUB_EVENT_NAME -eq 'release'){
+            $event=Get-Content -Raw -LiteralPath $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+            $names=$event.release.assets | Where-Object state -eq uploaded | ForEach-Object Name
+            foreach($asset in "Artifacts-Lab-$v-Setup-x64.exe",'SHA256SUMS.txt','SHA256SUMS.txt.sig'){
+              if($asset -cnotin $names){throw "Missing release asset $asset"}
+            }
+          }
+          Copy-Item -LiteralPath checked/candidate.tgz -Destination "artifacts-lab-$v.tgz"
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - name: Publish only the Work tarball and verify the public bytes
         shell: pwsh
         run: |
           $reg='https://registry.npmjs.org'
-          # A new version may be indexed several minutes before the tarball is readable.
-          # Retry only registry reads. Never repeat the publish or accept a different file.
           function Confirm-PublicArchive($name,$file,$tag,$sri) {
             $remoteName=$name.Split('/')[-1]+"-$env:VERSION.tgz"
             $expected="$reg/$name/-/$remoteName"
@@ -137,25 +98,20 @@ jobs:
             }
             throw "Timed out waiting for $name@$env:VERSION on npm. Check the registry before retrying."
           }
-          foreach($name in '@trohde/artifacts-lab-win32-x64','artifacts-lab'){
-            $win=$name -eq '@trohde/artifacts-lab-win32-x64'
-            $sri=if($win){$env:PAYLOAD}else{$env:LAUNCHER}
-            $shouldPublish=if($win){$env:PUBLISH_PAYLOAD}else{$env:PUBLISH_LAUNCHER}
-            $tag=if($win){$env:PAYLOAD_TAG}else{$env:LAUNCHER_TAG}
-            $file=($name.TrimStart('@').Replace('/','-'))+"-$env:VERSION.tgz"
-            if($shouldPublish -cnotin 'true','false'){throw 'Publication plan missing'}
-            if($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'){
-              # Only rehearse with packages that already exist byte for byte.
-              if($shouldPublish -ne 'false'){throw 'Dry runs require existing versions'}
-              $log=npm publish "./$file" --dry-run --loglevel=verbose --ignore-scripts --access public "--registry=$reg/" 2>&1 | Out-String
-              if($log -notmatch 'oidc Successfully retrieved and set token'){throw 'npm did not confirm the GitHub OIDC exchange'}
-              if($LASTEXITCODE -and $log -notmatch 'cannot publish over the previously published versions'){throw 'Unexpected dry run failure'}
-              Write-Host "Verified npm trust for $name"
-            }elseif($env:GITHUB_EVENT_NAME -eq 'release' -and $shouldPublish -eq 'true'){
-              if($tag -cnotin 'latest','maintenance'){throw 'Invalid release tag'}
-              npm publish "./$file" --ignore-scripts --access public --provenance --tag $tag "--registry=$reg/"
-              if($LASTEXITCODE){throw "Publishing $name failed"}
-            }
-            Confirm-PublicArchive $name $file $tag $sri
+          $name='artifacts-lab'
+          $file="$name-$env:VERSION.tgz"
+          $sri='sha512-'+[Convert]::ToBase64String([Convert]::FromHexString($env:VERIFIED_DIGEST))
+          $metadata=Invoke-RestMethod "$reg/$name" -Headers @{'Cache-Control'='no-cache'} -MaximumRedirection 0 -TimeoutSec 30
+          $tag='latest'
+          $live=$metadata.'dist-tags'.latest
+          if($live -notmatch '^\d+[.]\d+[.]\d+$' -or [version]$live -gt [version]$env:VERSION){throw 'Refusing to overwrite a newer or unrecognized latest version'}
+          if($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'){
+            npm publish "./$file" --dry-run --ignore-scripts --access public "--registry=$reg/"
+            if($LASTEXITCODE){throw 'Rehearsal failed'}
+            exit 0
           }
-          exit 0
+          if(!$metadata.versions.($env:VERSION)){
+            npm publish "./$file" --ignore-scripts --access public --provenance --tag $tag "--registry=$reg/"
+            if($LASTEXITCODE){throw 'Publishing Work failed'}
+          }
+          Confirm-PublicArchive $name $file $tag $sri

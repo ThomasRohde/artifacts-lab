@@ -1,7 +1,7 @@
 {
   "name": "artifacts-lab",
   "productName": "Artifacts Lab",
-  "version": "3.1.2",
+  "version": "4.0.0",
   "description": "Build, preview and install local Windows apps with your choice of coding agent.",
   "private": true,
   "license": "MIT",
@@ -17,7 +17,7 @@
     "test": "tsx --test tests/*.test.ts",
     "package": "npm run build && install-electron && node scripts/package.mjs",
     "package:github": "npm run package -- --github",
-    "package:npm": "node scripts/package-npm.mjs",
+    "package:npm": "npm run build:work && npm pack ./out/work --ignore-scripts --pack-destination out",
     "docs": "node --import tsx scripts/reference.ts && node --import tsx scripts/handbook.ts",
     "docs:check": "node --import tsx scripts/reference.ts && node --import tsx scripts/handbook.ts --check",
     "test:gateway": "node --import tsx --test --test-timeout=35000 tests/gateway-windows.mjs",
@@ -43,7 +43,7 @@
     "build:desktop": "node --import tsx scripts/icons.ts && node --import tsx scripts/reference.ts && node scripts/build.mjs",
     "dev:work": "node work/start.mjs",
     "build:work": "node work/start.mjs --build-only",
-    "test:work": "node tests/work-package.mjs"
+    "test:work": "node tests/work-package.mjs --browser --upgrade --failures && node tests/work-studio.mjs && node tests/work-mcp.mjs && node --import tsx tests/work-compatibility.mjs"
   },
   "dependencies": {
     "@microsoft/copilot-sdk": "2.0.16",

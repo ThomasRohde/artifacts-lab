@@ -1,6 +1,5 @@
 // Controlled GitHub-shaped responses. No installer is executed or published here.
-import { createHash, verify } from 'node:crypto'
-import { updateKey } from '../src/core/update-key.ts'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import {
   readFileSync,
@@ -19,8 +18,8 @@ import assert from 'node:assert/strict'
 import * as host from '../src/core/updates.ts'
 import { NtExecutable, NtExecutableResource } from 'resedit'
 import { extractFile, listPackage } from '@electron/asar'
-const stable = '286ca0900d25ef0215b142503ca9c756ccf97cc5'
-const previous = '3.1.0'
+const stable = '61985a103ee28368542edf2d07a7b2f9440a65f9'
+const previous = '3.1.2'
 const candidate = JSON.parse(readFileSync('out/build.json', 'utf8'))
 assert.equal(candidate.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.equal(candidate.githubRelease, true)
@@ -30,12 +29,7 @@ const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const paths = new Map()
 function load(version) {
   const folder = resolve('release', version)
-  const names = [
-    'Artifacts-Lab-' + version + '-Setup-x64.exe',
-    'SHA256SUMS.txt',
-    'SHA256SUMS.txt.sig',
-    'npm-runtime.sig',
-  ]
+  const names = ['Artifacts-Lab-' + version + '-Setup-x64.exe', 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig']
   const assets = names.map((name) => {
     const path = join(folder, name)
     const url = host.releases + '/download/v' + version + '/' + name
@@ -75,40 +69,8 @@ try {
   assert.ok(old.authentic(current, bytes(sums), bytes(signature)))
   assert.ok(host.authentic(current, bytes(sums), bytes(signature)))
   await host.verifyInstaller(paths.get(setup.browser_download_url), current)
-  const tgz = 'artifacts-lab-' + candidate.version + '.tgz'
   const output = resolve('release', candidate.version)
-  const tar = join(output, tgz)
-  assert.equal(
-    readFileSync(join(output, 'LOCAL-SHA256SUMS.txt'), 'utf8'),
-    sha(readFileSync(tar)) + '  ' + tgz + '\n',
-  )
-  const unpack = (name) =>
-    execFileSync('tar.exe', ['-xOf', tar, 'package/' + name], {
-      maxBuffer: 350 * 1024 * 1024,
-      windowsHide: true,
-    })
-  assert.deepEqual(JSON.parse(unpack('release.json')), { ...candidate, sha256: setup.digest.slice(7) })
-  assert.ok(
-    verify('sha256', unpack('release.json'), updateKey, readFileSync(join(output, 'npm-runtime.sig'))),
-  )
-  assert.ok(verify('sha256', unpack('release.json'), unpack('publisher.pem'), unpack('runtime.sig')))
-  assert.notEqual(unpack('publisher.pem').toString().trim(), updateKey.trim())
-  assert.equal(JSON.parse(unpack('package.json')).private, true)
-  assert.equal(sha(unpack('setup.exe')), setup.digest.slice(7))
-  // A published Windows build can predate an npm-only launcher release.
-  // Compare archived offline bytes with their immutable tag, and fresh builds with source.
-  const archived = unpack('launcher.cjs')
-  const launcher = readFileSync('packaging/launcher.cjs')
-  if (!archived.equals(launcher)) {
-    const tagged = execFileSync(
-      'git',
-      ['show', 'refs/tags/v' + candidate.version + ':packaging/launcher.cjs'],
-      { windowsHide: true },
-    )
-    assert.deepEqual(archived, tagged)
-    console.log('Checked the offline archive against the published Windows tag.')
-  }
-  console.log('The private npm transport embeds the same installer, runtime hashes and launcher.')
+  assert.ok(!readdirSync(output).some((f) => f.endsWith('.tgz') || f === 'npm-runtime.sig'))
   // Check shipped content, independent of the development build directory.
   const asar = join(output, 'Windows', 'resources', 'app.asar')
   const packed = (...names) => extractFile(asar, join(...names))
@@ -231,11 +193,11 @@ try {
     stable: before.version,
     selector: stable,
     results: [
-      'prior shipped updater selected, downloaded and verified the signed patch',
+      'prior bridge updater selected, downloaded and verified the signed Desktop release',
       'signed manifests',
       'shipped narration, reader, model, checker and catalogue matched',
       'major separation',
-      'offline npm payload equality',
+      'no Desktop npm payload',
       'controlled redirect and streaming download',
       'tampered signature rejected',
       'modified installer rejected',

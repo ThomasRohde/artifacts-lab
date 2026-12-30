@@ -804,8 +804,8 @@ export class Broker {
       this.adapters.get(d.id) === this.hooks.documents &&
       c.target === 'installed'
     ) {
-      // This adapter can only use Files already chosen in this tab, or prompt via a trusted browser dialog.
-      if (c.ifGranted && (d.id === 'files.pick' || d.id === 'files.save')) stop('DENIED')
+      // The Work adapter requires a trusted picker for an initial grant and scopes handles to the view.
+      if (c.ifGranted && (d.id === 'files.pick' || d.id === 'files.folder.pick' || d.id === 'files.save')) stop('DENIED')
       return
     }
     if (d.access === 'private' && !p.confirm && !a.metered) return

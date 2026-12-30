@@ -181,6 +181,7 @@ const answerSchema = {
   additionalProperties: false,
 }
 function App() {
+  const [canWatch, enableWatch] = useState(false)
   const [folderAvailable, allowFolders] = useState(false)
   const [docs, save] = useState<Entry[]>([]),
     [opened, open] = useState(''),
@@ -271,7 +272,13 @@ function App() {
         if (!active) return
         const folderSupport = await lab.capabilities.describe('files.folder.pick')
         allowFolders(folderSupport.available)
-        if (folderSupport.available) browse(stored)
+        if (
+          folderSupport.available &&
+          (await lab.capabilities.describe('files.folder.watch')).available
+        ) {
+          enableWatch(true)
+          browse(stored)
+        }
         if (data.length) await view(data.some((x) => x.id === last) ? last! : data[0].id)
         await detect()
       } catch (e) {
@@ -394,9 +401,11 @@ function App() {
     const f = await lab.files.pickFolder()
     if (!f) return
     browse(f)
-    await lab.data.set('folder', f)
     await scan(f)
-    await startWatch(f)
+    if (canWatch) {
+      await lab.data.set('folder', f)
+      await startWatch(f)
+    }
   }
   async function stopWatch() {
     if (!folder) return
@@ -431,7 +440,12 @@ function App() {
       }
     }
     show('')
-    return n + ' indexed. Folder changes prompt you to review new files.'
+    return (
+      n +
+      (canWatch
+        ? ' indexed. Folder changes prompt you to review new files.'
+        : ' indexed. Review the folder again to check for changes.')
+    )
   }
   async function original(number = 1) {
     if (!current) return
@@ -674,17 +688,21 @@ function App() {
       disabled={!!busy}
       onClick={() => {
         check([])
-        launch('Watched folder')
+        launch(canWatch ? 'Watched folder' : 'Shared folder')
         if (folder) void work('Checking folder', () => scan(folder))
       }}
     >
-      {changes
-        ? 'Review changes'
-        : folder
-          ? watch
-            ? 'Watching folder'
-            : 'Resume folder'
-          : 'Watch folder'}
+      {!canWatch
+        ? folder
+          ? 'Review folder'
+          : 'Import folder'
+        : changes
+          ? 'Review changes'
+          : folder
+            ? watch
+              ? 'Watching folder'
+              : 'Resume folder'
+            : 'Watch folder'}
     </button>
   )
   const askReview = (type: string) => (
@@ -794,7 +812,13 @@ function App() {
               <>
                 <b>{folder.name}</b>
                 <small>
-                  {changes ? 'Files have changed' : watch ? 'Watching while open' : 'Watch paused'}
+                  {changes
+                    ? 'Files have changed'
+                    : !canWatch
+                      ? 'Shared in this tab'
+                      : watch
+                        ? 'Watching while open'
+                        : 'Watch paused'}
                 </small>
               </>
             )}
@@ -1092,11 +1116,13 @@ function App() {
       <UI.Dialog open={!!modal} onClose={close} title={modal}>
         <div className="doc-dialog">
           {actions}
-          {modal === 'Watched folder' && (
+          {(modal === 'Watched folder' || modal === 'Shared folder') && (
             <>
               <p>
-                Watch one folder while this window is open. Changes appear here for review. Importing
-                saves a private copy of the text.
+                {canWatch
+                  ? 'Watch one folder while this window is open. Changes appear here for review.'
+                  : 'Choose an approved folder for this tab. Check for changes manually.'}{' '}
+                Importing saves a private copy of the text.
               </p>
               {!folder ? (
                 <button className="doc-action" onClick={() => void work('Selecting folder', pickFolder)}>
@@ -1109,7 +1135,7 @@ function App() {
                     <button onClick={() => void work('Disconnecting', stopWatch)}>Disconnect</button>
                   </div>
                   <div className="doc-tools">
-                    {!watch && (
+                    {canWatch && !watch && (
                       <button onClick={() => void work('Starting watch', () => startWatch(folder))}>
                         Resume watching
                       </button>

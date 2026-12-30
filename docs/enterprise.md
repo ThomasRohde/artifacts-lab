@@ -1,5 +1,7 @@
 # Deploy Artifacts Lab through an approved npm registry
 
+> These instructions describe the 3.x Windows distribution. For 4.x use [Work setup](work.md) and [the new release procedure](release-4.0.0.md).
+
 ## Start here
 
 Use Windows x64 with an interactive desktop, .NET Framework 4.8, x64 Node.js 22 or later, and npm with npx. An ordinary Windows user needs permission to write and execute the application under Local AppData, run npm packages and the verified extraction helper, and write user shortcuts. Windows Setup is also available for computers without Node. Neither route requires a source checkout.

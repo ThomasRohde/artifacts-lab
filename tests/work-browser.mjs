@@ -42,6 +42,7 @@ if (gateway) {
   writeFileSync(
     policy,
     JSON.stringify({
+      exchangeFolders: ['Review'],
       background: true,
       localPackages: true,
       sharing: true,
@@ -233,6 +234,24 @@ try {
     await frame.getByText('Review notes.md', { exact: false }).first().waitFor({ timeout: 10000 })
     await sleep(900)
     await shot(next, 'documents')
+    if (gateway) {
+      const directory = join(root, 'Profiles', 'Work', 'Exchange', 'Review')
+      mkdirSync(join(directory, 'sub'), { recursive: true })
+      writeFileSync(join(directory, 'sub', 'excluded.md'), 'fixture')
+      writeFileSync(join(directory, 'secrets.md'), 'fixture')
+      writeFileSync(join(directory, 'agenda.md'), '# Agenda for tomorrow')
+      await frame.getByRole('button', { name: 'Import folder' }).first().click({ timeout: 5000 })
+      await frame.getByRole('button', { name: 'Choose folder' }).click({ timeout: 3500 })
+      await next
+        .locator('.workReview button')
+        .filter({ hasText: /Exchange/ })
+        .click({ timeout: 4800 })
+      await frame.getByText('agenda.md', { exact: false }).first().waitFor({ timeout: 5000 })
+      assert.doesNotMatch(await frame.locator('body').innerText(), /secrets\.md|excluded\.md/)
+      await shot(next, 'folder')
+      await frame.getByRole('button', { name: /Import selection/ }).click()
+      await frame.getByText('Agenda for tomorrow', { exact: false }).first().waitFor({ timeout: 8000 })
+    }
     await next.reload()
     await frame.getByText('Review notes.md', { exact: false }).first().waitFor({ timeout: 10000 })
     await next.close()

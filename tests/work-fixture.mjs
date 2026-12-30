@@ -101,7 +101,8 @@ export async function browserWork(root, options = {}) {
       hostCall,
       state: () => call('snapshot'),
       click: (name) => page.getByRole('button', { name, exact: true }).first().click(),
-      shot: (name) => page.screenshot({ path: join('.local/w4', name + '.png') }),
+      shot: (name) =>
+        page.screenshot({ animations: 'disabled', path: join('.local/w4', name + '.png') }),
     }
   } catch (e) {
     await close()

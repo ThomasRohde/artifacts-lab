@@ -1,4 +1,5 @@
 import { protectWork, version } from './upgrade'
+import { Exchange } from './folders'
 import { workServers } from './connectors'
 import { migration } from './migration'
 import { Reads } from '../src/gateway/reads'
@@ -27,6 +28,8 @@ type View = { owner: string; abort: AbortController; ctx: Caller; last: number }
 export async function platform(root: string, emit: Emit, availableTab: () => string | undefined) {
   const config = process.env.ARTIFACTS_LAB_WORK_POLICY
   const document = config ? JSON.parse(readFileSync(config, 'utf8')) : undefined
+  const folders = document?.exchangeFolders
+  if (document) delete document.exchangeFolders
   const mcpInput = document?.connectors
   if (document) delete document.connectors
   const codex = document?.codex
@@ -82,6 +85,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       .parse(codex)
     policy.providers.push('codex')
   }
+  const exchange = new Exchange(policy.storage, folders)
   const managed = workServers(mcpInput, policy)
   await protectWork(policy.storage)
   const db = new Registry(policy),
@@ -120,6 +124,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       name: 'Browser documents',
       ids: [
         'files.pick',
+        ...(exchange.folders.length ? ['files.folder.pick', 'files.list'] : []),
         'files.read',
         'files.save',
         'files.release',
@@ -127,20 +132,56 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
         'documents.generate',
       ],
       plan: () => ({ once: true, noYolo: true }),
-      execute: ({ caller, contract, input }) => {
+      execute: async ({ caller, contract, input }) => {
         const found = [...views].find(
           ([, v]) => v.ctx.windowId === caller.windowId && v.ctx.target === 'installed',
         )
-        if (!found || caller.target !== 'installed' || input.folder || documents.size >= 12)
+        if (!found || caller.target !== 'installed' || documents.size >= 12)
           throw Error('Use an open Work app and choose a single file.')
         if (
-          (contract.id === 'files.pick' || contract.id === 'files.save') &&
+          (contract.id === 'files.pick' ||
+            contract.id === 'files.folder.pick' ||
+            contract.id === 'files.save') &&
           (!caller.focused() || !caller.activated?.())
         )
           throw Error('Choose a file using the button in the open app.')
         const [view, { owner }] = found,
           ticket = randomUUID()
         caller.signal.throwIfAborted()
+        if (contract.id === 'files.folder.pick') {
+          const name = db.require('project', caller.appId).installed!.manifest.name
+          const choice = await review(
+            'Share a folder with ' + name + '?',
+            'This app can read supported top-level documents in the chosen folder until this tab closes. It can save their contents. Only share a folder prepared for this purpose. Subfolders, linked files and files over 2.9 MB are excluded.',
+            ['Cancel', ...exchange.folders],
+            caller.signal,
+          )
+          caller.signal.throwIfAborted()
+          if (!views.has(view)) return null
+          return exchange.pick(view, choice - 1)
+        }
+        if (contract.id === 'files.list')
+          return exchange.list(view, { folder: input.folder, offset: input.offset, limit: input.limit })
+        if (exchange.has(view, input.handle)) {
+          if (contract.id === 'files.release') {
+            exchange.release(view, input.handle)
+            return null
+          }
+          const { name, bytes } = exchange.read(view, input.handle)
+          if (contract.id === 'files.read') {
+            if (input.encoding === 'base64') return bytes.toString('base64')
+            if (bytes.length > 1000000 || !/[.](txt|md|json|csv)$/i.test(name))
+              throw Error('Use document extraction or request base64.')
+            return bytes.toString('utf8')
+          }
+          if (contract.id !== 'documents.extract') throw Error('Unsupported request.')
+          input = {
+            base64: bytes.toString('base64'),
+            name,
+            format: name.split('.').pop()!.toLowerCase(),
+            page: input.page,
+          }
+        }
         return new Promise((ok, fail) => {
           const cancel = () => {
             documents.delete(ticket)
@@ -279,6 +320,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
   function dispose(id: string) {
     const v = views.get(id)
     views.delete(id)
+    exchange.close(id)
     v?.abort.abort()
     tests.get(id)?.('Browser disconnected.')
   }

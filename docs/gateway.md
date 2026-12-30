@@ -1,5 +1,7 @@
 # Connect your first client
 
+> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+
 Choose the profile in the title bar first. In **Library → Examples**, install a copy of **Build Journal** or **Developer Pulse**. Open **Connections → Gateway**, choose that app and select **Connect a client**. This works independently of the agent used to create the app.
 
 1. Choose **Command line**, **AI assistant**, **Local HTTP** or a supported repository connection. Use a separate registration for each consumer. The suggested agents come from local discovery. A detected program may still require sign-in, authorization or workspace approval.

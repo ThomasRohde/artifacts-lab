@@ -1,4 +1,6 @@
 # Security and privacy
+> Browser Work has a separate [local server threat model and IT review](docs/work-it.md). Desktop permissions do not extend to Work.
+
 
 ## Report a security problem
 

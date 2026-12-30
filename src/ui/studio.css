@@ -258,7 +258,7 @@
 .disclosure[aria-expanded='false'] svg {
   transform: rotate(-90deg);
 }
-.disclosure small {
+button.disclosure small {
   font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -1,31 +1,40 @@
 # Artifacts Lab
 
-Build a Windows app by describing it. Try it in Studio, install it with its own window and Start shortcut, then let other apps use the pieces you choose to share.
+Build an app by describing it, edit it in Studio and keep the source. Desktop and Work use the same SDK 2 packages. Each edition has its own library and connections.
 
-[Download for Windows x64](https://github.com/ThomasRohde/artifacts-lab/releases/download/v3.1.1/Artifacts-Lab-3.1.1-Setup-x64.exe) · [npm](https://www.npmjs.com/package/artifacts-lab) · [Release notes and checksums](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.1) · [Upgrade from 1.x](docs/migration.md) · [Example apps](docs/applications.md) · [SDK v2](docs/sdk.md) · [MIT licence](LICENSE)
+| | Desktop · Personal | Work · Browser |
+| --- | --- | --- |
+| Start | [Windows x64 installer](https://github.com/ThomasRohde/artifacts-lab/releases) | `npx artifacts-lab` once 4.x is available in your registry |
+| Requirements | Windows x64 | Windows, Node.js 24+, npm, existing Chrome or Edge |
+| App windows | Windows shortcuts, tray, native windows | Browser tabs, bookmarks, live local server |
+| Studio | Codex, Claude Code, Copilot, Antigravity | Local editor and preview. Copilot or Codex with explicit policy and separate sign-in |
+| Files | Approved native files and folders | Selected documents, downloads and approved exchange folders |
+| Background | Runs while Lab is open or in the tray | Runs while the terminal server is running |
+| Native operations | PC Access, devices, Windows audio, UAC | Disabled. No elevated or arbitrary native execution |
+| Integration | Gateway, local API, MCP, repository hooks | Gateway via JavaScript, named pipe, CLI, MCP and policy-approved hooks |
+| Updates | Signed checksums through GitHub Releases | Configured npm registry, no GitHub runtime dependency |
 
-![The compact Library with four installed apps and a prompt for the next one](docs/images/library-2.png)
+## Work in a browser
 
-## Install on Windows
-
-Run the [3.1.1 installer](https://github.com/ThomasRohde/artifacts-lab/releases/download/v3.1.1/Artifacts-Lab-3.1.1-Setup-x64.exe), choose **Install**, then **Open Lab**. No Node installation is needed. The updater verifies a signed checksum. The installer has no Windows Authenticode certificate. For a terminal launch with **64-bit Node.js 22 or later** and npm, run one of these commands on Windows x64.
+Until your registry offers 4.x, use the source instructions below. The unversioned command launches the version tagged latest, which can still be the native Windows 3.x launcher. Use an explicit 4.x version when your environment prohibits native packages.
 
 ```powershell
-npx artifacts-lab                       # Personal by default
-npx artifacts-lab --profile work
-npx artifacts-lab --profile personal
-npx artifacts-lab@3.1.1 --profile work
+npx artifacts-lab@4.0.0
+npx artifacts-lab@4 --no-open --port 4210
+npx --offline artifacts-lab@4
 ```
 
-npm resolves [artifacts-lab](https://www.npmjs.com/package/artifacts-lab) and [@trohde/artifacts-lab-win32-x64](https://www.npmjs.com/package/@trohde/artifacts-lab-win32-x64) at the same exact version from your configured registry. The Windows package includes the entire desktop, about 140 MB compressed. Installation works with lifecycle scripts disabled and requires no GitHub connection. Start shortcuts and profile data live outside the npm cache.
+Enter the number shown by the browser in the terminal you started. Open **Library → Examples** to try Developer Pulse or Document Intelligence without a provider. New apps open in separate tabs. Use **Open in Studio** to edit the source. Close tabs freely. Press **Ctrl+C** in the terminal to stop Work. After stopping, use `npx artifacts-lab@latest` for updates once 4.x is latest.
 
-For an npm update, quit the profile from the tray and use `npx artifacts-lab@latest --profile work` or `--profile personal`. Your registry controls what is available. You can reopen a cached installation with `npx --offline artifacts-lab --profile work` or use the **Artifacts Lab · Work (npm)** Start shortcut. See [enterprise deployment, offline prerequisites and troubleshooting](docs/enterprise.md).
+Read [Work setup and troubleshooting](docs/work.md), [the IT review](docs/work-it.md) and [the edition decision and test ledger](docs/editions.md). The [3.x npm launcher](docs/enterprise.md) remains available with `npx artifacts-lab@3`. Switching versions does not move your data. In Work use **Settings** to review previous Work app source.
 
-**Moving from 1.x?** Back up your library and read the [migration guide](docs/migration.md) before running setup. Apps from 1.x need a manual installation and conversion.
+## Desktop on Windows
 
-**Updating Lab?** SDK 2 apps keep working. Choose **Settings → Check for updates → Update & restart**. On older builds, accept **2.3.2** first, then check again for **3.1**. On **2.0.0**, choose **Download update → Quit & open setup → Update → Open Lab**. You can also run the [3.1 installer](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.1) directly after quitting Lab.
+Install **Artifacts Lab** from [GitHub Releases](https://github.com/ThomasRohde/artifacts-lab/releases). Desktop opens Personal directly. No Node installation is needed. The updater verifies the publisher signature over the installer checksum. The installer does not have an Authenticode certificate.
 
-When you open an older app from Library or Start, Lab checks it on this PC. Choose **Update & open** if offered to keep using your app with the same data and settings. Choose **Preview first** to try it in Studio. Apps that need a new connection or a manual change offer **Review in Studio**.
+Choose **Settings → Check for updates → Update & restart**. The intended path from 3.1.1 goes through the Windows-only 3.1.2 bridge before 4.0. Each step requires your update decision. Keep the 3.x runtime and the recovery copy until you have checked your library. See [migration from 1.x](docs/migration.md) for early installations.
+
+![Desktop library](docs/images/library-2.png)
 
 ## Find out what's slowing Windows down
 
@@ -43,7 +52,7 @@ Open **Library → Examples → Developer Pulse**. Try the practice workspace wi
 
 ![Developer Pulse in practice mode with fictional repositories and a timeline of tool calls](docs/images/developer-pulse-practice.png)
 
-The **Gateway** lets each installed app offer selected queries, actions, events and resources to other apps and tools. Choose **Connections → Gateway** to approve a client. Give a command-line client just the summary, then try this in PowerShell.
+The **Gateway** lets each installed app offer selected queries, actions, events and resources to other apps and tools. Choose **Connections → Gateway** to approve a client. Give a command-line client just the summary, then try this in PowerShell on Desktop. Work uses a [different client](docs/work.md).
 
 ```powershell
 $lab = Join-Path $env:LOCALAPPDATA 'Artifacts Lab\Profiles\Personal\Gateway\LabGateway.exe'
@@ -60,8 +69,8 @@ Select a warning beside an app in the Library or in its title bar. [Activity](do
 
 1. Open Lab and press **F1** for the narrated, offline guide. It includes practice exercises, captions, searchable transcripts and remembered progress.
 2. In **Library**, use **Import an app** next to Search. Try [Daybreak](examples/v2/Daybreak.artifact.json), a coffee journal. The editor builds the source on this PC. Record a brew in the preview.
-3. Choose **Install**, review the requested access and confirm. Open Daybreak from Start. The installed notebook starts empty. Save a brew and reposition the window. Quit Lab from the system tray and reopen Daybreak to see both again.
-4. To change it, press **Ctrl+E** in the running app. Studio opens with a separate preview. Changes stay there until you install an update.
+3. Choose **Install**, review the requested access and confirm. Open Daybreak from Start or the Work Library. The installed notebook starts empty. Save a brew and reposition the window. On Desktop, quit Lab from the system tray and reopen Daybreak to check the saved position.
+4. To change it, press **Ctrl+E** in the Desktop app or choose **Open in Studio** in the browser. Studio opens with a separate preview. Changes stay there until you install an update.
 
 You can run local examples without an AI account. For conversational development, sign in with a supported local client, open **Connections** and refresh. Choose the agent and model beside the prompt. For example, try this request.
 
@@ -87,23 +96,21 @@ To see how apps work together, try [Morning Brief and Personal Dashboard](docs/a
 
 ## Run from source
 
-Use a Windows x64 development machine, Git, PowerShell and Node.js with npm. The tested toolchain is Node 25.9.0 and npm 11.21.3. Source builds use a separate development library and Windows identity by default. To start fresh and intercept notifications inside Lab, use a temporary test root. Personal can still discover installed clients. Use a separate Windows test account to isolate those too.
-
 ```powershell
-npm ci
-npm run build
-npm run apps
-$env:ARTIFACTS_LAB_TEST_ROOT = Join-Path ([IO.Path]::GetTempPath()) ("ArtifactsLab-test-review-" + [guid]::NewGuid().ToString("N"))
+git clone https://github.com/ThomasRohde/artifacts-lab.git
+cd artifacts-lab
 npm start
 ```
 
-Keep the same environment variable to reopen that library. The importable application packages are in `release\Applications`. The [installation guide](docs/packaging.md) also covers a portable copy, the per-user installer and offline npx testing. For normal installations, quitting a window leaves the profile running in the tray. Use **Quit** to stop its apps and automations.
+On this development branch, `npm start` bootstraps the locked Work development dependencies under `work/` with optional packages and lifecycle scripts disabled. It rebuilds when inputs change. To install explicitly, run `npm ci --prefix work --ignore-scripts --omit=optional` and `npm run build:work`. Use `npm run dev:work` to launch. These development tools are separate from the prebuilt npm product.
+
+For Desktop and the complete test suite use Windows x64 with the Windows packaging prerequisites. Run `npm ci`, `npm run build:desktop` and `npm run dev:desktop`. Set `ARTIFACTS_LAB_TEST_ROOT` to a new temporary directory named `ArtifactsLab-test-<unique suffix>` before starting an isolated Desktop fixture. Use `ARTIFACTS_LAB_WORK_HOME` for Work. Run `npm run test:desktop` and, after building Work, `npm run test:work`. Use `npm run apps` to generate importable examples.
 
 ## Learn more
 
 | Task | Read |
 | --- | --- |
-| Use Windows programs and scripts | [PC Access](docs/pc-access.md), [Tune my PC](docs/tune-my-pc.md), [Work controls](docs/profiles.md#native-code-in-work) |
+| Use Windows programs and scripts | [PC Access](docs/pc-access.md), [Tune my PC](docs/tune-my-pc.md), [Work controls](docs/work-it.md) |
 | Give an app a local API or a Codex feed | [Programmable apps](docs/programmable-apps.md), [Gateway](docs/gateway.md), [Developer Pulse](docs/developer-pulse.md) |
 | Connect an account, choose a model, understand the bill | [Agents and AI](docs/providers.md) and [services](docs/services.md) |
 | Approve an operation or manage a Work profile | [Profiles and permissions](docs/profiles.md) and [security](SECURITY.md) |
@@ -115,6 +122,6 @@ Keep the same environment variable to reopen that library. The importable applic
 
 ## Privacy and licence
 
-Lab needs no Lab account or hosted backend. Personal and Work have separate libraries. Lab telemetry is off. Ordinary project data, conversations and backups are local and readable by the Windows user. Explicit API secrets use Windows protection. Approved external connections, model requests and GitHub update checks can contact their respective providers. Provider terms, costs and retention apply.
+Lab needs no Lab account or hosted backend. Personal and Work have separate libraries. Lab telemetry is off. Ordinary project data, conversations and backups are local and readable by the Windows user. Desktop protects saved API keys with Windows. Work has no persistent Lab BYOK store. Approved external connections, model requests and GitHub update checks can contact their respective providers. Provider terms, costs and retention apply.
 
 Artifacts Lab uses the [MIT licence](LICENSE). Third-party software, the [offline model](models/NOTICE.md) and connected services have their own terms.

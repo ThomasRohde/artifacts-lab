@@ -1,5 +1,7 @@
 # PC Access for SDK 2
 
+> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+
 An app can package a small Windows program alongside its UI. Lab reviews each request in a trusted window, starts an approved program and reports its progress. The same facility powers [Tune my PC](tune-my-pc.md), [Process Lens](../apps/processes) and [Toolbox](../apps/toolbox). No new SDK version or migration is required.
 
 ## Try it in Studio

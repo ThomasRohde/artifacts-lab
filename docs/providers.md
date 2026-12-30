@@ -1,5 +1,7 @@
 # Agents, models, entitlements and charges
 
+> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+
 Choose **who builds the app** in the Library or Studio composer. Choose **which AI the app may use** in Settings or App settings. Both need a profile, an agent or orchestrator, a model provider and model, an authentication identity and a billing source. Verify the whole line before sending. A sign-in for building does not establish a right to use an installed app for inference.
 
 ## Development support

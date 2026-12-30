@@ -1,5 +1,7 @@
 # Personal and Work
 
+> These instructions describe the 3.x Windows distribution. For 4.x use [Work setup](work.md) and [the new release procedure](release-4.0.0.md).
+
 The upper-right profile picker starts or focuses the selected profile in a separate process. Check the profile, account and billing label before sending anything. A switch pauses the departing Studio queue. A previously authorized turn can finish there. Open applications and automations continue in their original profile. Switching back does not silently drain a paused queue. Use **Quit** to stop that profile.
 
 Each profile owns a separate instance lock, shell state, SQLite registry, application stores, search indexes, publications, service accounts, credentials, permissions, conversations, sessions, queues, attachments, logs, checkpoints, backups and background runner. Shortcuts include the profile and app ID. No data moves on switch. The installer and local npm launcher share a profile only when they use the same Windows account, profile and root.

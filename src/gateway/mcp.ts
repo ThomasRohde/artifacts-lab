@@ -25,7 +25,7 @@ export function mcpChannel(
   send: (value: unknown) => void,
 ) {
   const server = new Server(
-    { name: 'artifacts-lab', version: '3.1.1' },
+    { name: 'artifacts-lab', version: '4.0.0' },
     {
       capabilities: { tools: { listChanged: true }, resources: { listChanged: true, subscribe: true } },
     },
