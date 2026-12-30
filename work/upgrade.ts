@@ -6,7 +6,7 @@ import { snapshotProfile } from '../src/core/profile-upgrade'
 export const version: string = JSON.parse(readFileSync(join(__dirname, 'package.json'), 'utf8')).version
 function parts(raw: string) {
   const match = /^([4-9]\d*|[1-9]\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(raw)
-  if (!match) throw Error('Check the Work version and data folder before starting.')
+  if (!match) throw Error('Check the Lab version and data folder before starting.')
   return [...match.slice(1, 4).map(Number), Number(match[4] ?? Infinity)]
 }
 // Executed by the sole owner of the workspace lock before any schema change.
@@ -21,9 +21,9 @@ export async function protectWork(storage: string) {
     const i = prior.findIndex((v, i) => v !== current[i])
     if (i < 0 || prior[i] > current[i])
       throw Error(
-        'This Work library requires ' +
+        'This library requires ' +
           known +
-          ' or newer. Use the matching version or restore a backup to a separate Work folder.',
+          ' or newer. Use the matching version or restore a backup to a separate folder.',
       )
   }
   if (existsSync(join(storage, 'library.sqlite'))) {

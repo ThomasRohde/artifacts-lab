@@ -3,12 +3,12 @@ import { createServer } from 'node:http'
 import { createServer as pipe, connect } from 'node:net'
 import { readFileSync, mkdirSync, realpathSync, writeFileSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { spawn } from 'node:child_process'
+import { browserLaunch } from './launch'
 import { join, resolve } from 'node:path'
 import { randomBytes, randomInt, createHash } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { platform } from './platform'
-import { cleanEnv, redact } from '../src/agents/process'
+import { redact } from '../src/agents/process'
 
 import { version } from './upgrade'
 const opts = process.argv.slice(2)
@@ -21,31 +21,19 @@ function option(name: string) {
   if (!opts[i + 1]) throw Error('Missing ' + name + ' value')
   return opts.splice(i, 2)[1]
 }
-function browser(url: string) {
-  if (opts.includes('--no-open')) return
-  if (process.platform === 'win32' && process.env.SystemRoot) {
-    const child = spawn(
-      join(process.env.SystemRoot, 'System32', 'rundll32.exe'),
-      ['url.dll,FileProtocolHandler', url],
-      { windowsHide: true, stdio: 'ignore', env: cleanEnv() },
-    )
-    child.on('error', () => console.error('Open the address above in your browser.'))
-    child.unref()
-  }
-}
 const token = () => randomBytes(32).toString('base64url')
 async function start() {
   if (opts.includes('--version')) return console.log(version)
   if (opts.includes('--help'))
     return console.log(
-      'Artifacts Lab Work ' +
+      'Artifacts Lab ' +
         version +
-        '\nUsage: npx artifacts-lab [--no-open] [--port 4210] [--profile work]\nWork runs in your browser. For Personal, install Artifacts Lab Desktop from GitHub Releases.\nGateway: apps | gateway status | capabilities <app> | query <app> <name> | invoke <app> <name> --stdin | emit <app> <name> --stdin | subscribe <app> <name> | mcp --stdio. Use --client <id> and a scoped session key.\nUse Ctrl+C to stop the server. Closing a tab leaves it running.',
+        '\nUsage: npx artifacts-lab [--no-open] [--port 4210]\nOpens the Library in your default browser. Choose Use my Copilot CLI to build with GitHub Copilot.\nVersion 3 launched the Windows app. For native Windows features, install Artifacts Lab Desktop from GitHub Releases.\nGateway: apps | gateway status | capabilities <app> | query <app> <name> | invoke <app> <name> --stdin | emit <app> <name> --stdin | subscribe <app> <name> | mcp --stdio. Use --client <id> and a scoped session key.\nUse Ctrl+C to stop the server. Closing a tab leaves it running.',
     )
   const profile = option('--profile')?.toLowerCase()
-  if (profile && profile !== 'work')
+  if (profile && profile !== 'work' && profile !== 'browser')
     throw Error(
-      'For Personal, open Artifacts Lab Desktop. Install it from https://github.com/ThomasRohde/artifacts-lab/releases. Work was not started.',
+      'For Personal, open Artifacts Lab Desktop. Install it from https://github.com/ThomasRohde/artifacts-lab/releases. The browser version was not started.',
     )
   if (
     [
@@ -84,13 +72,13 @@ async function start() {
     existsSync(legacy) &&
     (root + '\\').toLowerCase().startsWith((realpathSync.native(legacy) + '\\').toLowerCase())
   )
-    throw Error('Choose a Work data folder outside Desktop.')
+    throw Error('Choose a library folder outside Desktop.')
   for (const directory of [join(root, 'Profiles'), join(root, 'Profiles', 'Work')]) {
     if (
       existsSync(directory) &&
       realpathSync.native(directory).toLowerCase() !== directory.toLowerCase()
     )
-      throw Error('Work data folders must not be directory links.')
+      throw Error('Library folders must not be directory links.')
   }
   checkProfilePaths(root, 'Work')
   const name = createHash('sha256')
@@ -99,10 +87,21 @@ async function start() {
     .slice(0, 32)
   const socket =
     process.platform === 'win32' ? '\\\\.\\pipe\\ArtifactsLabWork-' + name : join(root, 'work.sock')
-  let port = 0
+  let port = 0,
+    lastOpen = 0
+  const launch = browserLaunch()
+  const auto = !opts.includes('--no-open')
   const lock = pipe((c) => {
     c.on('error', () => {})
-    c.end(version + ' ' + port)
+    c.setTimeout(1500, () => c.destroy())
+    c.once('data', (request) => {
+      // The owner opens its own browser. The pipe never hands a session to a caller.
+      if (port && String(request) === 'open ' + version && Date.now() - lastOpen > 1000) {
+        lastOpen = Date.now()
+        launch.open('http://127.0.0.1:' + port)
+      }
+      c.end(version + ' ' + port)
+    })
   })
   const owner = await new Promise<boolean>((ok, fail) => {
     lock.once('error', (e: NodeJS.ErrnoException) => (e.code === 'EADDRINUSE' ? ok(false) : fail(e)))
@@ -113,6 +112,7 @@ async function start() {
       const info = await new Promise<string>((ok, fail) => {
         const s = connect(socket)
         s.on('error', fail)
+        s.write((auto ? 'open ' : 'status ') + version)
         s.setTimeout(1500, () => s.destroy(Error('Server unavailable')))
         s.once('data', (d) => {
           s.destroy()
@@ -121,11 +121,10 @@ async function start() {
       })
       const [v, p] = info.split(' ')
       if (v !== version)
-        throw Error('Stop the previous Work server with Ctrl+C before starting this version.')
+        throw Error('Stop the previous Lab server with Ctrl+C before starting this version.')
       if (/^[1-9]\d{0,4}$/.test(p) && +p <= 65535) {
         const url = 'http://127.0.0.1:' + p
-        console.log('Work is already running. Pair in the original terminal.\n' + url)
-        browser(url)
+        console.log('Artifacts Lab is already running.\n' + url)
         return
       }
       await new Promise((r) => setTimeout(r, 150))
@@ -158,7 +157,7 @@ async function start() {
     budget = 0
   const reset = setInterval(() => (budget = 0), 1000)
   const shell =
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Artifacts Lab · Work</title><link rel="stylesheet" href="/shell.css"></head><body style="margin:0"><div id="app"></div><script src="/shell.js"></script></body></html>'
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Artifacts Lab</title><link rel="stylesheet" href="/shell.css"></head><body style="margin:0"><div id="app"></div><script src="/shell.js"></script></body></html>'
   const frame =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="/design.css"></head><body style="margin:0"><div id="root"></div><script src="/channel.js"></script></body></html>'
   const server = createServer(
@@ -179,13 +178,15 @@ async function start() {
         'camera=(), microphone=(), geolocation=(), usb=(), bluetooth=()' +
           (guest ? ', display-capture=()' : ''),
       )
+      // Let local forms dispatch submit and validation events. The response's
+      // form-action 'none' still forbids every network destination.
       res.setHeader(
         'Content-Security-Policy',
         "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data: blob: " +
           (guide ? "'self'" : '') +
           '; font-src data:; ' +
           (guest
-            ? "sandbox allow-scripts; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; connect-src 'none'"
+            ? "sandbox allow-scripts allow-forms; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; connect-src 'none'"
             : "script-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; frame-ancestors 'none'"),
       )
       try {
@@ -222,6 +223,27 @@ async function start() {
           res.setHeader('Content-Type', path.endsWith('js') ? 'text/javascript' : 'text/css')
           return res.end(readFileSync(join(__dirname, 'public', path.slice(1))))
         }
+        // The launcher page is a local file, never a site allowed to call the JSON API.
+        if (path === '/open' && req.method === 'POST') {
+          if (
+            req.headers.origin !== 'null' ||
+            req.headers['sec-fetch-mode'] !== 'navigate' ||
+            req.headers['sec-fetch-dest'] !== 'document' ||
+            req.headers['content-type'] !== 'application/x-www-form-urlencoded' ||
+            req.headers['content-length'] !== '49'
+          )
+            return send(403, { error: 'Invalid browser launch' })
+          let body = ''
+          for await (const part of req) body += part
+          if (!launch.consume(body))
+            return send(410, { error: 'This launch expired. Run npx artifacts-lab again.' })
+          const id = token()
+          challenges.set(id, { code: '', until: Date.now() + 30000, approved: true })
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          return res.end(
+            shell.replace('</head>', '<meta name="work-launch" content="' + id + '"></head>'),
+          )
+        }
         if (
           req.method !== 'POST' ||
           req.headers.origin !== origin ||
@@ -237,7 +259,10 @@ async function start() {
         for await (const part of req) parts.push(part)
         const data = JSON.parse(Buffer.concat(parts).toString())
         if (path === '/pair') {
-          if (challenges.size >= 12) return send(429, { error: 'Wait for pairing to expire' })
+          if (challenges.size >= 12)
+            return send(429, {
+              error: 'Too many open tabs. Close unused tabs and try again in 90 seconds.',
+            })
           const id = token(),
             code = String(randomInt(10000000, 100000000))
           challenges.set(id, { code, until: Date.now() + 90000, approved: false })
@@ -256,7 +281,7 @@ async function start() {
         const auth = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1] || ''
         const session = sessions.get(auth)
         if (!session || session.until <= Date.now())
-          return send(401, { error: 'Pair this browser with the Work terminal.' })
+          return send(401, { error: 'Reconnect this browser to Lab.' })
         const tab = String(req.headers['x-lab-tab'] || '')
         if (!/^[a-f0-9-]{36}$/.test(tab)) return send(403, { error: 'Missing tab identity' })
         if (!session.tabs.has(tab)) {
@@ -292,7 +317,7 @@ async function start() {
         }
         if (path !== '/call' || typeof data.key !== 'string') return send(404, {})
         const value = await app.call(owner, data.key, data.value)
-        if (!sessions.has(auth)) return send(401, { error: 'Pairing revoked' })
+        if (!sessions.has(auth)) return send(401, { error: 'This browser has been disconnected.' })
         send(200, { value })
       } catch (e) {
         if (!res.headersSent) send(400, { error: redact(e) })
@@ -326,33 +351,39 @@ async function start() {
   writeFileSync(portPath, String(port), { mode: 0o600 })
   origin = 'http://127.0.0.1:' + port
   console.log(
-    'Artifacts Lab Work ' +
+    'Artifacts Lab ' +
       version +
       '\n\n' +
       origin +
-      '\nEnter the pairing number shown in your browser. Type revoke to disconnect browsers. Ctrl+C stops Work.',
+      (auto
+        ? '\nType open to reopen the Library.'
+        : '\nOpen the address above and type the number shown in your browser here.') +
+      ' Type revoke to disconnect browsers. Ctrl+C stops Lab.',
   )
   const terminal = createInterface({ input: process.stdin, terminal: false })
   terminal.on('line', (line) => {
     if (line.trim() === 'stop') return stop()
+    if (line.trim() === 'open') return open()
     if (line.trim() === 'revoke') {
+      launch.clear()
       challenges.clear()
       for (const id of sessions.keys()) revoke(id)
       console.log('Browser sessions revoked.')
       return
     }
     for (const c of challenges.values())
-      if (c.until > Date.now() && c.code === line.replace(/\s/g, '')) {
+      if (c.code && c.until > Date.now() && c.code === line.replace(/\s/g, '')) {
         c.approved = true
         console.log('Browser approved.')
         return
       }
-    console.log('No active pairing matches.')
+    console.log('Type open to open the Library, or enter the current number from your browser.')
   })
   let stopping = false
   const stop = () => {
     if (stopping) return
     stopping = true
+    launch.clear()
     clearInterval(heartbeat)
     clearInterval(reset)
     server.close()
@@ -366,7 +397,11 @@ async function start() {
   })
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
-  browser(origin)
+  function open() {
+    if (!launch.open(origin))
+      console.log('Open the address above in your browser and follow the instructions.')
+  }
+  if (auto) open()
 }
 start().catch((e) => {
   console.error(

@@ -1,6 +1,6 @@
 # PC Access for SDK 2
 
-> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+> This guide describes Desktop unless stated otherwise. See [the browser guide](browser.md) and [optional integrations](browser-integrations.md).
 
 An app can package a small Windows program alongside its UI. Lab reviews each request in a trusted window, starts an approved program and reports its progress. The same facility powers [Tune my PC](tune-my-pc.md), [Process Lens](../apps/processes) and [Toolbox](../apps/toolbox). No new SDK version or migration is required.
 
@@ -157,4 +157,4 @@ $lab = Join-Path $env:LOCALAPPDATA 'Artifacts Lab\Profiles\Personal\Gateway\LabG
 
 Review the client name, app and program in Lab. A successful response contains only `volumes`, `capacity` and `available` (bytes for sizes). To stop access, revoke the client. Disable PC Access in the app's permissions to stop native work and clear its PC approvals.
 
-Work starts disabled and requires a [machine policy](profiles.md#native-code-in-work) pinning the program, app and build. See the [security model](../SECURITY.md) for what profile separation can guarantee.
+PC Access is available on Desktop. The browser host cannot run these operations. See the [security model](../SECURITY.md) for what profile separation can guarantee.

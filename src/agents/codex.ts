@@ -10,7 +10,7 @@ import {
   codexCatalog,
   type CodexTool,
 } from './codex-services'
-const clientInfo = { name: 'artifacts_lab', title: 'Artifacts Lab', version: '4.0.0' }
+const clientInfo = { name: 'artifacts_lab', title: 'Artifacts Lab', version: '4.0.1' }
 const disabled = [
   'apps',
   'plugins',
@@ -92,7 +92,7 @@ export async function inspectCodex(
   try {
     const [servers, list] = await Promise.all([inventory(p), p.request('model/list', {})])
     if (policy?.profile === 'Work' && servers.length)
-      throw Error('Turn off external tool servers in the dedicated Work agent.')
+      throw Error('Turn off external tool servers in the separate Codex connection.')
     exclude = servers.map((s) => s.name).filter((k) => /^[\w-]+$/.test(k))
     report?.(codexCatalog(servers, owner))
     const models = list.data

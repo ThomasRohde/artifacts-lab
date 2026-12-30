@@ -139,19 +139,19 @@ async function run(argv, root = __dirname) {
   const [op, app, name, ...rest] = args.filter(
     (a) => !['--json', '--stdin', '--stdio', '--quiet'].includes(a),
   )
-  if (!commands.includes(op) || rest.length) throw Error('Use --help for Work Gateway commands.')
+  if (!commands.includes(op) || rest.length) throw Error('Use --help for Gateway commands.')
   const type = op === 'mcp' ? 'mcp' : op === 'hook' ? 'repository' : 'cli'
   const key = process.env.ARTIFACTS_LAB_WORK_KEY
   if (!key || !/^[A-Za-z0-9_-]{43}$/.test(key))
-    throw Error('Supply this client’s session key using your approved credential manager.')
+    throw Error('Supply this client’s session key using your credential manager.')
   const secret = Buffer.from(key, 'base64url')
   const clients = JSON.parse(readFileSync(join(root, 'work-clients.json'), 'utf8'))
   const match = clients.filter(
     (c) => c.type === type && c.identity === digest(secret) && (!id || c.id === id),
   )
-  if (match.length !== 1) throw Error('Review your Work client under Connections → Gateway.')
+  if (match.length !== 1) throw Error('Review your client under Connections → Gateway.')
   const c = match[0]
-  if (!/^LabWork-[0-9a-f]{32}$/.test(c.pipe)) throw Error('Invalid Work endpoint.')
+  if (!/^LabWork-[0-9a-f]{32}$/.test(c.pipe)) throw Error('Invalid Gateway endpoint.')
   let q
   if (silent)
     q = {
@@ -180,7 +180,7 @@ async function run(argv, root = __dirname) {
         .update(s + '|' + basis)
         .digest()
     if (!timingSafeEqual(mac('server'), Buffer.from(proof, 'base64')))
-      throw Error('Could not verify Work.')
+      throw Error('Could not verify the local Gateway.')
     s.write(mac('client').toString('base64') + '\n')
     if (!silent) s.setTimeout(op === 'mcp' || op === 'subscribe' ? 0 : 65000)
     if (op === 'mcp') {
@@ -197,7 +197,7 @@ async function run(argv, root = __dirname) {
       finished = true
       if (op !== 'subscribe' && op !== 'mcp') break
     }
-    if (!finished) throw Error('Work did not accept this client. Check its permissions and try again.')
+    if (!finished) throw Error('Lab did not accept this client. Check its permissions and try again.')
   } finally {
     s.destroy()
     lines.close()
@@ -210,7 +210,7 @@ function main(args, root) {
     timeout.unref()
   }
   run(args, root).catch((e) => {
-    if (!hook) console.error(e.code ? 'Start Work and verify this client in Connections.' : e.message)
+    if (!hook) console.error(e.code ? 'Start Lab and verify this client in Connections.' : e.message)
     process.exitCode = hook ? 0 : 1
   })
 }

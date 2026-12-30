@@ -22,7 +22,7 @@ Retire a previous-generation schedule from **Settings → Previous schedules**. 
 
 ## When Lab sends an alert
 
-Enable **Settings → Windows notifications** to receive new alerts and permitted app notifications. Windows controls actual delivery. Installed Personal uses the Lab registration. Work and portable sessions use the matching tray. The Work alert omits the app name. Alerts open the profile where they originated. Old events never replay as a backlog. Lab coalesces simultaneous issues and limits its issue alerts to three a minute, at least five seconds apart. All current issues remain available in Activity.
+Enable **Settings → Windows notifications** to receive new alerts and permitted app notifications. Windows controls actual delivery. Installed Personal uses the Lab registration. Portable sessions use the matching tray. In the browser, check Activity in the Library. Alerts open the profile where they originated. Old events never replay as a backlog. Lab coalesces simultaneous issues and limits its issue alerts to three a minute, at least five seconds apart. All current issues remain available in Activity.
 
 Routine monitoring uses the app’s next authorized check. Three consecutive transient misses, each within ten minutes of the previous one, raise a warning. A successful check resets the streak. A background probe without an existing grant never opens a prompt. Lab does not automatically retry writes, requests with a cost or previously dispatched effects. Automation retries still follow the recipe’s safe-read rules.
 

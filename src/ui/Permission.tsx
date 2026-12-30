@@ -77,7 +77,8 @@ export function Permission({
           <Art m={manifest} size={30} />
           <b>{a.appId === 'inventory' ? 'Capability Explorer' : manifest?.name || 'App'}</b>
           <span>
-            · {profile} · {a.preview ? 'Preview' : a.job || a.background ? 'Background' : 'Installed'}
+            · {profile === 'Work' ? 'Browser' : profile} ·{' '}
+            {a.preview ? 'Preview' : a.job || a.background ? 'Background' : 'Installed'}
           </span>
         </div>
         <h3>{title}?</h3>

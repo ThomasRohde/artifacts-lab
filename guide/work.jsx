@@ -11,7 +11,7 @@ const demos = [
     0,
     'Create an app',
     'Library',
-    'No agent yet? Open Examples and try Reading Journal. With an approved connection, ask Studio to save a book title, page number and note. Check the billing route before sending.',
+    'Open Examples and try Build Journal. To make your own reading tracker, choose Use my Copilot CLI in the Library and ask Studio to remember a book title, page number and note.',
   ],
   [
     5,
@@ -23,13 +23,13 @@ const demos = [
     9,
     'Connect Developer Pulse',
     'Connections',
-    'This lesson shows Codex CLI. Work also needs a policy-approved checkout and a scoped session key. Review the Node hook and approve it in the external agent. Keep the terminal running while you work.',
+    'This lesson shows Codex CLI. For live events, set up a repository connection and a session key in Gateway. Review the Node hook and approve it in the external agent. Keep the terminal running while you work.',
   ],
 ]
 const topics = [
   [
     'Use an app without an agent',
-    'Open Examples in the Library. Choose a compatible app and Install. Allow the new tab if prompted. Bookmark the app tab to return. You can also import an SDK 2 source package when permitted.',
+    'Open Examples in the Library. Choose a compatible app and Install. Allow the new tab if prompted. Bookmark the app tab to return. You can also import an SDK 2 source package from a file.',
   ],
   [
     'Edit a draft',
@@ -37,19 +37,19 @@ const topics = [
   ],
   [
     'Bring an older app across',
-    'Quit Work 3 first. In Settings choose Review old library. A selected import saves the original source in Recovery and opens a new draft. Private data, grants, schedules and accounts remain in the old library.',
+    'Quit the earlier Windows version first. In Settings choose Review old library. A selected import saves the original source in Recovery and opens a new draft. Private data, grants, schedules and accounts remain in the old library.',
   ],
   [
-    'Understand Work access',
-    'Work runs on your current PC. It does not import Desktop accounts. Review your Work policy and allowed tools in Settings and Connections. Windows shell scripts, PC Access and elevation require Desktop.',
+    'Use your Copilot account',
+    'Choose Use my Copilot CLI beside the prompt or in Connections. Check the account and select a model. If the CLI needs a sign-in, run copilot login in a second terminal and try again. Disconnect in Connections to forget the account in Lab.',
   ],
   [
     'Stop and reconnect',
-    'Closing a tab leaves your terminal and approved jobs running. Type revoke in the terminal to disconnect all browsers. Ctrl+C stops Work. Run npx artifacts-lab to reopen. Pair with the number in your browser.',
+    'Close a tab and your jobs keep running. Type open in the terminal to reopen the Library, or revoke to disconnect browsers. Press Ctrl+C to stop Lab. Run npx artifacts-lab to start again.',
   ],
   [
     'Update from your registry',
-    'Save changes and stop the server. Run npx artifacts-lab@latest. If your approved registry is offline and your npm cache is complete, use npx --offline artifacts-lab.',
+    'Save changes and stop the server. Run npx artifacts-lab@latest. If you are offline and your npm cache is complete, use npx --offline artifacts-lab.',
   ],
 ]
 function Course() {
@@ -68,7 +68,7 @@ function Course() {
   return (
     <div className="workCourse">
       <div className="courseBar">
-        <a href="/">Artifacts Lab · Work</a>
+        <a href="/">Artifacts Lab</a>
         <span>Guide</span>
       </div>
       <div className="courseGrid">
@@ -163,5 +163,5 @@ function Course() {
 document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches
   ? 'dark'
   : 'light'
-document.title = 'Lab Guide · Work'
+document.title = 'Artifacts Lab Guide'
 createRoot(document.getElementById('app')).render(<Course />)

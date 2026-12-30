@@ -60,8 +60,7 @@ function useData(id: string) {
   return d
 }
 export function Handover({ p }: { p: Project }) {
-  const { s } = useLab(),
-    next = p.handover!,
+  const next = p.handover!,
     data = useData(p.id)
   const [summary, edit] = useState<string>()
   const turns =
@@ -100,7 +99,7 @@ export function Handover({ p }: { p: Project }) {
         <Route r={next} />
         <p>
           The new session receives this summary and your current draft on its first request. Earlier
-          messages and images stay in {s.policy.profile}.
+          messages and images stay in this library.
         </p>
         <textarea
           aria-label="Handover summary"
@@ -173,7 +172,8 @@ function AppMenu({ p }: { p: Project }) {
           <div>
             <p>{display(p).description}</p>
             <small>
-              {p.installed ? 'Installed v' + p.installed.version : 'Studio draft'} · {s.policy.profile}
+              {p.installed ? 'Installed v' + p.installed.version : 'Studio draft'} ·{' '}
+              {s.build === 'Work' ? 'Browser' : s.policy.profile}
             </small>
           </div>
         </div>
@@ -279,14 +279,14 @@ function Install({ p }: { p: Project }) {
         </div>
         {s.policy.installation === false ? (
           <div className="well" role="status">
-            Work policy allows editing this draft but blocks installing or replacing apps.
+            This library allows editing drafts only.
           </div>
         ) : !review.installable ? (
           <div className="well" role="status">
             <b>This version needs changes before installation</b>
             <p>
               {s.build === 'Work' && review.missing.some((x) => x.startsWith('pc.'))
-                ? 'This app needs Windows PC Access. Work cannot run its scripts or inspect your PC. Open the source in Desktop for native operations, or adapt it in Studio to accept imported results.'
+                ? 'This app needs Windows PC Access. The browser cannot run its scripts or inspect your PC. Open the source in Desktop for native operations, or adapt it in Studio to accept imported results.'
                 : 'Review the required capabilities below. Keep the draft and edit it in Studio or use an edition that supports them.'}
             </p>
           </div>
@@ -294,7 +294,7 @@ function Install({ p }: { p: Project }) {
           <>
             <p>
               {s.build === 'Work'
-                ? 'Launch in a new tab from the Work Library.'
+                ? 'Open in a new tab from the Library.'
                 : 'Launch independently from Windows Start or the Library.'}{' '}
               {p.installed
                 ? 'Your previous version will be backed up.'
@@ -334,7 +334,7 @@ function Install({ p }: { p: Project }) {
         {s.build !== 'Work' ? (
           <PcInstall app={p} />
         ) : p.manifest.pc && review.installable ? (
-          <p>Optional Windows operations are disabled in Work. No native scripts will run.</p>
+          <p>Optional Windows operations require Desktop.</p>
         ) : null}
         <InstallDisclosure p={p} />
         {review.installable && <ServiceReview p={p} />}
@@ -366,7 +366,7 @@ function Install({ p }: { p: Project }) {
             }}
           >
             {saving ? <Spin /> : <Check />}
-            {p.installed ? 'Update' : s.build === 'Work' ? 'Install in Work' : 'Install on Windows'}
+            {p.installed ? 'Update' : s.build === 'Work' ? 'Install in Library' : 'Install on Windows'}
           </button>
         </div>
       </section>

@@ -1,12 +1,12 @@
 # Developer Pulse
 
-> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+> This guide describes Desktop unless stated otherwise. See [the browser guide](browser.md) and [optional integrations](browser-integrations.md).
 
 Find a red test, follow the fix and see what your development agents are doing. Pulse runs as an ordinary [SDK 2 application](../apps/pulse) in your library. Nothing is monitored by installing Lab or Pulse. Each checkout is a separate choice.
 
 ## Connect a repository
 
-1. Check **Personal** or **Work** in Lab. Choose **Library → Examples → Developer Pulse → Install & open**. A practice workspace lets you explore fictional activity in memory. Exit practice to discard it.
+1. Open the Library in the version you want to connect. Choose **Library → Examples → Developer Pulse → Install & open**. A practice workspace lets you explore fictional activity in memory. Exit practice to discard it.
 2. Choose **Integrations → Connect repository → Codex**. Review the fields. Leave file names off unless you need them. Choose the root containing `.git`, including the root of a linked worktree. Confirm the full folder, destination app and profile in the Lab dialog.
 3. Lab merges its own observers in `.codex/hooks.json`, preserves unrelated entries and saves encrypted recovery copies in that profile. Check Git status. Keep these machine-specific hooks out of commits. Lab never edits the global Codex configuration or other repositories.
 4. Open Codex in that checkout. Follow [Codex's hook trust review](https://learn.chatgpt.com/docs/hooks) in Desktop under **Settings → Coding → Hooks** or use `/hooks` in the CLI. Approve only the definitions you recognize. Workspace policies may disallow hooks.
@@ -77,7 +77,7 @@ The threshold emits on every fifth matching failure per repository. Session comp
 
 Codex hook review recognized all 14 configured kinds. The live test observed SessionStart, UserPromptSubmit, PreModelRequest, PostModelRequest, PreToolUse, PostToolUse, Stop and SessionEnd. PermissionRequest, SubagentStart, SubagentStop, Interrupt, PreCompact and PostCompact were registered but not witnessed. No matching filters are required for Codex. Tool events are paired by call ID when supplied. Lab's own named MCP calls are excluded. Do not expect every externally available operation to appear as a Codex hook.
 
-The real test covered a controlled Node test failure, a patch, a successful rerun and a build. A second build ran with the dashboard closed. CLI, local HTTP and an authorized MCP client queried the same retained observations. The other three adapters have no live model verification in this release. They stay disabled in Work. No adapter approves tools, alters tool requests or makes a model call for logging.
+The real test covered a controlled Node test failure, a patch, a successful rerun and a build. A second build ran with the dashboard closed. CLI, local HTTP and an authorized MCP client queried the same retained observations. The other three adapters have no live model verification in this release. In the browser, use the [Codex project integration](browser-integrations.md#developer-pulse-gateway-and-mcp). No adapter approves tools, alters tool requests or makes a model call for logging.
 
 ## Stop or remove
 

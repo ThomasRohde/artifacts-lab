@@ -10,7 +10,7 @@ export function accountId(name: string, account?: string) {
     ? name + ' · ' + createHash('sha256').update(account.toLowerCase()).digest('hex').slice(0, 8)
     : name + ' · identity unknown'
 }
-export function executable(id: Provider) {
+export function executable(id: Provider, accept?: (path: string) => boolean) {
   const env = process.env,
     home = homedir(),
     bin = env.APPDATA || join(home, 'AppData', 'Roaming')
@@ -35,9 +35,21 @@ export function executable(id: Provider) {
       join(bin, 'npm/node_modules/@github/copilot/node_modules/@github/copilot-win32-x64/copilot.exe'),
     )
   if (id === 'codex') list.push(join(native, 'bin', 'codex.exe'), join(native, 'codex', 'codex.exe'))
-  for (const folder of (env.PATH || '').split(';'))
-    if (isAbsolute(folder) && !folder.startsWith('\\\\')) list.push(join(folder, id + '.exe'))
-  const found = list.find((p) => existsSync(p))
+  for (const folder of (env.PATH || '').split(';')) {
+    if (!isAbsolute(folder) || folder.startsWith('\\\\')) continue
+    list.push(join(folder, id + '.exe'))
+    // A global npm install can use a custom prefix. Resolve the actual CLI
+    // alongside its command shim without executing a .cmd or .ps1 script.
+    if (id === 'copilot' && accept && accept(folder) && existsSync(join(folder, 'copilot.cmd'))) {
+      const module = join(folder, 'node_modules', '@github')
+      const binary = 'copilot-win32-' + process.arch
+      list.push(
+        join(module, 'copilot', 'node_modules', '@github', binary, 'copilot.exe'),
+        join(module, binary, 'copilot.exe'),
+      )
+    }
+  }
+  const found = list.find((p) => (!accept || accept(p)) && existsSync(p))
   if (!found) throw Error('Local executable not found. Install the official CLI and refresh.')
   return found
 }

@@ -1,6 +1,6 @@
 # Connect your first client
 
-> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+> This guide describes Desktop unless stated otherwise. See [the browser guide](browser.md) and [optional integrations](browser-integrations.md).
 
 Choose the profile in the title bar first. In **Library → Examples**, install a copy of **Build Journal** or **Developer Pulse**. Open **Connections → Gateway**, choose that app and select **Connect a client**. This works independently of the agent used to create the app.
 
@@ -10,7 +10,7 @@ Choose the profile in the title bar first. In **Library → Examples**, install 
 4. Approve. Copy the generated command or client configuration from the final step. Lab starts only the authorized interface. Test the connection while Lab is open.
 5. Review the connection, elapsed time since last use, permissions, subscriptions and diagnostics here. Revoke a registration to disconnect it. To change clients, create a new registration explicitly. A client cannot enumerate other registrations.
 
-**A name such as Codex identifies a registration. It does not certify the executable using it.** Local credentials are protected for this Windows user. Software already running with that user's full authority could invoke an approved helper. Keep its scope narrow. Use separate Windows accounts for mutually untrusted software. Personal and Work separate app capabilities, storage, ports, credentials and policy inside Lab. They do not provide OS account separation.
+**A name such as Codex identifies a registration. It does not certify the executable using it.** Local credentials are protected for this Windows user. Software already running with that user's full authority could invoke an approved helper. Keep its scope narrow. Use separate Windows accounts for mutually untrusted software. Desktop and the browser keep app capabilities, storage, ports, credentials and permissions separate. They do not provide OS account separation.
 
 For Windows data, see [Tune's capacity report](pc-access.md#background-and-gateway). This sensitive action has a fixed program, no client arguments and its own native permission per client. Revoking a registration stops its pending PC Access. The Gateway never offers a generic command interface.
 
@@ -46,7 +46,7 @@ The helper lives in the selected profile, outside npm caches. Get the precise pa
 | `gateway openapi --http --json` | Per-client OpenAPI 3.1 document |
 | `mcp --stdio` | MCP protocol over stdin and stdout |
 
-Use `--profile personal` or `--profile work`, `--client ID`, `--json`, `--quiet`, `--timeout MS` (100–120000, default 10000), `--http`, `--id REQUEST_ID` and `--stdin` as applicable. `--http` selects a separate HTTP registration. Continuous subscriptions use the pipe by default or a signed SSE request. A profile's own helper checks the profile argument. Use the Work helper for Work. Use installation IDs in durable scripts. Display names and URL-friendly aliases work only while unique within a client's grants.
+On Desktop use `--profile personal`, `--client ID`, `--json`, `--quiet`, `--timeout MS` (100–120000, default 10000), `--http`, `--id REQUEST_ID` and `--stdin` as applicable. `--http` selects a separate HTTP registration. Continuous subscriptions use the pipe by default or a signed SSE request. A profile's own helper checks the profile argument. For a browser library use the [Node client](browser-integrations.md#developer-pulse-gateway-and-mcp). Use installation IDs in durable scripts. Display names and URL-friendly aliases work only while unique within a client's grants.
 
 Exit 0 is success, 2 invalid input, 3 access denied or approval needed, 4 unavailable or other broker error, 5 local timeout. The outer npm launcher can also fail provisioning. Inspect `error.code` and `error.message` with `--json`. A timeout does not undo a commit. Retry writes with the same request ID. The optional observational hook deliberately exits successfully on collection errors.
 
@@ -101,4 +101,4 @@ Use exact Host, UTF-8 `application/json` POST with Content-Length, or GET withou
 
 **Closing a window** leaves a background-capable service available while the profile host is running and policy allows it. **Quit** stops that host. Desktop Setup users can opt into tray wake for approved CLI and MCP clients in Gateway settings. Wake checks the pinned executable. A hook never starts the host. An npm installation requires its matching profile running. Neither option silently changes Windows startup registration.
 
-A disabled service, paused collection, expired grant or policy change needs review. Open **Connections → Gateway**, select the application and inspect the failing registration, activity counters and retention. Review revised contracts before renewing access. The [repository guide](developer-pulse.md) explains offline recovery and removal. For remote deployment restrictions and a minimal Work policy see [Enterprise deployment](enterprise.md).
+A disabled service, paused collection, expired grant or policy change needs review. Open **Connections → Gateway**, select the application and inspect the failing registration, activity counters and retention. Review revised contracts before renewing access. The [repository guide](developer-pulse.md) explains offline recovery and removal. For browser configuration see [optional integrations](browser-integrations.md).

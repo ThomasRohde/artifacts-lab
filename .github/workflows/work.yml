@@ -1,4 +1,4 @@
-name: Work browser and registry isolation
+name: Browser and registry isolation
 on:
   push:
     branches: [feature/editions-4, main]
@@ -50,10 +50,14 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Browser Studio and MCP on synthetic data
         run: |
+          node tests/work-launch.mjs
+          if ($LASTEXITCODE) {throw 'Browser launch failed'}
+          node tests/work-copilot.mjs
+          if ($LASTEXITCODE) {throw 'Copilot CLI connection failed'}
           node tests/work-studio.mjs
           if ($LASTEXITCODE) {throw 'Studio failed'}
           node tests/work-automation.mjs
-          if ($LASTEXITCODE) {throw 'Work automation failed'}
+          if ($LASTEXITCODE) {throw 'Browser automation failed'}
           node tests/work-mcp.mjs
           if ($LASTEXITCODE) {throw 'MCP failed'}
           node --import tsx tests/work-compatibility.mjs

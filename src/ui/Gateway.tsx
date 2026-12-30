@@ -122,16 +122,10 @@ const examples = [
     cap: 'PC Access · Run one program with fixed version arguments.',
   },
 ] as const
-export function ExampleShelf() {
-  const { s, go, refresh, pop } = useLab(),
+function useExamples() {
+  const { go, refresh, pop } = useLab(),
     [busy, set] = useState(''),
     [error, fail] = useState('')
-  const [copies, identify] = useState<Partial<Record<ExampleName, string>>>({})
-  useEffect(() => {
-    void call('exampleCopies', null)
-      .then(identify)
-      .catch((e) => fail(label(e)))
-  }, [])
   async function add(name: ExampleName, install: boolean) {
     if (busy) return
     set(name)
@@ -150,12 +144,89 @@ export function ExampleShelf() {
       set('')
     }
   }
+  return { busy, error, fail, add }
+}
+export function ExampleStart() {
+  const { s, go } = useLab()
+  const { busy, error, add } = useExamples()
+  return (
+    <section className="exampleStart">
+      <div className="line">
+        <h2 className="grow">Try an example</h2>
+        <button
+          className="link"
+          onClick={async () => {
+            const id = await call('importApp', null)
+            if (id) go('Studio', id)
+          }}
+        >
+          Import an app
+        </button>
+      </div>
+      <p>Open a copy in Studio and make it your own. No sign-in needed.</p>
+      <div className="starters">
+        {examples
+          .filter(
+            (x) =>
+              x.key === 'pulse' ||
+              x.key === 'journal' ||
+              (x.key === 'documents' && s.policy.attachments),
+          )
+          .map((x) => (
+            <button
+              key={x.key}
+              disabled={!!busy}
+              onClick={() => add(x.key, false)}
+              aria-label={'Try ' + x.name + ' in Studio'}
+            >
+              <Art
+                m={{
+                  name: x.name,
+                  description: x.desc,
+                  tone: x.tone,
+                  icon: x.icon,
+                  dataVersion: 1,
+                  checks: [],
+                }}
+                size={44}
+              />
+              <div>
+                <b>{x.name}</b>
+                <small>
+                  {x.key === 'pulse'
+                    ? 'Explore a coding session'
+                    : x.key === 'journal'
+                      ? 'Track builds and releases'
+                      : 'Search and compare files'}
+                </small>
+              </div>
+              {busy === x.key ? <Spin /> : <ChevronRight size={16} />}
+            </button>
+          ))}
+      </div>
+      {error && (
+        <p className="warn" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  )
+}
+export function ExampleShelf() {
+  const { s } = useLab(),
+    { busy, error, fail, add } = useExamples()
+  const [copies, identify] = useState<Partial<Record<ExampleName, string>>>({})
+  useEffect(() => {
+    void call('exampleCopies', null)
+      .then(identify)
+      .catch((e) => fail(label(e)))
+  }, [])
   return (
     <Modal title="Examples">
       <section className="gw">
         <p>
-          These apps are included with Lab. Each copy starts empty in {s.policy.profile}. You own the
-          source and decide what to connect.
+          These apps are included with Lab. Each copy starts empty in this library. You own the source
+          and decide what to connect.
         </p>
         {examples.map((x) => {
           const installed = copies[x.key]
@@ -187,9 +258,9 @@ export function ExampleShelf() {
               {unavailable ? (
                 <small>
                   {x.key === 'documents'
-                    ? 'File selection is disabled by Work policy.'
+                    ? 'File selection is disabled in this library.'
                     : x.key === 'quota'
-                      ? 'Usage connections are unavailable in Work.'
+                      ? 'Usage connections require Desktop.'
                       : 'Desktop only · Requires Windows PC Access.'}
                 </small>
               ) : (
@@ -198,7 +269,7 @@ export function ExampleShelf() {
                     Create in Studio
                   </button>
                   {s.policy.installation === false && !installed ? (
-                    <small>Installation blocked by policy</small>
+                    <small>Editing only</small>
                   ) : (
                     <button className="primary" disabled={!!busy} onClick={() => add(x.key, true)}>
                       {busy === x.key ? <Spin /> : installed ? 'Open installed copy' : 'Install & open'}
@@ -636,7 +707,7 @@ function ClientSetup({ state, client, apply }: { state: GatewayState; client: Cl
       )}
       {!client.preferred && (
         <button className="link" onClick={() => apply({ op: 'default', client: client.id })}>
-          Use by default for {labelOf[client.type]} in {state.profile}
+          Use by default for {labelOf[client.type]} in this library
         </button>
       )}
     </div>
@@ -745,7 +816,7 @@ function AddClient({
           <div>
             <b>{service.name}</b>
             <small>
-              {state.profile} · {service.id.slice(0, 8)} ·{' '}
+              {state.profile === 'Work' ? 'Browser' : state.profile} · {service.id.slice(0, 8)} ·{' '}
               {step === 1 ? 'Choose one connection' : step === 2 ? label : labelOf[type]}
             </small>
           </div>
@@ -781,7 +852,7 @@ function AddClient({
             </div>
             {type === 'repository' ? (
               <p>
-                Choose a project and review the local metadata policy. Lab preserves existing hooks and
+                Choose a project and review the local metadata to share. Lab preserves existing hooks and
                 saves a backup before adding its own.
               </p>
             ) : (
@@ -918,7 +989,7 @@ function AddClient({
             </div>
             {!state.enabled && (
               <small>
-                Approving enables Gateway for {state.profile}. No Windows startup settings change.
+                Approving enables Gateway for this library. No Windows startup settings change.
               </small>
             )}
             {type === 'http' && !state.port && (
@@ -1128,7 +1199,7 @@ function ServicePanel({
                   <small>
                     {c.nativeOperation
                       ? 'Check PC Access and background policy'
-                      : 'Unavailable by policy'}
+                      : 'Unavailable in this library'}
                   </small>
                 )}
               </summary>
@@ -1156,7 +1227,7 @@ function ServicePanel({
             No outside clients have access.{' '}
             {canConnect
               ? 'Choose a client and the operations it may use.'
-              : 'External clients are restricted by policy.'}
+              : 'This library limits external connections.'}
           </p>
         )}
         {service.repositories.map((r) => {
@@ -1306,7 +1377,8 @@ export function GatewayPanel({ initial }: { initial?: string }) {
           </div>
           <div className="gw-fill">
             <h3>
-              {state.profile} Gateway · {state.enabled ? 'On' : 'Off'}
+              {state.profile === 'Work' ? 'Browser' : state.profile} Gateway ·{' '}
+              {state.enabled ? 'On' : 'Off'}
             </h3>
             <p>
               {state.enabled
@@ -1330,9 +1402,7 @@ export function GatewayPanel({ initial }: { initial?: string }) {
           </p>
         )}
         {!state.allowed.length && (
-          <div className="gw-note">
-            This profile has no approved Gateway clients. Contact your administrator.
-          </div>
+          <div className="gw-note">No external clients are configured for this library.</div>
         )}
         <details>
           <summary>Interfaces and retention</summary>
@@ -1345,7 +1415,7 @@ export function GatewayPanel({ initial }: { initial?: string }) {
                 {state.allowed
                   .filter((t) => t === 'cli' || t === 'mcp')
                   .map((t) => labelOf[t])
-                  .join(', ') || 'Restricted by policy'}
+                  .join(', ') || 'Unavailable in this library'}
               </small>
             </div>
           </div>
@@ -1356,7 +1426,7 @@ export function GatewayPanel({ initial }: { initial?: string }) {
               <b>Local HTTP</b>
               <small>
                 {!state.allowed.includes('http')
-                  ? 'Restricted by policy'
+                  ? 'Unavailable in this library'
                   : state.port
                     ? '127.0.0.1 · port ' + state.port + ' · ' + state.streams + ' open responses'
                     : 'Off by default. Requires a separate approved client.'}

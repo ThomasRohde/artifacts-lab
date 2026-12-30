@@ -92,7 +92,7 @@ function Rule({ item: [key, title, hint] }: { item: [Switch, string, string] }) 
         <b>{title}</b>
         <small id={'hint-' + key}>
           {locked && key === 'background'
-            ? 'Approved jobs can run while the Work server is running.'
+            ? 'Jobs can continue while the local server is running.'
             : hint}
         </small>
       </div>
@@ -160,11 +160,7 @@ export function LocalSettings() {
           </button>
         </div>
         {locked ? (
-          <p className="warn">
-            {policy.managed
-              ? 'Set by the Work policy file. These settings are read-only.'
-              : 'Local defaults. External agents and clients need a Work policy file.'}
-          </p>
+          <p>Review what each app can access. New apps ask before using sensitive features.</p>
         ) : (
           <div className="accessDefault">
             <ShieldCheck size={23} />
@@ -187,18 +183,26 @@ export function LocalSettings() {
           <div key={name}>
             <h3>{locked && name === 'Windows & connections' ? 'Connections' : name}</h3>
             <div className="rules">
-              {items.map((row) => (
-                <Rule key={row[0]} item={row} />
-              ))}
+              {items
+                .filter(
+                  ([key]) =>
+                    !locked ||
+                    policy[key] ||
+                    (policy.managed &&
+                      ['background', 'attachments', 'sharing', 'localPackages'].includes(key)),
+                )
+                .map((row) => (
+                  <Rule key={row[0]} item={row} />
+                ))}
             </div>
           </div>
         ))}
       </section>
       <section className="group localPolicy">
-        <h2>Local data &amp; policy</h2>
+        <h2>{locked ? 'Local data' : 'Local data & policy'}</h2>
         <div className="row">
           <div className="grow">
-            <b>{policy.profile} folder</b>
+            <b>{locked ? 'Library' : policy.profile} folder</b>
             <small>{policy.storage}</small>
           </div>
           {!locked && (

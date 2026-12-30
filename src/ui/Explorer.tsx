@@ -346,7 +346,7 @@ function Overview({ d }: { d: Contract }) {
   const manage = () =>
     state.blocked ? go('Settings') : go('Connections', undefined, service ? 'services' : undefined)
   const words = state.blocked
-    ? 'Blocked by profile policy'
+    ? 'Off in this library'
     : supported.length
       ? 'Available to request'
       : 'Needs a compatible connection'
@@ -367,7 +367,7 @@ function Overview({ d }: { d: Contract }) {
         {state.blocked ? (
           <p>
             {s.policy.profile === 'Work'
-              ? 'Only approved services can be used in Work.'
+              ? 'Open Connections to review your services.'
               : 'Review Local data & policy in Settings.'}
           </p>
         ) : state.choices.length ? (
@@ -394,7 +394,7 @@ function Overview({ d }: { d: Contract }) {
               ? 'Foreground only'
               : s.policy.background
                 ? 'Eligible with separate approval'
-                : 'Disabled by policy',
+                : 'Disabled in this library',
           ],
           [
             'Offline',

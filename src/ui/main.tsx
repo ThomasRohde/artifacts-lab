@@ -77,7 +77,7 @@ function App() {
     if (n === serial.current) {
       set(ss)
       document.documentElement.dataset.theme = ss.theme
-      document.title = 'Artifacts Lab · ' + ss.policy.profile
+      document.title = ss.build === 'Work' ? 'Artifacts Lab' : 'Artifacts Lab · ' + ss.policy.profile
     }
     return ss
   }, [])
@@ -320,11 +320,7 @@ function App() {
               label="Toggle appearance"
               onClick={() => call('settings', { theme: s.theme === 'light' ? 'Dark' : 'Light' })}
             />
-            {s.build === 'Work' ? (
-              <span className="profile" title="Connected to your local Work server">
-                <span>W</span>Work
-              </span>
-            ) : (
+            {s.build !== 'Work' && (
               <span className="profile" title="Artifacts Lab Desktop">
                 <span aria-hidden="true">P</span>Personal
               </span>

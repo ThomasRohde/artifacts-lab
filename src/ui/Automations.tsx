@@ -640,7 +640,7 @@ export function Automations({ initial }: { initial?: string }) {
               <Power />
               <div className="grow">
                 <b>
-                  {s.policy.profile} ·{' '}
+                  {s.build === 'Work' ? 'Browser' : s.policy.profile} ·{' '}
                   {allowed
                     ? work
                       ? 'Local server running'
@@ -650,7 +650,7 @@ export function Automations({ initial }: { initial?: string }) {
                 <small>
                   {allowed
                     ? work
-                      ? 'Approved jobs continue after you close the tab. Press Ctrl+C in the terminal to stop Work.'
+                      ? 'Approved jobs continue after you close the tab. Press Ctrl+C in the terminal to stop Lab.'
                       : 'Close the window to keep running. Quit from the tray to stop.'
                     : 'This profile cannot schedule work.'}
                 </small>

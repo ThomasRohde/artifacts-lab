@@ -1789,7 +1789,7 @@ function Connections({ ctx, manage, open }: { ctx: Context; manage: Configure; o
     <>
       <SectionTitle
         title="Repository hooks"
-        hint={info.profile + ' · ' + info.integrations.length + ' configured'}
+        hint={(info.profile === 'Work' ? 'Browser' : info.profile) + ' · ' + info.integrations.length + ' configured'}
         aside={
           !practice && (
             <button className="primary" onClick={open}>
@@ -1912,7 +1912,7 @@ function Controls({ ctx, manage, demo }: { ctx: Context; manage: Configure; demo
   )
   return (
     <section className="controls">
-      <SectionTitle title="Local activity store" hint={info.profile} />
+      <SectionTitle title="Local activity store" hint={info.profile==='Work' ? 'Browser' : info.profile} />
       <div className="facts">
         <Measure title="Records including changes" value={number(info.rows)} />
         <Measure
@@ -2183,7 +2183,7 @@ function Setup({ close, manage, work }: { close: () => void; manage: Configure; 
         <Icon name="shield" />
         <div>
           <b>
-            {agent} · {work ? 'Work' : 'Personal'} profile
+            {agent} · {work ? 'Browser' : 'Desktop'}
           </b>
           <p>
             Lab adds local hooks only to the checkout you choose. It saves the existing configuration
@@ -2560,7 +2560,7 @@ function App() {
           <Icon name="shield" />
           <div>
             <b>
-              {practice ? 'Practice' : s?.info.profile || 'Local'}
+              {practice ? 'Practice' : s?.info.profile==='Work' ? 'Browser' : s?.info.profile || 'Local'}
               {!practice && lab.env.preview ? ' preview' : ''}
             </b>
             <span>

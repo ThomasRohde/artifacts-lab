@@ -249,6 +249,13 @@ export function Route({
 }) {
   const { s } = useLab(),
     b = billing(s, r)
+  if (
+    s.build === 'Work' &&
+    !r.keyId &&
+    !r.identity &&
+    !s.agents.find((x) => x.id === r.provider)?.identity
+  )
+    return null
   return (
     <span
       className={'route ' + (r.keyId ? 'metered' : '')}
@@ -270,8 +277,74 @@ export function Route({
     </span>
   )
 }
+export function CopilotAction({
+  action,
+  label,
+  primary,
+}: {
+  action: 'connect' | 'disconnect' | 'plan'
+  label: string
+  primary?: boolean
+}) {
+  const { s, refresh, toast } = useLab()
+  const [pending, setPending] = useState(false)
+  const checking = action !== 'disconnect' && (pending || s.discovering)
+  return (
+    <button
+      className={primary ? 'primary' : 'link'}
+      disabled={pending || checking}
+      title={
+        action === 'connect'
+          ? 'Check the account and models in your installed GitHub Copilot CLI. Lab remembers this choice.'
+          : undefined
+      }
+      onClick={async () => {
+        if (!window.desktop.copilot) return
+        setPending(true)
+        try {
+          const identity = s.agents.find((a) => a.id === 'copilot')?.identity
+          if (action === 'plan' && !identity)
+            throw Error('Review your GitHub account in Connections first.')
+          await window.desktop.copilot(action === 'plan' ? { plan: identity! } : action)
+          const state = await refresh()
+          const agent = state.agents.find((x) => x.id === 'copilot')
+          if (action === 'disconnect') toast('Disconnected. Your CLI stays signed in.')
+          else if (agent?.available)
+            toast('Connected to ' + agent.identity + ' · ' + agent.models.length + ' models')
+        } catch (e) {
+          toast((e as Error).message)
+        } finally {
+          setPending(false)
+        }
+      }}
+    >
+      {checking ? (
+        <>
+          <Spin />
+          Checking Copilot…
+        </>
+      ) : (
+        label
+      )}
+    </button>
+  )
+}
 export function AgentPicker({ r, onPick }: { r: AgentSettings; onPick: (r: AgentSettings) => void }) {
-  const { s } = useLab()
+  const { s, go } = useLab()
+  if (s.localCopilot && r.provider === 'copilot' && !r.keyId && !s.localCopilot.remembered)
+    return s.localCopilot.path ? (
+      <CopilotAction action="connect" label="Use my Copilot CLI" />
+    ) : (
+      <button className="link" onClick={() => go('Connections')}>
+        Set up Copilot
+      </button>
+    )
+  if (s.build === 'Work' && !s.policy.providers.length)
+    return (
+      <button className="link" onClick={() => go('Connections')}>
+        Connections
+      </button>
+    )
   return (
     <select
       className="agentPicker"
@@ -287,20 +360,24 @@ export function AgentPicker({ r, onPick }: { r: AgentSettings; onPick: (r: Agent
         )
       }}
     >
-      {providers.map((id) => {
-        const permitted = s.policy.providers.includes(id),
-          a = s.agents.find((x) => x.id === id)
-        return (
-          <option key={id} disabled={!permitted} value={id}>
-            {names[id]}
-            {!permitted
-              ? ' · Blocked'
-              : a && !a.available
-                ? ' · ' + (a.status ? 'Paused' : 'Unavailable')
-                : ''}
-          </option>
-        )
-      })}
+      {providers
+        .filter((id) => s.build !== 'Work' || s.policy.providers.includes(id) || id === r.provider)
+        .map((id) => {
+          const permitted = s.policy.providers.includes(id),
+            a = s.agents.find((x) => x.id === id)
+          return (
+            <option key={id} disabled={!permitted} value={id}>
+              {names[id]}
+              {!permitted
+                ? s.build === 'Work'
+                  ? ' · Not connected'
+                  : ' · Blocked'
+                : a && !a.available
+                  ? ' · ' + (a.status ? 'Paused' : 'Unavailable')
+                  : ''}
+            </option>
+          )
+        })}
       {(s.key || r.keyId) && (
         <option value="key" disabled={!s.key}>
           Copilot · {s.key ? 'OpenAI API' : 'Key missing'}

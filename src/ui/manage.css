@@ -720,3 +720,44 @@ dialog .permission .actions {
 .sourceTabs select {
   max-width: 210px;
 }
+
+.browserCli .line {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.browserCli .grow {
+  min-width: min(210px, 100%);
+  overflow-wrap: anywhere;
+}
+.browserCli small {
+  display: block;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.browserCli p,
+.browserCli details,
+.browserCli .route {
+  margin-top: 14px;
+}
+.browserCli details {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.browserCli summary,
+.browserCli a {
+  color: var(--blueText);
+  cursor: pointer;
+  font-size: 13px;
+}
+.browserCli summary {
+  font-weight: 550;
+}
+.browserCli .well {
+  margin-top: 10px;
+}
+.browserCli a {
+  text-decoration: underline;
+}
+.browserCli .well .line {
+  margin-top: 12px;
+}

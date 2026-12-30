@@ -1,4 +1,4 @@
-name: Publish Work through npm
+name: Publish the browser version to npm
 run-name: ${{ github.event_name == 'release' && 'Publish' || 'Rehearse' }} npm · ${{ github.ref_name }}
 
 on:
@@ -67,7 +67,7 @@ jobs:
           }
           Copy-Item -LiteralPath checked/candidate.tgz -Destination "artifacts-lab-$v.tgz"
           "VERSION=$v" >> $env:GITHUB_ENV
-      - name: Publish only the Work tarball and verify the public bytes
+      - name: Publish only the browser tarball and verify the public bytes
         shell: pwsh
         run: |
           $reg='https://registry.npmjs.org'
@@ -112,6 +112,6 @@ jobs:
           }
           if(!$metadata.versions.($env:VERSION)){
             npm publish "./$file" --ignore-scripts --access public --provenance --tag $tag "--registry=$reg/"
-            if($LASTEXITCODE){throw 'Publishing Work failed'}
+            if($LASTEXITCODE){throw 'Publishing the browser package failed'}
           }
           Confirm-PublicArchive $name $file $tag $sri

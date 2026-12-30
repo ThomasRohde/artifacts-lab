@@ -102,6 +102,15 @@ export class StudioService {
     const selected = this.gateway.route(agentSchema.parse(settings))
     // A blocked account must not erase the brief or cause an automatic fallback.
     const p = this.db.add(draft.text, selected, 'studio')
+    if (
+      this.db.policy.profile === 'Work' &&
+      !this.db.policy.managed &&
+      !this.gateway.agents.get(selected.provider)?.available
+    ) {
+      this.persist(p.id, draft)
+      this.api.changed()
+      return p.id
+    }
     this.send(p.id, draft)
     return p.id
   }

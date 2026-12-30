@@ -31,7 +31,7 @@ export class WorkGateway extends PipeSessions {
     this.exe = join(this.root, 'lab-work-client.cjs')
     this.links = new RepositoryLinks(this)
     const result = secrets.safeParse(JSON.parse(process.env.ARTIFACTS_LAB_WORK_KEYS || '{}'))
-    if (!result.success) throw Error('Check the Work credential provider configuration.')
+    if (!result.success) throw Error('Check the credential provider configuration.')
     this.identities = result.data
     const backup = this.identities['backup']
     if (backup) this.backupKey = Buffer.from(backup, 'base64url')
@@ -39,7 +39,7 @@ export class WorkGateway extends PipeSessions {
       new Set(Object.values(this.identities).map((k) => digest(Buffer.from(k, 'base64url')))).size !==
       Object.keys(this.identities).length
     )
-      throw Error('Each Work client and hook backup needs a distinct key.')
+      throw Error('Each client and hook backup needs a distinct key.')
     delete process.env.ARTIFACTS_LAB_WORK_KEYS
     this.server.maxConnections = 56
     this.mcp = (...args) => mcpChannel(router, ...args)
@@ -62,14 +62,14 @@ export class WorkGateway extends PipeSessions {
   }
   readonly cipher = {
     seal: async (text: string) => {
-      if (!this.backupKey) throw Error('Supply a separate Work hook backup key before connecting.')
+      if (!this.backupKey) throw Error('Supply a separate hook backup key before connecting.')
       const iv = randomBytes(12),
         c = createCipheriv('aes-256-gcm', this.backupKey, iv)
       return Buffer.concat([iv, c.update(text, 'utf8'), c.final(), c.getAuthTag()]).toString('base64')
     },
     open: async (text: string) => {
       if (!this.backupKey)
-        throw Error('Restore the original Work backup key to restore the previous hook file.')
+        throw Error('Restore the original backup key to restore the previous hook file.')
       const bytes = Buffer.from(text, 'base64'),
         d = createDecipheriv('aes-256-gcm', this.backupKey, bytes.subarray(0, 12))
       d.setAuthTag(bytes.subarray(-16))
@@ -78,8 +78,7 @@ export class WorkGateway extends PipeSessions {
   }
   private credential(r: Registration) {
     const key = this.identities[r.type + ':' + (r.directory || r.label)]
-    if (!key)
-      throw Error('No session key configured for this Work client. Check the client label and policy.')
+    if (!key) throw Error('No session key for this client. Check the label in Connections.')
     return Buffer.from(key, 'base64url')
   }
   private write() {
@@ -99,7 +98,7 @@ export class WorkGateway extends PipeSessions {
   async start() {
     if (!this.router.settings.enabled || this.server.listening) return
     if (!(['repository', 'cli', 'mcp'] as const).some((k) => this.router.allowed(k))) return
-    if (process.platform !== 'win32') throw Error('The local Work Gateway currently requires Windows.')
+    if (process.platform !== 'win32') throw Error('The local Gateway currently requires Windows.')
     localFolder(this.root)
     replace(this.exe, readFileSync(join(__dirname, 'lab-work-client.cjs')))
     this.keys.clear()
@@ -111,7 +110,7 @@ export class WorkGateway extends PipeSessions {
         this.keys.set(r.id, key)
         delete r.error
       } catch {
-        r.error = 'Reconnect this Work credential'
+        r.error = 'Reconnect this credential'
       }
     }
     await new Promise<void>((ok, fail) => {
@@ -195,7 +194,7 @@ export class WorkGateway extends PipeSessions {
     const q = management.parse(raw),
       r = this.router
     if (q.op === 'settings') {
-      if (q.http || q.wake) throw Error('Work stays local to the launching terminal.')
+      if (q.http || q.wake) throw Error('Keep the terminal open while using the Gateway.')
       if (q.retention) r.settings.retention = Math.min(q.retention, r.policy.gateway?.retentionDays || 7)
       if (q.enabled === true) await this.enable()
       if (q.enabled === false) {
@@ -213,7 +212,7 @@ export class WorkGateway extends PipeSessions {
         q.type === 'http' ||
         (q.repository && !this.info(q.app).some((x) => x.id === q.repository))
       )
-        throw Error('Review this app and policy before granting access.')
+        throw Error('Review this app and its permissions before granting access.')
       const grants = q.grants.map((g) => {
         const c = s.spec.capabilities.find((x) => x.name === g.name)
         if (!c || c.handler === 'pc' || (c.kind === 'topic' && (g.mode === 'ask' || q.type === 'mcp')))
@@ -243,13 +242,14 @@ export class WorkGateway extends PipeSessions {
       if (!client || !grant || r.service(grant.app).fingerprint !== q.revision)
         throw Error('Review the current service.')
       const next = r.grant(grant.app, grant.name, q.mode, grant.repository)
-      if (q.mode !== 'deny' && !r.permitted(client, next)) throw Error('Blocked by Work policy.')
+      if (q.mode !== 'deny' && !r.permitted(client, next))
+        throw Error('This client cannot use that operation in this library.')
       client.grants = client.grants.map((g) => (g === grant ? next : g))
       r.invalidate(client.id)
       r.save()
       return { message: 'Permissions updated' }
     }
-    throw Error('This operation is unavailable in Work.')
+    throw Error('This operation is unavailable in the browser.')
   }
   async configure(app: string, raw: unknown, signal?: AbortSignal) {
     const q = integration.parse(raw),
@@ -263,9 +263,9 @@ export class WorkGateway extends PipeSessions {
     if (q.command === 'connect') {
       const dirs = r.policy.gateway?.repositories || []
       if (!dirs.length || !r.allowed('repository') || !r.policy.background)
-        throw Error('Ask your administrator to allow this Git checkout in Work policy.')
+        throw Error('This checkout is outside the configured repository list. Choose a listed checkout.')
       if (q.files || (q.agent && q.agent !== 'Codex'))
-        throw Error('Work supports only metadata from approved Codex checkouts.')
+        throw Error('Choose a connected Codex checkout to share activity metadata.')
       const selected = await this.confirm(
         'Connect a repository',
         s.name +
@@ -337,7 +337,7 @@ export class WorkGateway extends PipeSessions {
       r.settings.paused = r.settings.paused.filter((id) => id !== app)
       if (q.command === 'pause') r.settings.paused.push(app)
       r.invalidate()
-    } else throw Error('Choose an active Work connection.')
+    } else throw Error('Choose an active connection.')
     r.save()
     return { message: 'Gateway updated' }
   }

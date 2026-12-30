@@ -18,6 +18,7 @@ export type Agent = {
   runtime: boolean
   models: Model[]
   status?: 'Quota exhausted' | 'Access paused'
+  plan?: 'included' | 'review' | 'standard'
   issue?: string
   detail: string
 }
@@ -117,7 +118,13 @@ export function describe(
       (settings.provider === 'agy' ? 'Identity unconfirmed' : a?.auth) ||
       'Identity unknown',
     cost: work
-      ? 'Work entitlement'
+      ? settings.provider === 'copilot'
+        ? a?.plan === 'standard'
+          ? 'Copilot plan · charges possible'
+          : a?.plan === 'review'
+            ? 'Review Copilot billing'
+            : 'Copilot allowance'
+        : 'ChatGPT subscription'
       : settings.provider === 'copilot'
         ? 'Copilot allowance'
         : settings.provider === 'agy'

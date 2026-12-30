@@ -61,7 +61,7 @@ try {
       },
     })
   for (const type of ['login', 'unlock', 'resume'])
-    await assert.rejects(add(type), /Work cannot observe/)
+    await assert.rejects(add(type), /browser cannot observe/)
   const manual = await add('manual')
   await click('Automations')
   await click('Run now')

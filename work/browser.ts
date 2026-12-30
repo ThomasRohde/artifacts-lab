@@ -21,7 +21,7 @@ const request = (path: string, data: unknown) =>
 async function json(path: string, data: unknown) {
   const r = await request(path, data),
     result = await r.json()
-  if (!r.ok) throw Error(result.error || 'Work is unavailable')
+  if (!r.ok) throw Error(result.error || 'Lab is unavailable')
   return result
 }
 const rpc = async (key: string, value: unknown = null) => (await json('/call', { key, value })).value
@@ -37,7 +37,7 @@ function pair() {
     const dialog = document.createElement('dialog')
     dialog.className = 'workPair'
     dialog.innerHTML =
-      '<div class="workBadge">Artifacts Lab · Work</div><h1>Connect this browser</h1><p>Enter this number in the terminal where you started Lab, then press Enter.</p><strong></strong><p>Only enter a number from your own browser. It expires in 90 seconds.</p>'
+      '<div class="workBadge">Artifacts Lab</div><h1>Connect this browser</h1><p>To open the Library automatically, type <b>open</b> in the terminal running Lab.</p><p>To connect this tab instead, type this number in that terminal and press Enter.</p><strong></strong><p>Only use a number from your own tab. It expires in 90 seconds.</p>'
     document.body.append(dialog)
     dialog.showModal()
     dialog.oncancel = (e) => e.preventDefault()
@@ -50,7 +50,7 @@ function pair() {
           const res = await request('/claim', { id })
           if (res.status === 410) break
           const { key, error } = await res.json()
-          if (!res.ok) throw Error(error || 'Cannot pair with Work.')
+          if (!res.ok) throw Error(error || 'Cannot connect to Lab.')
           if (!key) continue
           auth = key
           sessionStorage.setItem('work-session', key)
@@ -92,7 +92,7 @@ function check(data: any) {
   const frame = document.createElement('iframe')
   const { port1: port, port2 } = new MessageChannel()
   const id = data.id
-  frame.setAttribute('sandbox', 'allow-scripts')
+  frame.setAttribute('sandbox', 'allow-scripts allow-forms')
   frame.className = 'workCheck'
   frame.inert = true
   frame.title = 'Isolated preview check'
@@ -164,7 +164,7 @@ async function loadView(app: string, target: string, reset = false, clear = fals
   }
   const frame = document.createElement('iframe'),
     { port1: port, port2 } = new MessageChannel()
-  frame.setAttribute('sandbox', 'allow-scripts')
+  frame.setAttribute('sandbox', 'allow-scripts allow-forms')
   frame.title = bundle.env.name
   frame.className = 'labView ' + target
   frame.src = '/frame'
@@ -217,12 +217,12 @@ async function loadView(app: string, target: string, reset = false, clear = fals
     } catch {
       port.postMessage({
         key: args[2],
-        result: { code: 'UNAVAILABLE', error: 'The Work server is unavailable.' },
+        result: { code: 'UNAVAILABLE', error: 'The local server is unavailable.' },
       })
     }
   }
   document.body.append(frame)
-  if (target === 'installed') document.title = frame.title + ' · Work'
+  if (target === 'installed') document.title = frame.title + ' · Artifacts Lab'
   return active
 }
 async function capture(app: string) {
@@ -337,6 +337,7 @@ const bridge = {
     listeners.add(fn)
     return () => listeners.delete(fn)
   },
+  copilot: (action: 'connect' | 'disconnect' | { plan: string }) => rpc('copilot', action),
   legacy: { review: () => rpc('legacyReview'), import: (value: unknown) => rpc('legacyImport', value) },
   async call(key: string, v: any) {
     if (key === 'draft') return saveDraft(v)
@@ -379,7 +380,7 @@ const bridge = {
     if (
       key === 'remove' &&
       v.erase &&
-      !confirm('Permanently delete this Work app, its data, source versions and conversations?')
+      !confirm('Permanently delete this app, its data, source versions and conversations?')
     )
       throw Error('Deletion cancelled.')
     if (key === 'importApp') return upload()
@@ -387,7 +388,7 @@ const bridge = {
       const file = await rpc(key, v),
         link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([file], { type: 'application/json' }))
-      link.download = 'Work app.artifact.json'
+      link.download = 'Lab app.artifact.json'
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 30000)
       return true
@@ -414,7 +415,7 @@ function review(e: any) {
   const heading = document.createElement('h2'),
     detail = document.createElement('p'),
     label = document.createElement('b')
-  label.textContent = 'Artifacts Lab · Work approval'
+  label.textContent = 'Artifacts Lab · Review request'
   heading.textContent = e.title
   detail.textContent = e.detail
   dlg.append(label, heading, detail)
@@ -512,11 +513,22 @@ async function subscribe() {
     reviews.clear()
     retry = true
     offline.hidden = false
-    offline.textContent = 'Work disconnected · Keep this tab open. Trying to reconnect…'
+    offline.textContent = 'Lab disconnected · Keep this tab open. Trying to reconnect…'
     await pause(2500)
   }
 }
 async function start() {
+  const launch = document.querySelector<HTMLMetaElement>('meta[name="work-launch"]')
+  if (launch) {
+    const id = launch.content
+    launch.remove()
+    const { key } = await json('/claim', { id })
+    if (!key) throw Error('Run npx artifacts-lab again to open the Library.')
+    sessionStorage.setItem('work-session', key)
+    // Replace the POST so refresh, bookmarks and Back never resubmit a launch.
+    location.replace('/')
+    return
+  }
   if (!auth || (await request('/call', { key: 'snapshot' })).status === 401) await pair()
   Object.assign(window, { desktop: bridge })
   void subscribe()
@@ -525,7 +537,7 @@ async function start() {
     const id = location.pathname.split('/')[2]
     const nav = document.createElement('nav')
     nav.className = 'appNav'
-    nav.setAttribute('aria-label', 'Artifacts Lab Work')
+    nav.setAttribute('aria-label', 'Artifacts Lab')
     for (const [text, href] of [
       ['‹  Library', '/'],
       ['Open in Studio', '/#Studio/' + encodeURIComponent(id)],

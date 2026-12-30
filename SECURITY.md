@@ -1,5 +1,5 @@
 # Security and privacy
-> Browser Work has a separate [local server threat model and IT review](docs/work-it.md). Desktop permissions do not extend to Work.
+> See [how the browser version works](docs/browser-runtime.md) for the local server, browser sessions and optional CLI connection. Desktop permissions stay in Desktop.
 
 
 ## Report a security problem
@@ -12,7 +12,7 @@ Keep sensitive findings private. Use **Security → Report a vulnerability** on 
 * Lab is a local Windows program. The Electron host, installed provider clients, OS services and any explicitly trusted external connector program run with your Windows account's authority. Authorize only software you trust. Run an unfamiliar checkout in a disposable Windows account or VM. An alternate test root still sees the Windows user's installed clients.
 * External providers receive the selected request, source or attachments and operate under their own privacy and billing terms. Review screenshots and transferred context. Keep passwords, tokens and confidential information out of source, example inputs, screenshots, logs and chat. Redaction catches recognizable formats, never every possible secret.
 * The host stores manually entered service credentials and API keys using Windows-backed secure storage and separates purposes and profiles. An app can obtain only permitted references. SQLite, attachments, source, conversations, exported files and recovery copies are not generally encrypted by Lab. Protect their location and retention. Use full-disk encryption and OS-level access controls where appropriate.
-* Work uses machine policy and a separate process, registry and client home. The boundary protects against accidental or app-directed cross-profile access. It cannot defend against an administrator or malicious process running as the same Windows user. No enterprise certification, remote enforcement or employer authorization is implied. Lab telemetry is disabled. Local providers and approved network requests are separate.
+* The browser version uses its own process, registry and permissions. You can explicitly connect the installed Copilot CLI. Lab does not copy saved credentials. Both versions rely on the same Windows user boundary. Keep libraries and temporary files private. Lab telemetry is disabled.
 
 ## Review and revoke
 
@@ -22,7 +22,7 @@ Stop a suspected app, revoke grants and withdraw published copies. Check waiting
 
 ## PC Access
 
-Approving a script or executable means trusting it to run as the current Windows user. It can change files, use credentials available to that user, access other same-user profile files and send information over the network. The browser sandbox continues to isolate the renderer. It does not sandbox approved programs. A claimed read purpose, sanitized environment, code hash, file picker or job object cannot restrict what a native program can reach. Use separate Windows accounts for mutually untrusted workloads. See [PC Access](docs/pc-access.md) and [Work policy](docs/profiles.md#native-code-in-work).
+Approving a script or executable means trusting it to run as the current Windows user. It can change files, use credentials available to that user, access other same-user profile files and send information over the network. The browser sandbox continues to isolate the renderer. It does not sandbox approved programs. A claimed read purpose, sanitized environment, code hash, file picker or job object cannot restrict what a native program can reach. Use separate Windows accounts for mutually untrusted workloads. See [PC Access](docs/pc-access.md) for Desktop. Native execution is unavailable in the browser.
 
 Review all helper files, the exact executable, arguments, selected resources and updates. Only select the additional YOLO option for programs you trust with your account. Never enter secrets in parameters. The worker starts with a small environment and the audit omits raw streams and argument values, but application code can retain data and local programs can access other user stores. Elevated work requires a fresh Windows elevation and a separate one-shot worker. Keep the host unelevated. Close the app and review the system directly if you suspect misuse. Revocation cannot undo OS changes.
 
@@ -34,7 +34,7 @@ Lab uses a per-profile authenticated pipe, per-registration challenge proofs and
 
 Repository observers are optional. Inspect the proposed folder and fields, keep machine-local hooks out of source control and use the agent's own trust review. Lab minimizes observations before durable storage. The library stores ordinary application records locally in SQLite. Queued hook observations, configuration backups and client secrets use Windows user protection. These protections do not replace disk encryption or managed endpoint controls.
 
-Review [permissions and protocols](docs/gateway.md), [what Pulse collects](docs/developer-pulse.md) and [the Work boundary](docs/profiles.md). For an unexpected registration, revoke it, review the checkout configuration and inspect the app's retained data. Do not send profile files, hook payloads, secrets or raw activity when reporting a problem.
+Review [permissions and protocols](docs/gateway.md), [what Pulse collects](docs/developer-pulse.md) and [browser access](docs/browser-runtime.md#data-and-access). For an unexpected registration, revoke it, review the checkout configuration and inspect the app's retained data. Do not send profile files, hook payloads, secrets or raw activity when reporting a problem.
 
 ## Implementation and verification
 

@@ -16,7 +16,7 @@ function bootstrap() {
     const { profile, npm } = entryPoint(process.argv.slice(1))
     if (profile === 'Work')
       throw Error(
-        'Work now opens in your browser. Run npx artifacts-lab@4 and use Settings to review the old Work library. To open it in the previous edition, use npx artifacts-lab@3 --profile work.',
+        'Run npx artifacts-lab@4 to open Lab in your browser. Go to Settings to review the previous library. To open the original, use npx artifacts-lab@3 --profile work.',
       )
     const receipt = npm ? process.env.ARTIFACTS_LAB_RECEIPT : undefined
     delete process.env.ARTIFACTS_LAB_RECEIPT

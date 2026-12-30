@@ -116,7 +116,7 @@ export function exchangeFolder(policy: Policy) {
     lstatSync(folder).isSymbolicLink() ||
     realpathSync.native(folder).toLowerCase() !== folder.toLowerCase()
   )
-    throw Error('Use the Work Exchange folder without directory links.')
+    throw Error('Use the Exchange folder without directory links.')
   return folder
 }
 export function checkExchange(policy: Policy, path: string) {
@@ -127,7 +127,7 @@ export function checkExchange(policy: Policy, path: string) {
       path.slice(2).includes(':') ||
       (existsSync(path) && (lstatSync(path).isSymbolicLink() || lstatSync(path).nlink !== 1)))
   )
-    throw Error('Work packages must stay directly inside the Work Exchange folder.')
+    throw Error('Packages must stay directly inside the Exchange folder.')
 }
 export function machinePolicy() {
   try {
@@ -141,9 +141,13 @@ export function machinePolicy() {
     return undefined
   }
 }
+export function disabledProvider(policy: Policy) {
+  return policy.profile === 'Work'
+    ? 'This connection is disabled in this library. No credentials were loaded.'
+    : 'Blocked by Personal policy. No credentials were loaded.'
+}
 export function requireProvider(policy: Policy, id: Provider, runtime = false) {
-  if (!policy.providers.includes(id))
-    throw Error('Blocked by ' + policy.profile + ' policy. No credentials were loaded.')
+  if (!policy.providers.includes(id)) throw Error(disabledProvider(policy))
   if (runtime && (policy.profile === 'Work' || id !== 'codex'))
     throw Error('Runtime AI is not enabled for this account and profile.')
 }
@@ -164,8 +168,17 @@ export function canUseTool(policy: Policy, server: string, tool: string) {
   )
 }
 export function requireTool(policy: Policy, server: string, tool: string) {
-  if (!canUseTool(policy, server, tool)) throw Error('Tool blocked by ' + policy.profile + ' policy.')
+  if (!canUseTool(policy, server, tool))
+    throw Error(
+      policy.profile === 'Work'
+        ? 'This tool is disabled in this library.'
+        : 'Tool blocked by Personal policy.',
+    )
 }
 export function requireOption(policy: Policy, key: Switch) {
-  if (!policy[key]) throw Error('Blocked by ' + policy.profile + ' policy · ' + key)
+  if (!policy[key])
+    throw Error(
+      (policy.profile === 'Work' ? 'Disabled in this library · ' : 'Blocked by Personal policy · ') +
+        key,
+    )
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.0.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v4.0.1)
+
+* `npx artifacts-lab` opens the Library directly. Type `open` to reopen it. The manual connection check is available for independently opened tabs.
+* Choose **Use my Copilot CLI** to build with the installed client. See the signed-in account, available models and quota. A draft can be saved before connecting.
+* Open examples from an empty Library without an AI account. Submit local app forms by button or keyboard.
+* [Browser setup](docs/browser.md) and [package contents](docs/browser-runtime.md) explain the two launch options.
+
+## [4.0.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v4.0.0)
+
+* Version 4 of the npm package runs in an existing browser using Node.js. The [Windows installer](https://github.com/ThomasRohde/artifacts-lab/releases/latest) runs Desktop. Both share Studio and SDK 2. Libraries are independent.
+* Version 3 of the npm package remains available as `npx artifacts-lab@3`. See the [transition guide](docs/release-4.0.0.md).
+
 ## [3.1.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.1)
 
 * Keep disconnected checkout names in Developer Pulse while their history remains. Local labels take priority.

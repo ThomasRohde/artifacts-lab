@@ -1,13 +1,31 @@
-# Artifacts Lab Work
+# Artifacts Lab
 
-Run `npx artifacts-lab@4` with Node.js 24 LTS or newer, npm and an existing Chrome or Edge browser. The browser displays a number. Enter it in the launching terminal. Closing the tab leaves Work running. Type `revoke` to disconnect browsers or press Ctrl+C to stop.
+Build your own apps in a browser. Describe what you want in Studio, try the live preview, edit the source and keep the result in your Library.
 
-Use `--no-open` to open the loopback address yourself, `--port 4210` for a fixed port or `--profile work` for compatibility. Run `npx --offline artifacts-lab@4` with a populated npm cache. Registry policy and npm configuration apply. Data stays in ~/.artifacts-lab-work outside the cache.
+```powershell
+npx artifacts-lab
+```
 
-## Upgrading from 3.x
+You'll need Windows, Node.js 24 or newer, npm and an existing browser such as Chrome or Edge. The Library opens automatically. Keep the terminal running while you use Lab.
 
-4.x opens Work in a browser. 3.x remains the native launcher. No existing profile, apps, sign-ins or permissions are imported automatically. Personal runs in [Artifacts Lab Desktop](https://github.com/ThomasRohde/artifacts-lab/releases). Open your existing Windows shortcut or pin `npx artifacts-lab@3` for the older launcher.
+## Try it now
 
-See the [Work setup guide](https://github.com/ThomasRohde/artifacts-lab/blob/main/docs/work.md) and [workstation review](https://github.com/ThomasRohde/artifacts-lab/blob/main/docs/work-it.md) for deployment, policy and the scope of optional agent and Gateway integrations. Core Work needs no AI account.
+* **Search a document.** Choose **Examples → Document Intelligence → Install & open**. Pick a file and search it locally. No AI account required.
+* **Build an app.** Choose **Use my Copilot CLI** to connect [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli). Check the account and model, then try “Make a project notebook with searchable notes, tags and a list of decisions.” Use the live preview to refine it. Install the result and open it in a new tab.
+* **Explore development activity.** Open **Developer Pulse** from Examples. Try its practice workspace, follow a session and drill into a failed test. Open the source in Studio to adapt it.
 
-The package ships prebuilt JavaScript, the SDK, examples and offline model data. It requires no npm runtime dependencies or install scripts. See SBOM.json, THIRD-PARTY.txt and MODEL.md. Keep the terminal and browser on a trusted workstation. Same-user processes are outside the protection of browser pairing.
+Your apps, drafts and data stay on this PC outside the npm cache. Lab includes the editor, local search model and examples. There are no npm runtime dependencies, lifecycle scripts, installers or bundled browsers.
+
+## Everyday commands
+
+| Goal | Command |
+| --- | --- |
+| Reopen the Library | Type `open` in the running terminal |
+| Stop Lab | Press **Ctrl+C** |
+| Update | Stop Lab and run `npx artifacts-lab@latest` |
+| Start offline with a populated cache | `npx --offline artifacts-lab` |
+| Choose your own browser and port | `npx artifacts-lab --no-open --port 4210` |
+
+Version 4 opens in your browser. Version 3 remains available with `npx artifacts-lab@3` for the older Windows launcher. For native windows, shortcuts and PC Access, use [Artifacts Lab Desktop](https://github.com/ThomasRohde/artifacts-lab/releases/latest). Your Desktop library stays separate.
+
+[Browser guide](https://github.com/ThomasRohde/artifacts-lab/blob/main/docs/browser.md) · [What's inside the package](https://github.com/ThomasRohde/artifacts-lab/blob/main/docs/browser-runtime.md) · [Source and SDK](https://github.com/ThomasRohde/artifacts-lab)

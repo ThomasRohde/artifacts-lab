@@ -19,6 +19,7 @@ import {
   Crosshair,
   FileText,
 } from 'lucide-react'
+import { ExampleStart } from './Gateway'
 import { issueLabel } from '../shared/activity'
 import { emptyDraft, type Media, type Project, type RequestDraft } from '../shared/types'
 import type { AgentSettings } from '../shared/agent'
@@ -212,6 +213,7 @@ export function Tile({ p, draft = false }: { p: Project; draft?: boolean }) {
 }
 function Blank() {
   const { s, go } = useLab()
+  if (s.build === 'Work' && s.policy.localPackages) return <ExampleStart />
   return (
     <div className="blank">
       <svg
@@ -297,7 +299,7 @@ export function Library({
     if (working) return
     if (!s.policy.attachments && input.media.length)
       return toast('Remove paused attachments or enable them in Settings first.')
-    if (s.discovering && !selected) {
+    if (s.discovering && (!selected || s.localCopilot)) {
       toast('Checking your selected connection. Your prompt is still here.')
       return
     }
@@ -312,6 +314,8 @@ export function Library({
       routeTo(undefined)
       await refresh()
       go('Studio', id)
+      if (s.localCopilot && !selected?.available)
+        toast('Saved as a draft. Connect Copilot when you’re ready to send.')
     } finally {
       setWorking(false)
     }
@@ -341,7 +345,6 @@ export function Library({
         <HeadingRow q={q} search={search} find={find} any={!!apps.length} />
         <div
           className={'idea ' + (expanded ? 'writing' : '')}
-          onFocus={() => edit(true)}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) edit(false)
           }}
@@ -355,6 +358,7 @@ export function Library({
           <textarea
             rows={1}
             id="idea"
+            onFocus={() => edit(true)}
             aria-label="Describe an app"
             placeholder="What would you like to build?"
             value={input.text}
@@ -394,18 +398,21 @@ export function Library({
             />
           </div>
         </div>
-        {!route.keyId && selected && !selected.available && (
-          <button className="inline warn" onClick={() => go('Connections')}>
-            {s.policy.profile === 'Work'
-              ? (s.policy.providers.includes('copilot')
-                  ? 'Copilot unavailable'
-                  : 'Copilot is off by Work policy') +
-                ' · Local apps still work. You can save a draft or review Connections'
-              : (selected.status || 'Agent unavailable') +
-                ' · Your brief will be kept as a draft. Review Connections'}{' '}
-            <ArrowUpRight size={14} />
-          </button>
-        )}
+        {!route.keyId &&
+          selected &&
+          !selected.available &&
+          !s.discovering &&
+          (s.localCopilot
+            ? selected.issue
+            : s.build !== 'Work' || s.policy.providers.includes(route.provider)) && (
+            <button className="inline warn" onClick={() => go('Connections')}>
+              {s.build === 'Work'
+                ? (selected.status || selected.issue || 'Connect your agent') + ' · Review connection'
+                : (selected.status || 'Agent unavailable') +
+                  ' · Your brief will be kept as a draft. Review Connections'}{' '}
+              <ArrowUpRight size={14} />
+            </button>
+          )}
         {!apps.length ? (
           <Blank />
         ) : !hits.length ? (

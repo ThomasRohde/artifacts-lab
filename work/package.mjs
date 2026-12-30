@@ -104,7 +104,8 @@ export function packageWork(out, graph, version) {
       {
         name: 'artifacts-lab',
         version,
-        description: 'Artifacts Lab Work · Build and run local apps in your browser',
+        description:
+          'Build, edit and run local apps in your browser with React, TypeScript and GitHub Copilot.',
         bin: { 'artifacts-lab': 'host.cjs' },
         engines: { node: '>=24' },
         license: 'MIT',
@@ -121,7 +122,7 @@ export function packageWork(out, graph, version) {
     const file = join(path.parentPath, path.name)
       .slice(out.length + 1)
       .replaceAll('\\', '/')
-    if (!allowed.includes(file) || !path.isFile()) throw Error('Unexpected Work output ' + file)
+    if (!allowed.includes(file) || !path.isFile()) throw Error('Unexpected browser output ' + file)
     const bytes = readFileSync(join(out, file))
     if (file.endsWith('.ogg')) {
       if (
@@ -137,7 +138,7 @@ export function packageWork(out, graph, version) {
     out + '/SBOM.json',
     JSON.stringify(
       {
-        edition: 'Work',
+        edition: 'Browser',
         version,
         runtime: 'Existing Node.js >=24 and browser',
         components,

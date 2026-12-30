@@ -1,5 +1,6 @@
 import { protectWork, version } from './upgrade'
 import { Exchange } from './folders'
+import { localCopilot } from './local-copilot'
 import { workServers } from './connectors'
 import { migration } from './migration'
 import { Reads } from '../src/gateway/reads'
@@ -60,7 +61,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
         }),
   )
   if (!policy.managed || policy.pc || policy.gateway?.http || policy.tools.length)
-    throw Error('Invalid or unsupported Work policy. Review the policy file.')
+    throw Error('Invalid library settings. Check the file selected by ARTIFACTS_LAB_WORK_POLICY.')
   policy.managed = !!config
   if (policy.providers.includes('copilot')) {
     const agent = z
@@ -100,7 +101,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
   // Rotate the opaque route ID on every launch. Never resume metered queued work using a replacement key.
   const studioKey =
     policy.studioApiModel && credential
-      ? { id: randomUUID(), model: policy.studioApiModel, label: 'Work session key', verified: false }
+      ? { id: randomUUID(), model: policy.studioApiModel, label: 'Session key', verified: false }
       : undefined
   const db = new Registry(policy),
     agents = new Gateway(
@@ -110,7 +111,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
         ? {
             record: () => studioKey,
             token: async (id: string) => {
-              if (id !== studioKey.id) throw Error('Review the current Work key before sending.')
+              if (id !== studioKey.id) throw Error('Review the current session key before sending.')
               return credential
             },
             mark: (id: string) => {
@@ -166,7 +167,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
           ([, v]) => v.ctx.windowId === caller.windowId && v.ctx.target === 'installed',
         )
         if (!found || caller.target !== 'installed' || documents.size >= 12)
-          throw Error('Use an open Work app and choose a single file.')
+          throw Error('Use an open app and choose a single file.')
         if (
           (contract.id === 'files.pick' ||
             contract.id === 'files.folder.pick' ||
@@ -241,7 +242,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       if (method === 'gateway.info') return gateway.info(c.appId)
       if (method === 'gateway' && c.target === 'installed')
         return gateway.configure(c.appId, args[0], c.signal)
-      throw Error('Unavailable in Work.')
+      throw Error('Unavailable in the browser.')
     },
   })
   const router = broker.gateway.router
@@ -335,6 +336,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       invalidate(id, 'preview')
     },
   })
+  let cli: ReturnType<typeof localCopilot> | undefined
   const commands = platformCommands({ db, policy, studio, broker, changed })
   const samples = JSON.parse(readFileSync(join(__dirname, 'examples.json'), 'utf8'))
   const existing = (source: Source) =>
@@ -357,7 +359,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
     for (const [id, v] of views) if (v.owner === owner) dispose(id)
   }
   async function install(id: string, version?: string) {
-    if (!policy.installation) throw Error('Installing or replacing apps is blocked by Work policy.')
+    if (!policy.installation) throw Error('Installing or replacing apps is disabled in this library.')
     const p = db.require('project', id)
     const older = version ? db.require('version', version) : null
     if (older && older.appId !== id) throw Error('Unknown release')
@@ -385,7 +387,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
     const copy = release && existing(source)
     if (copy) return copy
     if (release && !policy.installation)
-      throw Error('Installation blocked by Work policy. Choose Create in Studio.')
+      throw Error('Installation disabled in this library. Choose Create in Studio.')
     const p = db.add(source.manifest.description, developmentRoute(db.settings()), 'import')
     try {
       await studio.manual(p.id, source)
@@ -457,11 +459,12 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
           policy,
           key: studioKey,
           theme: theme(),
-          agents: [...agents.agents.values()],
+          localCopilot: cli?.status(),
+          agents: [...agents.agents.values()].filter((a) => !cli || a.id === 'copilot'),
           credentials: [],
           servers: mcp.servers(),
           tools: mcp.tools,
-          discovering: false,
+          discovering: !!cli?.busy,
           login: { enabled: false, available: false },
           issues: db.activity.current(broker.approvals()),
           openIds: [...views.values()]
@@ -473,22 +476,36 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
         }
       case 'server':
         if (!managed.servers.length || v?.action === 'add')
-          throw Error('Adding external connectors is blocked by Work policy.')
+          throw Error('Adding external connectors is unavailable in this library.')
         await managed.change(mcp, v, review)
         broker.refreshConnections()
         changed()
         return
       case 'service':
-        if (!policy.serviceAccess) throw Error('Blocked by Work policy.')
+        if (!policy.serviceAccess) throw Error('Service unavailable in this library.')
         if (v?.type === 'map' && v.spec?.type === 'service') broker.services.map(v.spec)
         else if (v?.type === 'remove' && broker.services.state().mappings.some((m) => m.id === v.id))
           broker.services.remove(v.id)
-        else throw Error('Only reviewed Work actions are available.')
+        else throw Error('Only reviewed actions are available.')
         broker.hooks.accessChanged?.()
         changed()
         return
+      case 'copilot': {
+        if (!cli) throw Error('This library uses its own connection settings.')
+        const action = z
+          .union([
+            z.enum(['connect', 'disconnect']),
+            z.object({ plan: z.string().min(1).max(255) }).strict(),
+          ])
+          .parse(v)
+        if (action === 'disconnect') cli.disconnect()
+        else if (action === 'connect') await cli.check(action)
+        else await cli.check('plan', action.plan)
+        return
+      }
       case 'refresh':
-        await agents.discover()
+        if (cli) await cli.check('refresh')
+        else await agents.discover()
         broker.refreshConnections()
         changed()
         return
@@ -540,7 +557,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
           .strict()
           .parse(v)
         if (patch.preferred && !policy.providers.includes(patch.preferred))
-          throw Error('Agent unavailable under Work policy.')
+          throw Error('This agent is unavailable in this library.')
         if (patch.developmentModels) {
           const updated = { ...db.settings().developmentModels }
           for (const [row, id] of Object.entries(patch.developmentModels)) {
@@ -549,7 +566,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
               !policy.providers.includes(provider) ||
               (id && !agents.agents.get(provider)?.models.some((model) => model.id === id))
             )
-              throw Error('Choose a model available under Work policy.')
+              throw Error('Choose an available model.')
             if (id) updated[provider] = id
             else delete updated[provider]
           }
@@ -566,7 +583,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       case 'key':
       case 'credential':
       case 'runtime':
-        throw Error('This action is blocked by Work policy.')
+        throw Error('This action is unavailable under the library policy.')
       case 'openView':
         if (v.reset === true && v.target === 'preview') {
           const id = z.string().uuid().parse(v.app)
@@ -658,11 +675,12 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       case 'stopOperation':
         return broker.stopOperation(v)
       default:
-        throw Error('This action is unavailable in Work.')
+        throw Error('This action is unavailable in the browser.')
     }
   }
   await gateway.start()
   await agents.discover(false)
+  if (!config) cli = localCopilot(db, agents, studio, changed)
   broker.reconcileSharing()
   router.sync()
   if (policy.background) {
@@ -677,6 +695,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
     call,
     disconnect,
     close: () => {
+      cli?.close()
       clearInterval(maintenance)
       for (const id of views.keys()) dispose(id)
       for (const finish of reviews.values()) finish(0)

@@ -8,6 +8,7 @@ import { requireProvider } from '../core/policy'
 import { executable, cleanEnv, validateResult, redact } from './process'
 
 export function copilotHome(policy: Policy) {
+  if (policy.localCopilot) return process.env.COPILOT_HOME || join(homedir(), '.copilot')
   return policy.profile === 'Work' ? join(policy.storage, 'Copilot') : join(homedir(), '.copilot')
 }
 type Auth = { isAuthenticated: boolean; login?: string; authType?: string; host?: string }
@@ -15,9 +16,13 @@ export function identity(info: Auth, policy: Policy) {
   requireProvider(policy, 'copilot')
   if (!info.isAuthenticated || !info.login)
     throw Error(
-      policy.profile === 'Work'
-        ? 'Ask your administrator to check the managed Copilot sign-in for Work.'
-        : 'Open a terminal, run copilot login, then refresh Connections. Lab uses the CLI account, which can differ from Desktop.',
+      policy.localCopilot
+        ? policy.copilotLogin
+          ? 'Run copilot login in a terminal, then choose Refresh.'
+          : 'Run copilot login in a terminal, then choose Use my Copilot CLI again.'
+        : policy.profile === 'Work'
+          ? 'Sign in to the Copilot CLI account configured for this library, then refresh.'
+          : 'Open a terminal, run copilot login, then refresh Connections. Lab uses the CLI account, which can differ from Desktop.',
     )
   if (info.authType !== 'user' && info.authType !== 'account')
     throw Error('Direct Copilot login required. Environment, API and gh credentials are not used.')
@@ -26,10 +31,16 @@ export function identity(info: Auth, policy: Policy) {
     .replace(/\/$/, '')
     .toLowerCase()
   if (
-    host !== policy.copilotHost ||
+    (policy.localCopilot && !policy.copilotLogin
+      ? !/^(?:github\.com|[a-z0-9-]+\.ghe\.com)$/.test(host)
+      : host !== policy.copilotHost) ||
     (policy.copilotLogin && policy.copilotLogin.toLowerCase() !== info.login.toLowerCase())
   )
-    throw Error('Account does not match the permitted Copilot identity.')
+    throw Error(
+      policy.localCopilot
+        ? 'Copilot CLI is using a different account. Disconnect and reconnect to choose it.'
+        : 'Account does not match the permitted Copilot identity.',
+    )
   return info.login + '@' + host
 }
 type Allowance = {
@@ -87,7 +98,7 @@ export function copilotEnv(cwd: string, policy: Policy) {
     COPILOT_TELEMETRY_DISABLED: 'true',
     COPILOT_OTEL_ENABLED: 'false',
     COPILOT_DISABLE_LOGIN_SHELL_ENV: '1',
-    COPILOT_GH_HOST: policy.copilotHost,
+    ...(!policy.localCopilot || policy.copilotLogin ? { COPILOT_GH_HOST: policy.copilotHost } : {}),
     GH_CONFIG_DIR: join(cwd, 'empty-gh'),
     PATH: join(process.env.SYSTEMROOT!, 'System32'),
     COPILOT_CACHE_HOME: join(policy.storage, 'CopilotCache'),
@@ -113,10 +124,10 @@ export function copilotEnv(cwd: string, policy: Policy) {
   return env
 }
 // Empty mode forces COPILOT_DISABLE_KEYTAR, hiding a normal Windows CLI login.
-// Work opts into the Windows keychain only for a named, separately signed-in CLI account.
+// Use the CLI's direct sign-in only when explicitly selected or bound to a configured login.
 export function nativeMode(policy: Policy) {
   return policy.profile === 'Personal' ||
-    (policy.copilotKeychain && policy.copilotPath && policy.copilotLogin)
+    (policy.copilotPath && (policy.localCopilot || (policy.copilotKeychain && policy.copilotLogin)))
     ? 'coding-agent'
     : 'empty'
 }
@@ -129,7 +140,8 @@ export function eligibleModel(
   return (
     m.id !== 'auto' &&
     m.provider?.kind === 'copilot' &&
-    (m.policy?.state === 'enabled' || (policy.profile === 'Personal' && m.policy == null))
+    (m.policy?.state === 'enabled' ||
+      ((policy.profile === 'Personal' || policy.localCopilot) && m.policy == null))
   )
 }
 async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
@@ -138,7 +150,7 @@ async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
     policy.copilotKeychain &&
     !existsSync(join(copilotHome(policy), 'config.json'))
   )
-    throw Error('Sign in separately using the approved Work Copilot home before refreshing.')
+    throw Error('Sign in to the Copilot CLI account configured for this library, then refresh.')
   const env = copilotEnv(cwd, policy)
   const c = new CopilotClient({
     mode: nativeMode(policy),
@@ -164,9 +176,9 @@ async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
     await c.start()
     const account = identity(await c.getAuthStatus(), policy)
     let issue: string | undefined
+    let plan: Agent['plan']
     const list = await c.listModels().catch(() => {
-      issue =
-        'Signed in, but Copilot could not confirm model access. Review organization policy and refresh.'
+      issue = 'Copilot could not load models. Check that the CLI can list models, then refresh.'
       return []
     })
     const models = list
@@ -181,17 +193,28 @@ async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
         efforts: m.supportedReasoningEfforts || [],
       }))
     if (!models.length && !issue)
-      issue = 'Signed in, but no GitHub Copilot models are enabled. Check organization policy.'
+      issue =
+        'GitHub returned no available Copilot models for this account. Check the model list in the CLI.'
     if (models.length)
       try {
         includedUsage((await c.rpc.account.getQuota({})).quotaSnapshots)
+        plan = policy.copilotPlan ? 'standard' : 'included'
       } catch (e) {
         issue = /^(Copilot (quota|could)|Paid Copilot)/.test(redact(e))
           ? redact(e)
           : 'Signed in, but included Copilot usage could not be verified. No paid overage will be attempted.'
+        // Some plans pool usage or allow overage. Never assume that a license
+        // means additional spend is authorized. An exhausted account stays paused.
+        if (policy.localCopilot && !issue.startsWith('Copilot quota exhausted')) {
+          plan = policy.copilotPlan ? 'standard' : 'review'
+          issue = policy.copilotPlan
+            ? undefined
+            : 'GitHub could not guarantee included usage. Copilot may charge for additional use.'
+        }
       }
     return {
       c,
+      plan,
       account,
       models,
       issue,
@@ -228,6 +251,7 @@ export async function inspectCopilot(
     const { models, account, issue } = handle
     return {
       auth: 'Copilot CLI · signed in',
+      plan: handle.plan,
       status: issue?.startsWith('Copilot quota exhausted')
         ? 'Quota exhausted'
         : issue

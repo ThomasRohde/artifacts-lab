@@ -22,8 +22,8 @@ if (
   !existsSync('work/node_modules/esbuild/package.json')
 ) {
   if (!process.env.npm_execpath)
-    throw Error('Use npm start to install locked Work development dependencies.')
-  console.log('Preparing Work development tools · npm ci in work/ with lifecycle scripts disabled')
+    throw Error('Use npm start to install locked browser development dependencies.')
+  console.log('Preparing browser development tools · npm ci in work/ with lifecycle scripts disabled')
   run(
     process.env.npm_execpath,
     'ci',

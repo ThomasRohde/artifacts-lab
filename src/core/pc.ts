@@ -89,7 +89,7 @@ function ensure(policy: Policy, r: Request, prepared: PreparedPc) {
           a.executables.includes(v.digest),
       )
     )
-      stop('POLICY', 'This build, operation or exact program is outside the managed Work configuration.')
+      stop('POLICY', 'This build, operation or exact program is outside the configured list.')
   }
   c.externalPc?.check()
 }

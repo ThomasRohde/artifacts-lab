@@ -17,11 +17,27 @@ export async function browserWork(root, options = {}) {
   }
   for (const k of Object.keys(env))
     if (/TOKEN|SECRET|API.?KEY|PASSWORD|PRIVATE_KEY|WORK_KEYS?/i.test(k)) delete env[k]
+  if (options.local) delete env.ARTIFACTS_LAB_WORK_POLICY
+  if (options.copilot)
+    Object.assign(env, {
+      HOME: root,
+      USERPROFILE: root,
+      APPDATA: join(root, 'roaming'),
+      COPILOT_HOME: join(root, '.copilot'),
+      PATH: [
+        join(root, 'untrusted', '.bin'),
+        join(root, 'other', 'copilot-shim'),
+        join(root, 'cli'),
+      ].join(';'),
+      GH_TOKEN: 'synthetic-ignored',
+      OPENAI_API_KEY: 'synthetic-ignored',
+    })
   if (options.studioKey) env.ARTIFACTS_LAB_WORK_OPENAI_KEY = options.studioKey
   const child = spawn(
     process.execPath,
     [
       ...(options.syntheticAgent ? ['--require', resolve('tests/registry/agent-fixture.cjs')] : []),
+      ...(options.copilot ? ['--require', resolve('tests/registry/copilot-fixture.cjs')] : []),
       resolve('out/work/host.cjs'),
       '--no-open',
     ],

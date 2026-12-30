@@ -51,7 +51,7 @@ export function OpenUpgrade({ p }: { p: Project }) {
       return ['Review the preview', 'There’s an updated draft in Studio. Try it before you install it.']
     if (u.restored) return ['Earlier version restored', 'Review it in Studio when you’re ready.']
     if (s.policy.profile === 'Work')
-      return ['Work review needed', 'Review the draft and its access under your Work policy.']
+      return ['Review access', 'Review the draft and the access available in this library.']
     if (plan?.review.some((line) => /\blab\.(usage|connections|mcp)\b/.test(line)))
       return [
         'Connection update needed',

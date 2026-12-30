@@ -1,6 +1,6 @@
 # Install, test or package Lab on Windows
 
-> These instructions describe the 3.x Windows distribution. For 4.x use [Work setup](work.md) and [the new release procedure](release-4.0.0.md).
+> These instructions describe the 3.x Windows distribution. For 4.x use [the browser guide](browser.md) and [current release procedure](release-4.0.1.md).
 
 ## Pick the right launch path
 
@@ -9,7 +9,7 @@ Choose [npm](#launch-from-npm) or download the [Windows x64 installer](https://g
 | Entry | Requirements | What happens |
 | --- | --- | --- |
 | `Artifacts-Lab-3.1.1-Setup-x64.exe` | Windows x64, standard desktop and .NET Framework 4.8 | Per-user setup, Start entry, uninstaller and eligible GitHub update checks. No Node installation needed. |
-| `npx artifacts-lab` | Windows x64, x64 Node.js 22+ and npm | npm resolves the complete Windows dependency from your configured registry. The launcher checks the signature and installed runtime. |
+| `npx artifacts-lab@3` | Windows x64, x64 Node.js 22+ and npm | npm resolves the complete Windows dependency from your configured registry. The launcher checks the signature and installed runtime. |
 | `Windows\Artifacts Lab.exe` | Keep the entire Windows directory together | Starts directly. Keep that folder in place if you create shortcuts from it. |
 | Private offline test archive | Windows x64, x64 Node.js 22+ and npm | Includes the installer for disconnected local tests. |
 
@@ -33,15 +33,15 @@ if (Test-Path -LiteralPath $tgz) {
 Use Windows x64, 64-bit Node.js 22 or later, and npm with npx. From an empty directory choose one launch command.
 
 ```powershell
-npx artifacts-lab
-npx artifacts-lab --profile personal
-npx artifacts-lab --profile work
+npx artifacts-lab@3
+npx artifacts-lab@3 --profile personal
+npx artifacts-lab@3 --profile work
 npx artifacts-lab@3.1.1 --profile=work
 ```
 
 The default is Personal. Work uses its own profile from startup. npm downloads the matching Windows package through your configured registry. No external binary fetch, post-install script or GitHub account is needed. The first launch prepares and verifies the desktop. Later launches verify and reuse it.
 
-For an update, quit that profile from the tray. Run `npx artifacts-lab@latest --profile work` or `--profile personal` in your approved npm context. See [enterprise deployment](enterprise.md) for registry requirements, offline operation, performance, network policy and error recovery.
+For an update, quit that profile from the tray. Run `npx artifacts-lab@3 --profile work` or `--profile personal` in your approved npm context. See [enterprise deployment](enterprise.md) for registry requirements, offline operation, performance, network policy and error recovery.
 
 ## Packaging an app with native operations
 
@@ -92,7 +92,7 @@ This private, single-archive engineering fixture has a disposable test signature
 
 Search for **Artifacts Lab** in Start. Setup writes the executable icon and `ArtifactsLab.Personal` [Windows application ID](https://learn.microsoft.com/en-us/windows/win32/shell/appids) into the staged shortcut before activating it. The host and the Guide use that same identity. Installed apps have separate identities for each profile and app. Lab only refreshes existing, recognized shortcuts and never pins itself.
 
-With `npm start` or `npm run dev`, the development library and shortcut files live under `%LOCALAPPDATA%\Artifacts Lab\Development` unless a temporary test root is set. Development and test roots have separate taskbar groups. The installed Personal host can use Windows toasts. Work, development and unregistered copies use their own tray icons. Test notifications stay inside the main process because [initializing the Windows toast presenter can register a shortcut](https://github.com/electron/electron/blob/v45.8.2/shell/browser/notifications/win/windows_toast_activator.cc#L223-L307).
+With `npm run dev:desktop`, the development library and shortcut files live under `%LOCALAPPDATA%\Artifacts Lab\Development` unless a temporary test root is set. Development and test roots have separate taskbar groups. The installed Personal host can use Windows toasts. Work, development and unregistered copies use their own tray icons. Test notifications stay inside the main process because [initializing the Windows toast presenter can register a shortcut](https://github.com/electron/electron/blob/v45.8.2/shell/browser/notifications/win/windows_toast_activator.cc#L223-L307).
 
 For a normal installation, run the installer in a regular Windows session with no test variable. Quit any running Lab instances from the tray first. **Read the [migration guide](migration.md) before updating from 1.x.**
 

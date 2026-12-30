@@ -296,7 +296,7 @@ export function ServiceHub({ children }: { children: ReactNode }) {
         <p className="group">
           {personal
             ? 'Turn on service access in Settings to use connected accounts.'
-            : 'Connected accounts in this profile are managed by Work policy.'}
+            : 'You can connect apps to services available in this library.'}
         </p>
       )}
       {issue && (

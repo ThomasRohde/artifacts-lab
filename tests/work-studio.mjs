@@ -61,7 +61,7 @@ try {
   await app.close()
   const previous = client
   await previous.stop()
-  await page.getByText('Work disconnected', { exact: false }).first().waitFor()
+  await page.getByText('Lab disconnected', { exact: false }).first().waitFor()
   await input.fill('Keep this unsent draft while disconnected')
   await page.locator('.unsavedDraft button').waitFor()
   await previous.shot('disconnected')
@@ -106,16 +106,16 @@ try {
   config.policy.codex.binding = '1'.repeat(64)
   client = await browserWork(root, config)
   await client.call('refresh')
-  await assert.rejects(client.hostCall('install', { id }), /blocked by Work policy/)
+  await assert.rejects(client.hostCall('install', { id }), /disabled in this library/)
   assert.equal((await client.state()).policy.retention.previewDays, 14)
   await assert.rejects(
     client.hostCall('example', { name: 'pulse', install: true }),
-    /blocked by Work policy/,
+    /disabled in this library/,
   )
   assert.equal((await client.state()).projects.length, 1)
   const blocked = (await client.state()).agents.find((x) => x.id === 'codex')
   assert.ok(!blocked.available && !blocked.models.length)
-  assert.match(blocked.issue, /approved Work identity/)
+  assert.match(blocked.issue, /configured Codex identity/)
   console.log(
     'Work Studio synthetic stdio fixture passed · streaming, two builds, checkpoint, install, new tab, restart, model and account restrictions. No live agent.',
   )

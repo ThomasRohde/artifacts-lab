@@ -1,3 +1,4 @@
+import { assertLocalForms } from './work-forms.mjs'
 import { chromium } from 'playwright'
 import { DatabaseSync } from 'node:sqlite'
 import { deflateSync } from 'node:zlib'
@@ -248,6 +249,7 @@ try {
     .waitFor({ state: 'hidden', timeout: 10000 })
   await sleep(600)
   console.log((await app.frames()[1].locator('body').innerText()).slice(-400))
+  await assertLocalForms(app, app.frameLocator('iframe.labView.installed'))
   await shot(app, 'pulse')
   assert.doesNotMatch(
     await app.frames()[1].locator('body').innerText(),

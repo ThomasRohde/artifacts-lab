@@ -246,6 +246,7 @@ export type Snapshot = {
   agents: Agent[]
   key?: KeyRecord
   discovering: boolean
+  localCopilot?: { path?: string; remembered: boolean }
   tools: Tool[]
   servers: Server[]
   grants: Grant[]
@@ -406,6 +407,7 @@ export type LegacyRow = {
   convert?: boolean
 }
 export type Shell = {
+  copilot?: (action: 'connect' | 'disconnect' | { plan: string }) => Promise<void>
   legacy?: {
     review: () => Promise<LegacyRow[]>
     import: (source: { id: string; hash: string }) => Promise<string>

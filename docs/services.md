@@ -21,7 +21,7 @@ These are implemented paths, with evidence for this build. A labelled account in
 | Custom service or device | Approved named operation with a typed result | Local connector and controlled device tests. An actual device needs an appropriate trusted connector and separate verification. |
 | Media and embeddings | Optional dedicated OpenAI key. Local English indexing and Windows speech are separate. | See [AI routing and verification](providers.md). |
 
-Work disables these Personal connections. Its machine policy can authorize specific built-in device readings. It cannot inherit a Personal sign-in.
+The browser version keeps connections separate. Use the available file and [integration options](browser-integrations.md) for that Library.
 
 ### Use a sign-in you already have
 

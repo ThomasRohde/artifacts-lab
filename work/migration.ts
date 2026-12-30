@@ -19,10 +19,10 @@ function oldLibrary<T>(fn: (old: DatabaseSync) => T): T {
   const base = join(process.env.LOCALAPPDATA, 'Artifacts Lab')
   checkProfilePaths(base, 'Work')
   const file = join(base, 'Profiles', 'Work', 'library.sqlite')
-  if (!existsSync(file)) throw Error('No previous Work library found on this computer.')
+  if (!existsSync(file)) throw Error('No earlier library found on this computer.')
   if (existsSync(file + '-wal') || existsSync(file + '-journal'))
     throw Error(
-      'Finish closing the old Work host first. Reopen and quit the original version if it stopped unexpectedly.',
+      'Finish closing the earlier version first. Reopen and quit the original version if it stopped unexpectedly.',
     )
   const old = new DatabaseSync(file, { readOnly: true, allowExtension: false })
   try {
@@ -35,7 +35,7 @@ function oldLibrary<T>(fn: (old: DatabaseSync) => T): T {
           )
           .get(table)
       )
-        throw Error('Use the original Work version to export this library.')
+        throw Error('Use the original version to export this library.')
     }
     return fn(old)
   } finally {
@@ -64,7 +64,8 @@ export function migration(
 ) {
   let importing = false
   const allowed = () => {
-    if (!enabled || !db.policy.localPackages) throw Error('Work policy does not permit migration.')
+    if (!enabled || !db.policy.localPackages)
+      throw Error('Importing an earlier library is disabled here.')
   }
   return {
     review() {
@@ -130,11 +131,11 @@ export function migration(
         const plan = original.manifest.sdkVersion === 2 ? null : await migrationPlan(original)
         if (plan && (plan.review.length || plan.checks.length))
           throw Error(
-            'Conversion needs manual edits. Use the original Work SDK upgrade review first. A source backup is in Recovery.',
+            'Conversion needs manual edits. Use the original SDK upgrade review first. A source backup is in Recovery.',
           )
         const next = plan?.source || original
         if (!compatibility(next.manifest, inventory()).installable)
-          throw Error('This app needs a capability unavailable in Work.')
+          throw Error('This app needs a capability unavailable in the browser.')
         const target = hashSource(next)
         const found = db.all('project').find((p) => !p.archived && p.draftHash === target)
         if (found) return found.id

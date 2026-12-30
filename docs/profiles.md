@@ -1,6 +1,6 @@
-# Personal and Work
+# Profiles in the 3.x Windows launcher
 
-> These instructions describe the 3.x Windows distribution. For 4.x use [Work setup](work.md) and [the new release procedure](release-4.0.0.md).
+> These instructions describe the 3.x Windows distribution. For 4.x use [the browser guide](browser.md) and [current release procedure](release-4.0.1.md).
 
 The upper-right profile picker starts or focuses the selected profile in a separate process. Check the profile, account and billing label before sending anything. A switch pauses the departing Studio queue. A previously authorized turn can finish there. Open applications and automations continue in their original profile. Switching back does not silently drain a paused queue. Use **Quit** to stop that profile.
 

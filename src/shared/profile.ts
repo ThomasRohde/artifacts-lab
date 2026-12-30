@@ -44,6 +44,9 @@ export type Policy = {
   }
   providers: Provider[]
   workCodex?: { path: string; models: string[]; binding: string; workspace: string }
+  // Set by the browser host only after selecting the installed CLI.
+  localCopilot?: boolean
+  copilotPlan?: boolean
   copilotPath?: string
   copilotKeychain?: boolean
   studioApiModel?: string

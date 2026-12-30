@@ -133,7 +133,10 @@ try {
   }
   await assert.rejects(work.call('retention', { historyDays: 60, previewDays: 14 }), /managed|policy/)
   await assert.rejects(work.call('access', { id: p.id, mode: 'everyday' }), /managed|policy/)
-  assert.ok(b.agents.length === 4 && b.agents.every((a) => !a.available && a.auth === 'Policy blocked'))
+  assert.ok(
+    b.agents.length === 4 &&
+      b.agents.every((a) => !a.available && a.auth === 'Disabled in this library'),
+  )
   assert.ok(!JSON.stringify(b).includes(a.key.id))
   await work.click('Connections')
   await work.shot('work-connections', '.local')
@@ -158,12 +161,15 @@ try {
     ['automation', { id: flow, action: 'run' }],
     ['revoke', p.id],
   ]
+  const reasons = {
+    automation: /Check the selected item|in this profile|policy/i,
+    media: /Disabled in this library · attachments/i,
+    legacyReview: /Importing an earlier library is disabled here/i,
+  }
   for (const [cmd, v] of denied)
     await assert.rejects(
       () => work.hostCall(cmd, v),
-      cmd === 'automation'
-        ? /Check the selected item|in this profile|policy/i
-        : /policy|in this profile|unavailable|blocked/i,
+      reasons[cmd] ?? /policy|in this profile|unavailable|blocked/i,
       cmd,
     )
   assert.ok(!existsSync(join(root, 'Profiles/Work/Keys/openai.dpapi')))
@@ -191,13 +197,13 @@ try {
   const messages = (await work.call('studio', { id: w, limit: 10 })).messages
   assert.equal(messages.length, 1)
   assert.equal(messages[0].request.text, 'Test the blocked Work connection')
-  assert.match(messages[0].response, /blocked by Work policy/i)
+  assert.match(messages[0].response, /disabled in this library\. No credentials were loaded/i)
   assert.equal(messages[0].provider, 'copilot')
   assert.equal(messages[0].stage, 'failure')
   await work.click('Library')
   await work.page.locator('.tile').first().click()
   await work.page
-    .getByText(/blocked by Work policy/i)
+    .getByText(/disabled in this library\. No credentials were loaded/i)
     .first()
     .waitFor()
   await work.shot('work-blocked')

@@ -380,7 +380,7 @@ export class Router {
         r.files ||
         !this.policy.gateway?.repositories.some((p) => p.toLowerCase() === r.directory?.toLowerCase()))
     )
-      fail('DENIED', 'Repository unavailable under Work policy.')
+      fail('DENIED', 'This checkout is outside the configured repository list.')
   }
   permitted(r: Registration, g: Grant) {
     const s = this.services.get(g.app),
@@ -739,7 +739,7 @@ export class Router {
       ((c.preset && !this.policy.gateway?.collection) ||
         (c.handler === 'report' && !this.policy.gateway?.export))
     )
-      fail('DENIED', 'This operation is restricted by Work policy.')
+      fail('DENIED', 'This operation is disabled in this library.')
     this.limit('owner:' + id, q.batch?.length)
     if (c.handler === 'test' && this.probe)
       return this.probeAll(id, undefined, signal).then(() =>

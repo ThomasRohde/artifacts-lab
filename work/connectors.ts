@@ -34,7 +34,7 @@ export function workServers(input: unknown, policy: Policy) {
     return { id, name, command: script, enabled: false, args: [] }
   })
   if (new Set(servers.map((s) => s.name)).size !== servers.length)
-    throw Error('Use distinct Work connector names.')
+    throw Error('Use distinct connector names.')
   policy.serviceAccess = servers.length > 0
   function transport(server: Server, cwd: string) {
     const entry = entries[servers.indexOf(server)]
@@ -46,7 +46,7 @@ export function workServers(input: unknown, policy: Policy) {
       info.size > 16e6 ||
       createHash('sha256').update(readFileSync(script)).digest('hex') !== sha256
     )
-      throw Error('Connector changed. Review the script and policy again.')
+      throw Error('Connector changed. Review the script and its permissions again.')
     return new StdioClientTransport({
       command: process.execPath,
       args: [script],

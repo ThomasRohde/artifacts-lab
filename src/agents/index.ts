@@ -18,7 +18,7 @@ import {
   selectedModel,
 } from '../shared/agent'
 import { copilotQuota, copilot, inspectCopilot, byok, copilotEnv } from './copilot'
-import { policyFor, requireProvider } from '../core/policy'
+import { disabledProvider, policyFor, requireProvider } from '../core/policy'
 import type { Policy } from '../shared/profile'
 const details = {
   copilot:
@@ -60,8 +60,8 @@ export class Gateway {
           detail: details[id],
         }
         if (!this.policy.providers.includes(id)) {
-          agent.auth = 'Policy blocked'
-          agent.issue = 'Blocked by ' + this.policy.profile + ' policy. No credentials were loaded.'
+          agent.auth = this.policy.profile === 'Work' ? 'Disabled in this library' : 'Policy blocked'
+          agent.issue = disabledProvider(this.policy)
           this.agents.set(id, agent)
           return agent
         }

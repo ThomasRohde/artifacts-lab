@@ -1,6 +1,6 @@
 # How Lab runs an app
 
-> This guide describes Desktop unless stated otherwise. See [Work setup](work.md) for browser capabilities, client keys and policy differences.
+> This guide describes Desktop unless stated otherwise. See [the browser guide](browser.md) and [optional integrations](browser-integrations.md).
 
 An app describes a capability such as reading calendar events. The host chooses how to implement it in the current profile. A contract describes the operation. A connection identifies a particular source or destination. A grant authorizes a particular use. These are three separate decisions.
 
@@ -82,7 +82,7 @@ Follow `calendar.events.read` through [service contracts](../src/contracts/servi
 ### A genuinely new operation
 
 1. Add a `define` entry to the appropriate module under [contracts](../src/contracts/). Supply a stable ID, consumer-facing name and description, input and output [schemas](../src/contracts/schema.ts), a valid example and, where useful, a realistic result fixture. Specify `access`, `effect`, `sensitivity`, `policy`, `scope`, `authentication`, `billing`, `implementations`, `offline`, limits, allowed modes and any SDK path override. Defaults suit private reads only. Bump the contract version for an incompatible authority change. Update the migration map for an incompatible app-facing change.
-2. Include a new module in the catalogue. Review manifest rules, Work restrictions, simulation, Explorer and automation eligibility. A background operation must have safe closed-window semantics. Managed tasks have a separate allowlist of reviewed read inputs. Do not add a generic “run a command” escape hatch.
+2. Include a new module in the catalogue. Review manifest rules, browser compatibility, simulation, Explorer and automation eligibility. A background operation must have safe closed-window semantics. Managed tasks have a separate allowlist of reviewed read inputs. Do not add a generic “run a command” escape hatch.
 3. Implement an [Adapter](../src/core/adapter.ts) or extend the right existing adapter. `connections` describes sources, `defaultConnection` resolves an explicit preference, `plan` prepares the trusted review without side effects, and `execute` does the work. `simulate` can provide operation-specific scenarios. For a new dispatcher, register its factory in the broker's startup list. Unknown or double-registered IDs fail. See [usage](../src/core/usage.ts) for several implementations behind one operation.
 4. Derive the plan's binding, resource, label and review details from verified host information. Set metering, one-time, confirmation, write and YOLO restrictions as needed. Only a genuine OS selection qualifies as a trusted picker. Revalidate retained input dependencies before a downstream transfer. Respect `caller.signal`, invalidate bindings on disconnect and arrange dispatch receipts for irreversible work.
 5. For a new SDK helper, exercise the underlying semantic calls through the same broker. Keep syntactic sugar in [the SDK](../src/sdk/). Do not add an unvalidated IPC branch. A new component also needs a typed example, narrow layout, dark theme and keyboard coverage.

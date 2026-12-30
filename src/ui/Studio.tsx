@@ -135,7 +135,12 @@ export function Studio({ p }: { p: Project }) {
       return toast('Remove paused attachments or enable them in Settings first.')
     if (sending || (!input.text.trim() && !input.media.length && !input.selection)) return
     if (reviewAccount) return sessions('draft')
-    if (s.discovering && !agent) {
+    if (s.localCopilot && offline) {
+      save(input)
+      toast('Draft saved. Connect Copilot and choose a model before sending.')
+      return
+    }
+    if (s.discovering && (!agent || s.localCopilot)) {
       toast('Checking this agent. Your draft is saved.')
       return
     }
@@ -330,7 +335,7 @@ export function Studio({ p }: { p: Project }) {
                 </button>
               </div>
             )}
-            {offline && (
+            {offline && (!s.localCopilot || agent?.issue || settings.keyId || agent?.available) && (
               <button className="statusLine warn" onClick={() => go('Connections')}>
                 {settings.keyId
                   ? 'Key unavailable'

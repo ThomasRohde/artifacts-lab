@@ -7,7 +7,8 @@ import { cleanEnv } from './process'
 export function workCodex(policy: Policy | undefined, cwd: string) {
   if (policy?.profile !== 'Work') return
   const allowed = policy.workCodex
-  if (!allowed || !policy.providers.includes('codex')) throw Error('Codex is blocked by Work policy.')
+  if (!allowed || !policy.providers.includes('codex'))
+    throw Error('Codex is unavailable in this library.')
   const home = join(policy.storage, 'CodexAccount')
   const location = join(home, '.codex')
   const local = join(home, 'Local'),
@@ -18,12 +19,12 @@ export function workCodex(policy: Policy | undefined, cwd: string) {
       lstatSync(path).isSymbolicLink() ||
       realpathSync.native(path).toLowerCase() !== resolve(path).toLowerCase()
     )
-      throw Error('Use an unlinked, separate Codex Work home.')
+      throw Error('Use an unlinked, separate Codex home.')
   }
   for (const name of ['config.toml', 'auth.json', 'hooks.json'])
     if (existsSync(join(location, name)))
       throw Error(
-        'The dedicated Codex Work home must use an OS keyring with no local configuration or hooks.',
+        'The dedicated Codex home must use an OS keyring with no local configuration or hooks.',
       )
   const env = {
     ...cleanEnv(),
@@ -55,7 +56,7 @@ export function workCodex(policy: Policy | undefined, cwd: string) {
     ],
     verify(owner: string | undefined) {
       if (!owner || owner !== allowed.binding)
-        throw Error('Codex does not match the approved Work identity. No request was sent.')
+        throw Error('Codex does not match the configured Codex identity. No request was sent.')
     },
   }
 }

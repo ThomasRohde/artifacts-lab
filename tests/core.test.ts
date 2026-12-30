@@ -177,7 +177,7 @@ test('work profile refuses ambient users, account mismatch, unapproved providers
     assert.throws(() => requireTool(work, 'lab-device', 'vitals'))
     assert.throws(() => requireProvider(work, 'copilot'))
     const g = new Gateway(join(dir, 'work-agents'), work)
-    assert.ok((await g.discover()).every((a) => a.auth === 'Policy blocked' && !a.available))
+    assert.ok((await g.discover()).every((a) => a.auth === 'Disabled in this library' && !a.available))
     await assert.rejects(
       g.turn({
         provider: 'codex',
@@ -187,7 +187,7 @@ test('work profile refuses ambient users, account mismatch, unapproved providers
         signal: AbortSignal.timeout(100),
         emit: () => {},
       }),
-      /policy/,
+      /disabled in this library\. No credentials were loaded/,
     )
     assert.equal(db.require('project', id).queue[0].text, 'private')
     const restricted = policyFor(
@@ -637,7 +637,7 @@ test('account activity needs separate consent, cannot cross an account binding o
   assert.ok(!broker.allowed(app, history.action) && broker.allowed(app, consent.action))
   assert.throws(
     () => requireTool(policyFor('Work', db.policy.storage), 'lab-codex', 'account_usage_read'),
-    /blocked/i,
+    /This tool is disabled in this library\./,
   )
   db.setPolicy('codexUsage', false)
   broker.reconcile()

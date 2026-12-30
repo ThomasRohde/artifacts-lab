@@ -21,7 +21,7 @@ export class Documents {
         title.textContent = save ? 'Download a copy' : 'Choose a local document'
         detail.textContent = save
           ? 'Save ' + input.name + ' through your browser.'
-          : 'The app in this tab can read the selected file and retain its contents in Work. No folder access.'
+          : 'The app in this tab can read the selected file and save its contents in this library. It can’t read the rest of the folder.'
         const done = (value: unknown) => {
           clearTimeout(timer)
           this.dispose = undefined

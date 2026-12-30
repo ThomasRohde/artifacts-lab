@@ -30,7 +30,7 @@ export function InstallDisclosure({ p }: { p: Project }) {
                 !status || status.blocked
                   ? s.build === 'Work' && id.startsWith('pc.')
                     ? 'Desktop only'
-                    : 'Blocked by policy'
+                    : 'Not available in this library'
                   : !status?.available
                     ? 'Needs a connection'
                     : def?.access === 'review' || def?.access === 'publish'

@@ -119,7 +119,7 @@ export class Automations {
     const installed = this.current(appId)
     validateRecipe(installed.manifest, recipe, host)
     if (!supportsTrigger(this.db.policy.profile, recipe.trigger.type))
-      stop('POLICY', 'Work cannot observe that trigger. Choose a schedule or an app event.')
+      stop('POLICY', 'The browser cannot observe that trigger. Choose a schedule or an app event.')
     const f = this.key(appId, installed.hash, recipe)
     return { hash: installed.hash, key: f }
   }
