@@ -20,10 +20,14 @@ const asset = z.object({
 })
 type Asset = z.infer<typeof asset>
 export type Candidate = { version: string; setup: Asset; sums: Asset; signature: Asset }
-// SDK 2 continues in Lab 3. Only this bridge may offer the new major.
+// Only bridge builds offer the next Desktop major. The updater runs in installed Personal only.
 function sameTrack(current: string, version: string) {
   const next = version.split('.')[0]
-  return next === current.split('.')[0] || (current === '2.3.2' && next === '3')
+  return (
+    next === current.split('.')[0] ||
+    (current === '2.3.2' && next === '3') ||
+    (current === '3.1.2' && next === '4')
+  )
 }
 export function selectRelease(raw: unknown, current: string): Candidate | undefined {
   const r = z

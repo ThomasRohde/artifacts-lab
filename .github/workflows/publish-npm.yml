@@ -16,7 +16,7 @@ jobs:
   prepare:
     if: >-
       github.repository == 'ThomasRohde/artifacts-lab' && github.ref_type == 'tag' &&
-      startsWith(github.ref_name, 'v') &&
+      github.ref_name != 'v3.1.2' && startsWith(github.ref_name, 'v') &&
       (github.event_name == 'workflow_dispatch' ||
         (github.event.release.draft == false && github.event.release.prerelease == false))
     runs-on: windows-latest
