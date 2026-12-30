@@ -139,6 +139,7 @@ function Confirm-WorkOnly {
   Write-Check 'File audit detected the deliberate Node marker read and zero Personal accesses by Work.'
 }
 function Complete-NetworkAudit {
+  param([switch]$BrowserWork)
   Start-Sleep -Milliseconds 900
   $events=@(Get-ConnectionEvidence $auditStart)
   $events | ConvertTo-Json | Set-Content -LiteralPath "$reports\connections.json"
@@ -157,7 +158,11 @@ function Complete-NetworkAudit {
     }
   }
   $processes.Values | Sort-Object -Unique | Set-Content -LiteralPath "$reports\programs.txt"
-  if('Artifacts Lab.exe' -notin $processes.Values -or 'setup.exe' -notin $processes.Values){throw 'Process audit did not see both setup and Lab'}
+  if($BrowserWork){
+    if('node.exe' -notin $processes.Values -or 'chrome.exe' -notin $processes.Values -or 'msedge.exe' -notin $processes.Values){throw 'Missing Node or existing browser process evidence'}
+    $unexpectedPrograms=@($processes.Values | Where-Object {$_ -match '^(Artifacts Lab|setup|VerifyRuntime|LabDevices|LabPlayer|LabAudio|LabGateway|esbuild|copilot|codex|claude|agy|powershell|pwsh|csc|msbuild|python|dotnet|electron)\.exe$'})
+    if($unexpectedPrograms.Count){throw "Unexpected programs: $unexpectedPrograms"}
+  }elseif('Artifacts Lab.exe' -notin $processes.Values -or 'setup.exe' -notin $processes.Values){throw 'Process audit did not see both setup and Lab'}
   $dns=Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-DNS-Client/Operational';StartTime=$auditStart;Id=3006,3008,3010} -ErrorAction SilentlyContinue
   $unexpected=@(foreach($row in $dns){
     if(!$processes.ContainsKey([int]$row.ProcessId)){continue}

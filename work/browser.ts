@@ -67,8 +67,10 @@ let scene:
       target: string
     }
   | undefined
+let pendingView: { app: string; target: string; promise: ReturnType<typeof loadView> } | undefined
 let seq = 0
 function dispose() {
+  pendingView = undefined
   seq++
   if (!scene) return
   const { id, frame, port } = scene
@@ -130,6 +132,16 @@ function check(data: any) {
   document.body.append(frame)
 }
 async function show(app: string, target: string, reset = false, clear = false) {
+  if (!reset && pendingView?.app === app && pendingView.target === target) return pendingView.promise
+  const promise = loadView(app, target, reset, clear)
+  pendingView = { app, target, promise }
+  try {
+    return await promise
+  } finally {
+    if (pendingView?.promise === promise) pendingView = undefined
+  }
+}
+async function loadView(app: string, target: string, reset = false, clear = false) {
   if (!reset && scene?.app === app && scene.target === target) return scene
   dispose()
   const serial = seq

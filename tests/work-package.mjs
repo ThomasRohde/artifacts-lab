@@ -14,14 +14,23 @@ const fixture = mkdtempSync(join(tmpdir(), 'Lab work Ø '))
 const cwd = join(fixture, 'empty'),
   home = join(fixture, 'workspace')
 mkdirSync(cwd)
-const [pack] = JSON.parse(
-  execFileSync(
-    process.execPath,
-    [npm, 'pack', './out/work', '--ignore-scripts', '--json', '--pack-destination', fixture],
-    { encoding: 'utf8' },
-  ),
-)
-const bytes = readFileSync(join(fixture, pack.filename))
+const candidate = process.env.LAB_WORK_TARBALL
+const [pack] = candidate
+  ? [{ filename: candidate }]
+  : JSON.parse(
+      execFileSync(
+        process.execPath,
+        [npm, 'pack', './out/work', '--ignore-scripts', '--json', '--pack-destination', fixture],
+        { encoding: 'utf8' },
+      ),
+    )
+const bytes = readFileSync(candidate || join(fixture, pack.filename))
+const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64')
+if (candidate) {
+  pack.integrity = integrity
+  pack.size = bytes.length
+}
+assert.equal(pack.integrity, integrity)
 const tar = gunzipSync(bytes)
 const files = new Map()
 for (let i = 0; i < tar.length && tar[i];) {
@@ -78,7 +87,7 @@ console.log(
   sbom.components.length,
   'components, bytes packed/unpacked',
   pack.size,
-  pack.unpackedSize,
+  pack.unpackedSize || Array.from(files.values()).reduce((n, b) => n + b.length, 0),
 )
 const paths = []
 let registry
@@ -123,6 +132,12 @@ const env = {
   npm_config_yes: 'true',
   npm_config_update_notifier: 'false',
 }
+if (process.env.LAB_WORK_EVIDENCE)
+  writeFileSync(
+    join(process.env.LAB_WORK_EVIDENCE, 'mirror.json'),
+    JSON.stringify({ registry, pid: process.pid, integrity }),
+  )
+let savedId
 const tab = randomUUID()
 async function check(offline) {
   const t = performance.now()
@@ -158,6 +173,10 @@ async function check(offline) {
         body: JSON.stringify(body),
       })
     assert.equal((await post('/call', { key: 'snapshot' })).status, 401)
+    const head = await fetch(url)
+    assert.match(head.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+    assert.equal(head.headers.get('access-control-allow-origin'), null)
+    assert.equal((await fetch(url + '/call')).status, 404)
     assert.equal((await post('/pair', {}, { Origin: 'https://example.invalid' })).status, 403)
     assert.equal((await post('/pair', {}, { 'X-Lab-Work': '' })).status, 403)
     const { id, code } = await (await post('/pair')).json()
@@ -171,11 +190,15 @@ async function check(offline) {
     assert.equal((await post('/logout', {}, headers)).status, 200)
     assert.equal((await post('/call', { key: 'snapshot' }, headers)).status, 401)
     assert.ok(!output.includes(key) && !output.includes(code))
+    if (process.argv.includes('--browser')) {
+      const { desktopJourney } = await import('./registry/work-journey.mjs')
+      savedId = await desktopJourney(url, child, savedId)
+    }
     return url
   } finally {
     child.stdin.end('stop\n')
     const [rc] = await done
-    if (rc) console.error(output.slice(-400))
+    assert.equal(rc, 0, 'Work did not stop cleanly')
   }
 }
 try {

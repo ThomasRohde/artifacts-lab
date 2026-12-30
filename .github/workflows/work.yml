@@ -1,0 +1,86 @@
+name: Work browser and registry isolation
+on:
+  push:
+    branches: [feature/editions-4, main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional published 4.x version to pull through npm
+        required: false
+        type: string
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  package:
+    if: github.repository == 'ThomasRohde/artifacts-lab'
+    runs-on: windows-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    outputs:
+      kit: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: First and cached starts with no Desktop dependencies
+        shell: pwsh
+        env:
+          npm_config_ignore_scripts: 'true'
+        run: |
+          $env:ARTIFACTS_LAB_WORK_HOME=Join-Path $env:RUNNER_TEMP 'source-Work'
+          foreach($i in 1,2){
+            'stop' | npm.cmd start -- --no-open
+            if($LASTEXITCODE){throw 'Source launch failed'}
+          }
+          if((Test-Path node_modules/electron) -or (Test-Path work/node_modules/electron)){throw 'Unexpected Desktop dependency'}
+      - name: Install test instrumentation only after clean launch
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare offline test kit
+        env:
+          WORK_REGISTRY_VERSION: ${{ inputs.version }}
+        run: ./tests/registry/prepare-work.ps1
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: work-input-${{ github.run_attempt }}
+          path: kit
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  blocked:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.package.outputs.kit }}
+          merge-multiple: true
+          path: kit
+      - name: Internal registry, clean Chrome and cached Edge under outbound denial
+        working-directory: kit
+        shell: pwsh
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: ./tests/registry/work.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: work-network-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lab-network-evidence
+          if-no-files-found: error
+          retention-days: 14
