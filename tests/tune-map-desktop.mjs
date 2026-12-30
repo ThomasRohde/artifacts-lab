@@ -83,6 +83,8 @@ try {
   await d.call('settings', { theme: 'Light', desktop: false })
   id = await importFixture(d, name, true)
   await d.show(name, false)
+  await app.wait('Quick check')
+  await app.click('nav button[aria-label="Storage"]')
   await app.wait('Where’s my space going?')
   await d.app.evaluate(({ dialog }, dir) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] })

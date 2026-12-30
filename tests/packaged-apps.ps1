@@ -25,7 +25,7 @@ $tests=@(
  @('Quota','Quota','Compare'),
  @('Developer Pulse','Developer Pulse','Integrations'),
  @('Build Journal','Build Journal','Find sources'),
- @('Tune my PC','Tune my PC','Choose folder'),
+ @('Tune my PC','Tune my PC','Quick check'),
  @('Process Lens','Process Lens','Take snapshot'),
  @('Toolbox','Toolbox','Check Node.js'),
  @('Lab Guide','Lab Guide · Personal','Lessons')

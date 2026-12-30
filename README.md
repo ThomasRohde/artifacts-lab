@@ -27,9 +27,11 @@ For an npm update, quit the profile from the tray and use `npx artifacts-lab@lat
 
 When you open an older app from Library or Start, Lab checks it on this PC. Choose **Update & open** if offered to keep using your app with the same data and settings. Choose **Preview first** to try it in Studio. Apps that need a new connection or a manual change offer **Review in Studio**.
 
-## Find out what's using your disk
+## Find out what's slowing Windows down
 
-Open **Library → Examples → Tune my PC**. Choose a folder, review the scan and watch the storage map grow. Drill into a large project, check which outputs can be rebuilt and verify the exact items before moving anything to the Recycle Bin. **History** shows what happened, actual changes to disk space and available restores.
+Open your installed copy of **Tune my PC** or look under **Library → Examples**. The [2.0 artifact in this checkout](docs/tune-my-pc.md) adds **Advisor → Quick check**. Repeat a familiar task, inspect CPU, memory and storage together, then recheck after one change. **Network → Inspect local link** works without test traffic. Optional comparisons show the destinations before you approve them. Local advice works without an AI account. Older installers can include an earlier example.
+
+In **Storage**, reopen a saved map or choose a folder to scan. Drill into a project and check which outputs you can rebuild. Right-click a single file or folder to review a move to the Recycle Bin. **History** shows what happened, measured changes in free space and available restores.
 
 Try **Process Lens** for a Windows process snapshot or **Toolbox** to check installed developer tools. To make your own, ask Studio to “show me how much space each project uses, with a folder picker and a Stop button.” [PC Access](docs/pc-access.md) lets the app package reviewed Windows operations alongside its interface.
 

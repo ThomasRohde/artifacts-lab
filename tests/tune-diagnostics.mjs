@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { desktopPc, nativeSource } from './pc-fixture.mjs'
@@ -32,7 +33,12 @@ test('read-only Windows diagnostics through approved Tune operations. Output red
       summary.startup = { count: data.entries.length }
     } else if (op === 'network') {
       assert.ok(Array.isArray(data.adapters))
-      summary.network = { adapters: data.adapters.length, signal: data.signal !== null }
+      assert.equal(data.service, 'local')
+      assert.equal(data.target, null)
+      assert.equal(data.reference, null)
+      assert.equal(data.gateway.length, 0)
+      assert.ok(!/ssid|gatewayAddress|interfaceAlias/i.test(clean))
+      summary.network = { adapters: data.adapters.length, signal: data.radio?.quality != null }
     } else if (op === 'volumes') {
       assert.ok(data.drives.length)
       summary.volumes = { count: data.drives.length, places: data.places.length }
@@ -58,10 +64,18 @@ test('reversible shortcut review with a synthetic shortcut in disposable folders
   source.native['startup-change.ps1'] =
     ". (Join-Path $PSScriptRoot 'startup-tools.ps1')\nWrite-LabResult (Move-ReviewedShortcut $LabInput.startup $LabInput.inactive $LabInput)"
   const v = f.view(f.install(source))
-  const stamp = expected.size + '-' + (expected.mtimeNs / 100n + 621355968000000000n)
+  const stamp =
+    expected.size +
+    '-' +
+    (expected.mtimeNs / 100n + 621355968000000000n) +
+    '-' +
+    createHash('sha256').update('inert placeholder').digest('hex').toUpperCase()
   const input = { startup, inactive, name, mode: 'disable', stamp }
   await assert.rejects(f.run(v, 'startup-change', { ...input, name: '..\\test.lnk' }))
   await assert.rejects(f.run(v, 'startup-change', { ...input, stamp: 'old' }))
+  await assert.rejects(
+    f.run(v, 'startup-change', { ...input, stamp: stamp.slice(0, -64) + '0'.repeat(64) }),
+  )
   const moved = await f.run(v, 'startup-change', input)
   assert.ok(!existsSync(target) && existsSync(join(inactive, name)))
   await f.run(v, 'startup-change', { ...input, mode: 'restore', stamp: moved.data.stamp })

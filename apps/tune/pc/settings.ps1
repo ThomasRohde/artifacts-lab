@@ -4,6 +4,9 @@ $uri=switch ($LabInput.page) {
     'apps' { 'ms-settings:appsfeatures' }
     'update' { 'ms-settings:windowsupdate' }
     'network' { 'ms-settings:network-status' }
+    'power' { 'ms-settings:powersleep' }
+    'sound' { 'ms-settings:sound' }
+    'bluetooth' { 'ms-settings:bluetooth' }
     default { throw 'Choose a supported Windows settings page.' }
 }
 Start-Process -FilePath $uri

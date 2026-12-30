@@ -1,14 +1,14 @@
 {
   "sdkVersion": 2,
   "name": "Tune my PC",
-  "description": "Explore a saved storage map, move selected items to the Recycle Bin and check Windows health. Each removal needs your approval.",
+  "description": "Find what may be slowing Windows down. Compare checks, diagnose your connection and keep your saved storage map. Cleanup and changes require review.",
   "icon": "pulse",
   "tone": "cobalt",
   "dataVersion": 1,
   "checks": [".tune", "main", "nav"],
   "capabilities": {
     "required": ["pc.execute"],
-    "optional": ["pc.pickFolder", "system.resources.read"]
+    "optional": ["pc.pickFolder", "system.resources.read", "ai.models.list", "ai.structured.generate"]
   },
   "background": true,
   "pc": {
@@ -324,7 +324,7 @@
       },
       {
         "id": "network",
-        "purpose": "Read adapter names, connection status, the current Wi-Fi name and signal where Windows permits.",
+        "purpose": "Read local Windows interfaces, default routes and Wi-Fi quality. No external traffic.",
         "runtime": "powershell",
         "access": "read",
         "file": "network.ps1",
@@ -352,7 +352,7 @@
       },
       {
         "id": "startup",
-        "purpose": "List startup entry names and locations for this PC. No command lines.",
+        "purpose": "List startup entries and Windows boot timings. Fingerprint local personal shortcut files to detect changes. No command lines or target access.",
         "runtime": "powershell",
         "access": "read",
         "file": "startup.ps1",
@@ -415,7 +415,7 @@
           "properties": {
             "page": {
               "type": "string",
-              "enum": ["apps", "network", "update", "startup"]
+              "enum": ["apps", "network", "update", "startup", "power", "sound", "bluetooth"]
             }
           },
           "required": ["page"],
@@ -457,6 +457,64 @@
           "additionalProperties": false
         },
         "timeoutMs": 1800000
+      },
+      {
+        "id": "network-check",
+        "purpose": "Use Windows DNS, gateway and www.microsoft.com pings, and HTTPS HEAD to www.microsoft.com and either github.com or learn.microsoft.com as selected. No page contents or system changes.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "network-check.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string",
+              "enum": ["github", "learn"]
+            }
+          },
+          "required": ["service"],
+          "additionalProperties": false
+        },
+        "timeoutMs": 100000,
+        "alwaysReview": true
+      },
+      {
+        "id": "workload",
+        "purpose": "Measure local CPU, memory, paging, disk delay, process costs, power mode and system drive space. Quick 8 s, focused 30 s, or 12 intervals over 2 min while open. No commands or file contents.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "workload.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "window": {
+              "type": "string",
+              "enum": ["quick", "focus", "watch"]
+            }
+          },
+          "required": ["window"],
+          "additionalProperties": false
+        },
+        "timeoutMs": 180000
+      },
+      {
+        "id": "windows-review",
+        "purpose": "Read the selected local check. Power includes battery capacity and firmware events. Reliability counts app failures, restarts and device issues and checks the sound output. No logs uploaded.",
+        "runtime": "powershell",
+        "access": "read",
+        "file": "windows-review.ps1",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "area": {
+              "type": "string",
+              "enum": ["power", "reliability"]
+            }
+          },
+          "required": ["area"],
+          "additionalProperties": false
+        },
+        "timeoutMs": 90000
       }
     ]
   },

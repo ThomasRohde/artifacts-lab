@@ -12,8 +12,11 @@ $rows=@(
             foreach($f in (Get-ChildItem -LiteralPath $where.path -File -ErrorAction Stop)){
                 if ($f.Name -eq 'desktop.ini') { continue }
                 $mode=''
-                if ($f.Extension -eq '.lnk' -and ([int]$f.Attributes -band 0x441407) -eq 0) { $mode=$where.mode }
-                @{name=$f.Name;scope=$where.scope;mode=$mode;stamp=(Get-ShortcutTag $f);location=$where.path}
+                $stamp=''
+                if ($where.mode -and $f.Extension -eq '.lnk') {
+                    try { $stamp=Get-ShortcutTag $f; $mode=$where.mode } catch { $stamp='' }
+                }
+                @{name=$f.Name;scope=$where.scope;mode=$mode;stamp=$stamp;location=$where.path}
             }
         } catch { }
     }
@@ -28,4 +31,7 @@ $rows=@(
         }
     }
 )
-Write-LabResult @{entries=$rows;startup=$startup;inactive=$inactive}
+. (Join-Path $PSScriptRoot 'event-summary.ps1')
+Write-LabProgress 80 'Reading recorded boot timings where Windows allows it'
+$boot=Get-BootSamples
+Write-LabResult @{boot=$boot;entries=$rows;startup=$startup;inactive=$inactive}
