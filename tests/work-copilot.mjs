@@ -1,7 +1,15 @@
 import { assertLocalForms } from './work-forms.mjs'
 import { browserWork } from './work-fixture.mjs'
 import { join, resolve } from 'node:path'
-import { mkdirSync, writeFileSync, readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  realpathSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 const dir = resolve('.local/easy')
@@ -46,7 +54,8 @@ try {
   writeFileSync(join(root, 'cli', 'copilot.cmd'), 'never execute the wrapper')
   writeFileSync(join(bin, 'copilot.exe'), 'not an executable')
   c = await launch()
-  assert.equal((await c.state()).localCopilot.path, join(bin, 'copilot.exe'))
+  // Windows may spell TEMP with a short 8.3 alias. Compare the exact resolved executable.
+  assert.equal((await c.state()).localCopilot.path, realpathSync.native(join(bin, 'copilot.exe')))
   assert.equal(invocations(), '')
   await c.close()
   writeFileSync(join(root, 'cli', 'copilot.exe'), 'not an executable')
