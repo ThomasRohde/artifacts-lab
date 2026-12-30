@@ -1,5 +1,13 @@
 # Windows verification
 
+## 3.1.1 · Developer Pulse
+
+On Windows x64 with Node 25.9.0, all 155 unit tests, 7 Windows Gateway checks, 6 npm release tests and 2 PC Access CI checks passed. Type checking, lint and the handbook check passed.
+
+* `node --import tsx tests/gateway-history.mjs` exercised 3,000 synthetic observations in the desktop app. The populated view opened in 1.65 seconds and repository drill-down took 215 ms on the test machine. Checked duplicate labels, a deliberate deletion selection and retained history on restart.
+* `npm run test:gateway` checked the last known checkout name on integration removal and its removal after clearing history. It also checked that script arguments and unrelated options do not count as Node tests.
+* Ran both `node --import tsx --test tests/gateway.test.ts` and `node --test --import tsx tests/gateway.test.ts`. Supplied each actual summary to the packaged Windows helper in an isolated PostToolUse fixture. Both produced Tests, success, 12 tests and zero failures. This verifies classification independently of Desktop hook delivery.
+
 ## 3.1.0 · PC Access and Tune my PC
 
 Windows x64, Node 25.9.0, Electron 45.8.2, 29 December 2026. Run from a checkout with dependencies, Electron and the [Windows build tools](packaging.md). Use a standard Windows user for interactive tests. Keep private measurements, logs, project data and live views out of release assets.

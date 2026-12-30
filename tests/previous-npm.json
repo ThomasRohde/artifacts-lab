@@ -1,11 +1,11 @@
 {
-  "version": "3.0.0",
-  "build": "3.0.0-36f2b85f71ea",
-  "sha256": "94d627b27bfec1b1d5541322e89a2403b07dc598e15c627348dbe170c0b45bad",
+  "version": "3.1.0",
+  "build": "3.1.0-105ea3ac3c5f",
+  "sha256": "da00110f3e65e733ebe8ed7cacddc0386ecae9bfe05b0d4024e59dd2043aa0d5",
   "launcher": {
     "name": "artifacts-lab",
-    "version": "3.0.0",
-    "filename": "artifacts-lab-3.0.0.tgz",
+    "version": "3.1.0",
+    "filename": "artifacts-lab-3.1.0.tgz",
     "files": [
       "LICENSE",
       "README.md",
@@ -13,14 +13,14 @@
       "package.json",
       "publisher.pem"
     ],
-    "integrity": "sha512-W1NbzGcLsgBMzwHZJV2C8xNGtAHLzrCszi1bTxZhiejLpIhUSbVC9DRAkSN6Ck8zr42Bixq58aJHAy76tin4QA==",
-    "bytes": 7384,
-    "unpacked": 18003
+    "integrity": "sha512-1Z0zhQ0ynFEbl2HHgbRWWM96vh9OhLN0R6BnrELxVtT4GnjTREQ7k4XbIQ63qXO2/W9HEWB581KcoK2l0at7ow==",
+    "bytes": 7593,
+    "unpacked": 18510
   },
   "payload": {
     "name": "@trohde/artifacts-lab-win32-x64",
-    "version": "3.0.0",
-    "filename": "trohde-artifacts-lab-win32-x64-3.0.0.tgz",
+    "version": "3.1.0",
+    "filename": "trohde-artifacts-lab-win32-x64-3.1.0.tgz",
     "files": [
       "LICENSE",
       "README.md",
@@ -29,8 +29,8 @@
       "runtime.sig",
       "setup.exe"
     ],
-    "integrity": "sha512-Dd0vK36cJFXVr7xKViUxOUeYEVTlL2h2F64/zBns380PmCLIzdnlnmO+KhjkROr8J1m13Jh3S6rKrZFXT+eskQ==",
-    "bytes": 140349008,
-    "unpacked": 140324620
+    "integrity": "sha512-Lc5HDuiVGxUxzCsFiT9HtbHlnIFpDxcMqht/CbewsWIBNlLQJyyuD6OTFWO1URLL01tvWRcy0Tftd9R+2MSuAw==",
+    "bytes": 140484850,
+    "unpacked": 140460245
   }
 }

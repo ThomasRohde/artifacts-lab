@@ -60,6 +60,11 @@ function seed() {
         }
       })
     assert.equal(r.store.size(id).rows, count)
+    // Two independent disconnected checkouts with the same basename. Also
+    // exercise a saved alias and the name cache used by the original host.
+    for (const repo of ['bench-0', 'bench-1']) r.store.rememberRepository(id, repo, 'Platform')
+    db.write(id, 'installed', 'settings.checkoutNames', { 'bench-2': 'My workspace' })
+    db.write(id, 'installed', 'settings.repositoryNames', { 'bench-3': 'Archived checkout' })
   } finally {
     db.close()
   }
@@ -96,13 +101,41 @@ try {
   await guest.click('nav button[aria-label="Repositories"]')
   await guest.wait('Operation mix', 10000)
   await guest.wait('Tests', 10000)
+  await guest.wait('Archived checkout')
+  await guest.wait('My workspace')
+  await guest.wait('History only')
+  const names = await guest.run(
+    '[...document.querySelectorAll(".picker button b")].map(b=>b.textContent)',
+  )
+  assert.equal(names.filter((n) => n.startsWith('Platform · ')).length, 2)
+  assert.equal(new Set(names).size, 4)
+  const drillTime = Math.round(performance.now() - drill)
+  await d.close(pulse)
+  await d.show(pulse, false)
+  await guest.wait('succeeded', 18000)
+  await guest.click('nav button[aria-label="Data controls"]')
+  const picker = 'select[aria-label="History to delete"]'
+  await until(() => guest.run('!!document.querySelector(' + JSON.stringify(picker) + ')'))
+  await until(() =>
+    guest.run(
+      'document.querySelector(' + JSON.stringify(picker) + ').textContent.includes("Archived checkout")',
+    ),
+  )
+  assert.equal(await guest.run('document.querySelector(' + JSON.stringify(picker) + ').value'), '')
+  await guest.select(picker, 'bench-2')
+  assert.equal(
+    await guest.run(
+      'document.querySelector(' + JSON.stringify(picker) + ').selectedOptions[0].textContent',
+    ),
+    'My workspace',
+  )
   console.log(
     'PASS Windows Desktop',
     count,
     'observations. Open to populated summary',
     elapsed,
     'ms. Repository drill-down',
-    Math.round(performance.now() - drill),
+    drillTime,
     'ms.',
   )
 } catch (e) {

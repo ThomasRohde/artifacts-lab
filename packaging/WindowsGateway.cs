@@ -284,6 +284,46 @@ static partial class LabGateway
                 return "Other tool";
         }
     }
+    // Scan only Node's option list. A script's own --test, an option value or
+    // --test-reporter alone does not establish that the test runner was used.
+    static bool RunsNodeTests(string cmd)
+    {
+        if (cmd.IndexOf("--test", StringComparison.Ordinal) < 0)
+            return false;
+        bool start = true, node = false, value = false;
+        foreach (Match token in Regex.Matches(cmd, @"[;&|()\r\n]|(?:[^\s'"";&|()]+|'[^'\r\n]*'|""[^""\r\n]*"")+"))
+        {
+            string word = token.Value;
+            if (word.Length == 1 && ";&|()\r\n".IndexOf(word[0]) >= 0)
+            {
+                start = true;
+                node = value = false;
+                continue;
+            }
+            word = word.Trim('\'', '"');
+            if (start)
+            {
+                start = false;
+                node = Regex.IsMatch(word, @"(?i)(?:^|[\\/])node(?:\.exe)?$");
+                continue;
+            }
+            if (!node)
+                continue;
+            if (value)
+            {
+                value = false;
+                continue;
+            }
+            if (word == "--test")
+                return true;
+            if (word.Length < 2 || word[0] != '-' || word == "--" ||
+                Regex.IsMatch(word, @"^(?:-[ep]|--(?:eval|print|run)(?:=|$))"))
+                node = false;
+            else
+                value = Regex.IsMatch(word, @"^(?:-r|--(?:import|require|loader|experimental-loader|env-file|env-file-if-exists|conditions|test-reporter|test-reporter-destination|test-name-pattern|test-skip-pattern|test-concurrency|test-timeout))$");
+        }
+        return false;
+    }
     static string Category(string tool, string cmd)
     {
         if (tool != "Shell" && tool != "Patch")
@@ -292,7 +332,7 @@ static partial class LabGateway
             return "Edit";
         if (cmd.Length > 4096)
             cmd = cmd.Substring(0, 4096);
-        if (Regex.IsMatch(cmd, @"(?i)\b(?:npm(?:\.cmd)?\s+(?:run\s+)?test|node(?:\.exe)?\s+--test|dotnet test|pytest|cargo test|vitest|go test)\b"))
+        if (RunsNodeTests(cmd) || Regex.IsMatch(cmd, @"(?i)\b(?:npm(?:\.cmd)?\s+(?:run\s+)?test|dotnet test|pytest|cargo test|vitest|go test)\b"))
             return "Tests";
         if (Regex.IsMatch(cmd, @"(?i)\b(?:npm(?:\.cmd)?\s+run\s+build|dotnet build|cargo build|go build|msbuild|node(?:\.exe)?\s+build\.)"))
             return "Build";

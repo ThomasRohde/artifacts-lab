@@ -257,6 +257,29 @@ test('stable replay identity, reverse-order duration pairing and scoped updates'
   assert.throws(() => router.grant(hidden, 'activity'))
   assert.equal(router.owner(hidden, { op: 'query', name: 'summary' }).count, 0)
 })
+test('disconnected names belong only to retained history in the owning app', (t) => {
+  const f = fixture()
+  t.after(f.close)
+  const { router, app } = f
+  const store = router.store,
+    service = router.service(app)
+  const write = (repo: string) =>
+    store.write(service, service.spec.capabilities[0], { id: 'producer', repository: repo }, tool)
+  write('one')
+  write('one')
+  write('two')
+  for (const id of ['one', 'two', 'empty']) store.rememberRepository(app, id, 'Same name')
+  const reopened = new EventStore(f.db.db)
+  assert.deepEqual(reopened.repositoryNames(app), { one: 'Same name', two: 'Same name' })
+  assert.deepEqual(reopened.repositoryNames(f.install()), {})
+  // The fixture also publishes a notification for each observation.
+  reopened.trim(app, reopened.size(app).rows - 1, 30)
+  assert.equal(reopened.repositoryNames(app).one, 'Same name')
+  reopened.clear(app, { repository: 'one' })
+  assert.deepEqual(reopened.repositoryNames(app), { two: 'Same name' })
+  reopened.trim(app, 100, 1, Date.now() + 2 * 86400000)
+  assert.deepEqual(reopened.repositoryNames(app), {})
+})
 test('retention is effective during incremental cleanup, including subscriptions', async (t) => {
   const f = fixture()
   t.after(f.close)

@@ -305,9 +305,72 @@ test('repository integration preserves existing hooks, minimizes sensitive input
   assert.equal(router.owner(app, { op: 'query', name: 'summary' }).count, 2)
   assert.equal(router.metrics(app).duplicates, 1)
   await links.remove(r)
+  assert.deepEqual(router.store.repositoryNames(app), { [r.repository]: 'Demo Å repo' })
   assert.equal(readFileSync(file, 'utf8'), original)
   assert.equal(await call(host.exe, args, { ...next, tool_use_id: 'call-3' }), '')
   assert.equal(router.owner(app, { op: 'query', name: 'summary' }).count, 2)
+  router.store.clear(app, { repository: r.repository })
+  assert.deepEqual(router.store.repositoryNames(app), {})
+})
+
+test('Node test summaries follow the runner flag in either option order, never script arguments', async (t) => {
+  const f = fixture()
+  t.after(f.close)
+  const { host, links, app, router } = f
+  const dir = join(f.base, 'Node tests')
+  mkdirSync(join(dir, '.git'), { recursive: true })
+  await host.start()
+  const r = await links.install(app, 'activity', dir)
+  const args = ['hook', '--profile', 'personal', '--client', r.id]
+  const summary = 'ℹ tests 12\r\nℹ suites 0\r\nℹ pass 12\r\nℹ fail 0\r\nℹ cancelled 0\r\n'
+  let count = 0
+  async function observe(command, output = summary) {
+    const observation = {
+      cwd: dir,
+      session_id: 'node-flags',
+      tool_name: 'exec_command',
+      tool_use_id: 'operation-' + ++count,
+      hook_event_name: 'PostToolUse',
+      tool_input: { command },
+      tool_response: output,
+    }
+    assert.equal(await call(host.exe, args, observation), '')
+    const result = router.owner(app, { op: 'query', name: 'events' })
+    assert.equal(result.items.length, count)
+    return result.items[0].data
+  }
+  for (const command of [
+    'node --test --import tsx tests/gateway.test.ts',
+    'node --import tsx --test tests/gateway.test.ts',
+    'node.exe --no-warnings --import=tsx --test',
+    String.raw`& 'C:\Program Files\nodejs\node.exe' -r "local helper" --test`,
+  ]) {
+    const data = await observe(command)
+    assert.equal(data.category, 'Tests', command)
+    assert.equal(data.outcome, 'success', command)
+    assert.equal(data.tests, 12)
+    assert.equal(data.failedTests, 0)
+    assert.equal(data.evidence, 'Test summary')
+    assert.equal(data.exitCode, undefined)
+    assert.doesNotMatch(JSON.stringify(data), /tsx|gateway\.test|local helper/)
+  }
+  for (const command of [
+    'node script.js --test',
+    'node --import tsx -- --test',
+    'node --test-reporter=tap script.js',
+    'node -e "console.log(1)" --test',
+    'node --import tsx; echo --test',
+    'echo "node --test"',
+  ]) {
+    const data = await observe(command)
+    assert.notEqual(data.category, 'Tests', command)
+    assert.equal(data.outcome, 'unknown', command)
+    assert.equal(data.tests, undefined)
+  }
+  const noSummary = await observe('node --import tsx --test', 'not enough evidence')
+  assert.equal(noSummary.category, 'Tests')
+  assert.equal(noSummary.outcome, 'unknown')
+  await links.remove(r)
 })
 
 test('a renamed checkout needs its original entry, keeps history and preserves other hooks during repairs', async (t) => {

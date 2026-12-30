@@ -54,6 +54,7 @@ type Info = {
   bytes: number
   profile: string
   integrations: LinkInfo[]
+  repositoryNames?: Record<string, string>
 }
 type Metric = {
   count: number
@@ -295,6 +296,7 @@ type Snapshot = {
   marks: Mark[]
   loaded: number
   allRepos: Group[]
+  completeRepositoryList: boolean
 }
 type Practice = { rows: Entry[]; info: Info }
 function practiceData(): Practice {
@@ -482,6 +484,7 @@ async function loadView(
     input = { ...selected, ...r, bucketMs }
   const group = async (key: string, p: Params = input) =>
     (await read<{ groups: Group[] }>(practice, key, { limit: 500, ...p })).groups || []
+  const includeHistory = view === 'Repositories' || view === 'Integrations' || view === 'Data controls'
   const [
     info,
     summary,
@@ -515,7 +518,7 @@ async function loadView(
     practice
       ? { items: [] }
       : lab.gateway.history<{ items: Mark[] }>({ name: 'bookmarks.create', input: { limit: 30 } }),
-    view === 'Repositories' || view === 'Integrations' ? group('repositories', {}) : [],
+    includeHistory ? group('repositories', {}) : [],
   ])
   if (!Array.isArray(info.integrations) || !Array.isArray(page.items))
     throw Error('The local service is still preparing its records.')
@@ -537,16 +540,33 @@ async function loadView(
     marks: marks.items || [],
     loaded: Date.now(),
     allRepos,
+    completeRepositoryList: includeHistory && allRepos.length < 500,
   }
 }
-function nameOf(info: Info, key: string | null, aliases: Record<string, string>) {
-  if (!key) return 'Local producer'
-  if (aliases[key]) return aliases[key]
-  const v = info.integrations.find((r) => r.id === key)
-  if (!v) return 'Checkout ' + short(key)
-  return info.integrations.filter((r) => r.name === v.name).length === 1
-    ? v.name
-    : v.name + ' · ' + key.slice(0, 5)
+function repositoryLabels(
+  info: Info,
+  aliases: Record<string, string>,
+  remembered: Record<string, string>,
+) {
+  const names = new Map(Object.entries({ ...remembered, ...info.repositoryNames }))
+  for (const r of info.integrations) names.set(r.id, r.name)
+  for (const [id, name] of Object.entries(aliases)) if (name) names.set(id, name)
+  const grouped = new Map<string, string[]>()
+  for (const [id, name] of names) {
+    const ids = grouped.get(name) || []
+    ids.push(id)
+    grouped.set(name, ids)
+  }
+  for (const [name, ids] of grouped) {
+    if (ids.length < 2) continue
+    let length = 5
+    while (new Set(ids.map((id) => id.slice(0, length))).size < ids.length) length++
+    for (const id of ids) names.set(id, name + ' · ' + id.slice(0, length))
+  }
+  return (key: string | null) => {
+    if (!key) return 'Local producer'
+    return names.get(key) || 'Checkout ' + short(key)
+  }
 }
 function stateOf(e: Entry) {
   const d = e.data
@@ -1714,7 +1734,10 @@ function Repository({
             value={known ? ((100 * (g?.failure || 0)) / known).toFixed(1) + '%' : '—'}
           />
           <Measure title="Confirmed file changes" value={number(g?.files)} />
-          <Measure title="Last event" value={stamp(g?.last)} />
+          <Measure
+            title="Last event"
+            value={stamp(s.allRepos.find((r) => r.key === key)?.last ?? g?.last)}
+          />
           <Measure title="Slowest observed" value={ms(g?.maxMs)} />
         </div>
         {issue && <p>{issue}</p>}
@@ -1794,7 +1817,7 @@ function Connections({ ctx, manage, open }: { ctx: Context; manage: Configure; o
             <small>
               {r.agent} · {short(r.id)}
             </small>
-            <span className={'end ' + (r.status === 'Receiving' ? 'ok' : '')}>{r.status}</span>
+            <span className="end">{r.status === 'Receiving' ? 'Connected' : r.status}</span>
           </div>
           <div className="facts">
             <Measure
@@ -1868,9 +1891,9 @@ function Connections({ ctx, manage, open }: { ctx: Context; manage: Configure; o
           <div>
             <b>Approve the local hooks in Codex</b>
             <p>
-              Open the connected checkout, trust the project if you recognize it and review the Lab
-              helper with <code>/hooks</code>. Start a new session. Test checks the helper and files.
-              Only a real event confirms collection.
+              Review LabGateway in Codex Desktop under Settings → Coding → Hooks, or use{' '}
+              <code>/hooks</code> in the CLI. Test checks the helper and files. Check Live activity for a
+              new event from your session to confirm delivery.
             </p>
           </div>
         </aside>
@@ -1885,7 +1908,7 @@ function Controls({ ctx, manage, demo }: { ctx: Context; manage: Configure; demo
   const [days, set] = useState(info.days),
     [repository, pick] = useState('')
   const choices = Array.from(
-    new Set([...s.repos.map((r) => r.key), ...info.integrations.map((r) => r.id)]),
+    new Set([...s.allRepos.map((r) => r.key), ...info.integrations.map((r) => r.id)]),
   )
   return (
     <section className="controls">
@@ -1986,7 +2009,10 @@ function Controls({ ctx, manage, demo }: { ctx: Context; manage: Configure; demo
                 onChange={(e) => pick(e.target.value)}
                 aria-label="History to delete"
               >
-                <option value="">All history</option>
+                <option value="" disabled>
+                  Choose history
+                </option>
+                <option value="*">All history</option>
                 {choices.map((id) => (
                   <option key={id} value={id}>
                     {ctx.repo(id)}
@@ -1995,7 +2021,10 @@ function Controls({ ctx, manage, demo }: { ctx: Context; manage: Configure; demo
               </select>
               <button
                 className="danger"
-                onClick={() => manage({ command: 'clear', ...(repository ? { repository } : {}) })}
+                disabled={repository !== '*' && !choices.includes(repository)}
+                onClick={() =>
+                  manage({ command: 'clear', ...(repository === '*' ? {} : { repository }) })
+                }
               >
                 Review deletion
               </button>
@@ -2266,6 +2295,7 @@ function App() {
     [entry, select] = useState<Entry | null>(null),
     [revision, refresh] = useState(0)
   const [aliases, label] = useState<Record<string, string>>({})
+  const [remembered, remember] = useState<Record<string, string> | null>(null)
   const main = useRef<HTMLElement>(null),
     held = useRef(false),
     atTop = useRef(true)
@@ -2300,14 +2330,46 @@ function App() {
     filter(clean)
     tell(practice ? 'Practice cleared. Your observations are unchanged.' : '')
   }
-  const repo = (key: string | null) => (s ? nameOf(s.info, key, practice ? {} : aliases) : short(key))
+  const repo = s
+    ? repositoryLabels(s.info, practice ? {} : aliases, practice ? {} : remembered || {})
+    : short
   useEffect(() => {
-    void lab.settings.get<Record<string, string>>('checkoutNames').then(
-      (saved) => {
-        if (saved) label(saved)
+    let alive = true
+    void Promise.all([
+      lab.settings.get<Record<string, string>>('checkoutNames'),
+      lab.settings.get<Record<string, string>>('repositoryNames'),
+    ]).then(
+      ([saved, names]) => {
+        if (!alive) return
+        label(saved || {})
+        remember(names || {})
       },
-      () => {},
+      () => tell('Could not load local checkout names.'),
     )
+    return () => {
+      alive = false
+    }
+  }, [])
+  // On older hosts the live integration is the only source of the checkout label.
+  // Keep the label separate from a user's alias. Never cache a path or a practice name.
+  useEffect(() => {
+    if (!s || practice || !remembered || s.info.simulated) return
+    const next = { ...remembered }
+    const present = new Set(s.allRepos.map((r) => r.key))
+    for (const r of s.info.integrations) {
+      present.add(r.id)
+      next[r.id] = r.name
+    }
+    if (s.info.rows === 0 || s.completeRepositoryList) {
+      for (const id of Object.keys(next)) if (!present.has(id)) delete next[id]
+    }
+    if (JSON.stringify(remembered) === JSON.stringify(next)) return
+    remember(next)
+    void lab.settings
+      .set('repositoryNames', next)
+      .catch(() => tell('Could not save local checkout names.'))
+  }, [s, practice, remembered])
+  useEffect(() => {
     const move = (e: KeyboardEvent) => {
       if (
         (e.target instanceof HTMLElement &&
@@ -2460,6 +2522,7 @@ function App() {
   const repos = Array.from(
     new Set([
       ...(s?.info.integrations || []).map((r) => r.id),
+      ...(s?.allRepos || []).map((v) => v.key),
       ...(s?.repos || []).map((v) => v.key),
       filters.repository,
     ]),

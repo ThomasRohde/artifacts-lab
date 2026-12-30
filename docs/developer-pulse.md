@@ -7,7 +7,7 @@ Find a red test, follow the fix and see what your development agents are doing. 
 1. Check **Personal** or **Work** in Lab. Choose **Library → Examples → Developer Pulse → Install & open**. A practice workspace lets you explore fictional activity in memory. Exit practice to discard it.
 2. Choose **Integrations → Connect repository → Codex**. Review the fields. Leave file names off unless you need them. Choose the root containing `.git`, including the root of a linked worktree. Confirm the full folder, destination app and profile in the Lab dialog.
 3. Lab merges its own observers in `.codex/hooks.json`, preserves unrelated entries and saves encrypted recovery copies in that profile. Check Git status. Keep these machine-specific hooks out of commits. Lab never edits the global Codex configuration or other repositories.
-4. Open Codex in that checkout. Follow [Codex's hook trust review](https://learn.chatgpt.com/docs/hooks) with `/hooks` where available. Approve only the definitions you recognize. Start a new session if your client loads hooks at session start. Workspace policies may disallow hooks.
+4. Open Codex in that checkout. Follow [Codex's hook trust review](https://learn.chatgpt.com/docs/hooks) in Desktop under **Settings → Coding → Hooks** or use `/hooks` in the CLI. Approve only the definitions you recognize. Workspace policies may disallow hooks.
 5. In Pulse press **Test**. That checks the file and makes an authenticated round trip to Lab. An actual observation confirms the agent has loaded the hooks. Ask Codex to read the project and run its usual tests. Watch **Live activity**. Close the Pulse window, continue the task, then reopen. Keep Lab running in the tray for continuous collection.
 
 For a second checkout repeat the steps. Do not copy hook files between checkouts. A nested Git repository needs its own approval. A linked worktree has a separate integration and history. Use a display name in **Repositories** for readability. If you move a directory, choose **Repair** and select the moved checkout. Lab checks for the original hook entry before reusing its identity. If the original is gone, connect the checkout as a new repository.
@@ -21,6 +21,14 @@ For a second checkout repeat the steps. Do not copy hook files between checkouts
 - **Calendar** shows observed agent activity. Pick a day, then an hour, to review that interval. Neither call counts nor time in hooks measure human productivity.
 - **Integrations** shows agent, last event and status. Toggle **Pause**, choose **Exclude tools** to narrow future collection, or **Repair** to restore missing entries. Lab refuses to overwrite a modified observer. Confirm any changed definitions inside the agent.
 - **Data controls** lets you suspend the service, reduce retention, review deletion or save a sanitized report. Shorter retention can expire older data. Deletion is separate from disabling a source. The host asks before saving an export. Review it before sharing.
+
+### Disconnected checkouts
+
+When you remove an integration and keep its activity, **Repositories** shows the last known checkout name with **History only**. A local display name takes priority. If two names match, a short identifier distinguishes them. An older checkout whose name was never saved can still be renamed in **Repositories**.
+
+Pulse keeps a private name cache in the installed app's settings. The Gateway also saves the folder name when disconnecting, even if Pulse is closed, and drops it when the last associated record expires or is deleted. This label contains no folder path. On older Lab hosts, open Pulse while the checkout is connected so it can remember the name.
+
+**Last event** shows the latest retained observation across dates. Counts follow the selected time range. To erase one checkout's activity, go to **Data controls → Delete activity**, choose the checkout and select **Review deletion**. The list includes earlier activity even when the dashboard is filtered to today. Check the selection before confirming.
 
 ### What the numbers mean
 

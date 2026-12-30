@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.1.1](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.1)
+
+* Keep disconnected checkout names in Developer Pulse while their history remains. Local labels take priority.
+* Recognize Node tests with loader flags before or after `--test` and report available summary counts.
+* Try the updated Tune my PC example with Advisor, network checks, saved storage maps and right-click cleanup review.
+
 ## [3.1.0](https://github.com/ThomasRohde/artifacts-lab/releases/tag/v3.1.0)
 
 * Explore local storage in Tune my PC. Review verified candidates, recycle and restore items, compare actual disk space and inspect Windows diagnostics.

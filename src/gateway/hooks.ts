@@ -357,6 +357,10 @@ export class RepositoryLinks {
           /* A notification never prevents removal. */
         }
       }
+    // Disconnect can happen in Connections while the owning app is closed.
+    // Retain only the display name for as long as that app has observations.
+    if (r.repository && r.grants[0])
+      router.store.rememberRepository(r.grants[0].app, r.repository, basename(dir).slice(0, 100))
     delete r.directory
     delete r.backup
     delete r.installedHash

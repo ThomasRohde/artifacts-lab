@@ -238,6 +238,7 @@ export class GatewayAdapter {
         enabled: router.settings.enabled,
         capabilities: spec.capabilities.map((c) => description(c, s.spec)),
         ...router.store.size(app),
+        repositoryNames: simulation ? {} : router.store.repositoryNames(app),
         integrations: simulation ? [] : await this.env.hooks.native(r.caller, 'gateway.info', []),
       }
     }

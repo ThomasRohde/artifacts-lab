@@ -108,6 +108,14 @@ export class EventStore {
  tool TEXT,phase TEXT,category TEXT,agent TEXT,outcome TEXT,duration INTEGER,
  payload TEXT NOT NULL,bytes INTEGER NOT NULL,request TEXT,UNIQUE(app,name,version,client,id));
  CREATE INDEX IF NOT EXISTS gw_order ON gw_events(app,seq);
+ CREATE INDEX IF NOT EXISTS gw_repository ON gw_events(app,repo) WHERE repo IS NOT NULL;
+ CREATE TABLE IF NOT EXISTS gw_repository_names(app TEXT NOT NULL,repo TEXT NOT NULL,name TEXT NOT NULL,PRIMARY KEY(app,repo));
+ CREATE TRIGGER IF NOT EXISTS gw_forget_repository AFTER DELETE ON gw_events
+ WHEN OLD.repo IS NOT NULL AND EXISTS (SELECT 1 FROM gw_repository_names WHERE app=OLD.app AND repo=OLD.repo)
+ BEGIN
+ DELETE FROM gw_repository_names WHERE app=OLD.app AND repo=OLD.repo
+ AND NOT EXISTS (SELECT 1 FROM gw_events WHERE app=OLD.app AND repo=OLD.repo);
+ END;
  CREATE INDEX IF NOT EXISTS gw_stream ON gw_events(app,name,version,seq DESC);
  CREATE INDEX IF NOT EXISTS gw_retain ON gw_events(app,received);
  CREATE INDEX IF NOT EXISTS gw_operation ON gw_events(app,client,correlation,phase);
@@ -203,6 +211,18 @@ export class EventStore {
       if (this.size(app).bytes > 128 * 1024 * 1024) this.trim(app, limit, days, now, false)
     }
     return more
+  }
+  rememberRepository(app: string, repository: string, name: string) {
+    this.stmt(
+      'INSERT OR REPLACE INTO gw_repository_names(app,repo,name) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM gw_events WHERE app=? AND repo=?)',
+    ).run(app, repository, name, app, repository)
+  }
+  repositoryNames(app: string): Record<string, string> {
+    return Object.fromEntries(
+      this.stmt('SELECT repo,name FROM gw_repository_names WHERE app=?')
+        .all(app)
+        .map((row) => [String(row.repo), String(row.name)]),
+    )
   }
   clear(
     app: string,
