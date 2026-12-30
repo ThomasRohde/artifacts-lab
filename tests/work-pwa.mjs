@@ -171,12 +171,15 @@ async function installOnRunner(page) {
     const opened = context.waitForEvent('page', (p) => p !== page)
     const { targetId } = await browser.send('PWA.launch', { manifestId, url })
     const launched = await opened
-    const dev = await context.newCDPSession(launched)
-    assert.equal((await dev.send('Target.getTargetInfo')).targetInfo.targetId, targetId)
+    // PWA.launch returns the enclosing tab ID. Playwright exposes the page
+    // inside that tab. Validate the new OS launch and its actual navigation.
+    assert.ok(targetId)
     await launched.waitForURL((u) => u.origin === origin && u.pathname === '/')
+    await launched.waitForFunction(() => window.desktop || document.querySelector('.workPair'))
     const report = await launched.evaluate(async () => ({
       standalone: matchMedia('(display-mode: standalone)').matches,
       browser: matchMedia('(display-mode: browser)').matches,
+      minimal: matchMedia('(display-mode: minimal-ui)').matches,
       keyDatabase: (await indexedDB.databases()).some((x) => x.name === 'artifacts-lab-window'),
       session: !!sessionStorage.getItem('work-session'),
       waiting: !!document.querySelector('.workPair'),
