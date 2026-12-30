@@ -12,7 +12,12 @@ import { isDeepStrictEqual } from 'node:util'
 import { events } from '../contracts/surface'
 import type { Registration } from './router'
 import { fail, fingerprint } from './store'
-import { localFolder, PipeHost, replace, uid } from './pipe'
+import { localFolder, replace, uid } from './session'
+import type { PipeHost } from './pipe'
+type LinkHost = Pick<
+  PipeHost,
+  'router' | 'root' | 'exe' | 'provision' | 'refresh' | 'revoke' | 'cipher'
+> & { nodePath?: string }
 
 function plain(v: unknown) {
   return !!v && typeof v === 'object' && !Array.isArray(v)
@@ -83,10 +88,12 @@ function rotateBackups(folder: string, r: Registration) {
   }
 }
 export class RepositoryLinks {
-  constructor(readonly host: PipeHost) {}
+  constructor(readonly host: LinkHost) {}
   private entry(id: string, event: string, agent: Agent) {
     const path = this.host.exe
     if (/["%!\r\n]/.test(path)) fail('DENIED', 'Choose a helper path without shell substitutions.')
+    if (this.host.nodePath && (agent !== 'Codex' || /["%!\r\n]/.test(this.host.nodePath)))
+      fail('DENIED', 'Use the approved Node executable and Codex.')
     const args = ['hook', '--profile', this.host.router.policy.profile.toLowerCase(), '--client', id]
     if (agent === 'Copilot') return { type: 'command', exec: path, args, timeoutSec: 3 }
     if (agent === 'Claude Code')
@@ -110,7 +117,7 @@ export class RepositoryLinks {
         {
           type: 'command',
           command:
-            "& '" +
+            (this.host.nodePath ? "& '" + this.host.nodePath.replaceAll("'", "''") + "' '" : "& '") +
             path.replaceAll("'", "''") +
             "' hook --profile " +
             this.host.router.policy.profile.toLowerCase() +
@@ -205,7 +212,7 @@ export class RepositoryLinks {
     }
     this.check(r)
     const { raw } = current(dir, agent)
-    if (raw && /LabGateway\.exe/i.test(raw))
+    if (raw && /(?:LabGateway\.exe|lab-work-client\.cjs)/i.test(raw))
       fail(
         'CONFLICT',
         'A Lab integration already exists here. Remove it in its original profile before reconnecting.',
@@ -275,7 +282,7 @@ export class RepositoryLinks {
     const hooks = (doc[keyName] ??= {})
     if (!plain(hooks) || hooks.enabled === false)
       fail('INVALID', 'Check the existing hook configuration. Disabled groups stay disabled.')
-    if (raw && /LabGateway\.exe/i.test(raw) && !raw.includes(r.id))
+    if (raw && /(?:LabGateway\.exe|lab-work-client\.cjs)/i.test(raw) && !raw.includes(r.id))
       fail('CONFLICT', 'Another Lab integration is present.')
     let edits = 0
     for (const name of this.events(r)) {

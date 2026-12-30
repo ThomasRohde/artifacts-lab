@@ -416,7 +416,7 @@ export class StudioService {
       const inventory = this.api.inventory?.() || []
       const info = catalogueContext(this.api.dir, m.request.text, existing, inventory)
       const lookup = !p.settings.keyId && !p.settings.review
-      let rules = developmentRules(info.reference, !!p.settings.review, lookup)
+      let rules = developmentRules(info.reference, !!p.settings.review, lookup, this.db.policy.profile)
       step('Matched SDK capabilities', info.selected.join(' · ') + '\n' + info.components.join(' · '))
       if (p.draftHash && !p.settings.review && this.db.policy.attachments)
         m.before = await this.api.capture(id).catch(() => undefined)
@@ -438,7 +438,7 @@ export class StudioService {
         if (extra) {
           step('Opening developer reference', extra.join(' · '))
           const more = catalogueContext(this.api.dir, m.request.text, existing, inventory, extra)
-          rules = developmentRules(more.reference, false, false)
+          rules = developmentRules(more.reference, false, false, this.db.policy.profile)
           stream = ''
           text = await this.gateway.turn({
             ...p.settings,
@@ -498,6 +498,7 @@ export class StudioService {
                 .reference,
               false,
               false,
+              this.db.policy.profile,
             )
           input =
             prompt +

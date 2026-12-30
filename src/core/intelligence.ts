@@ -199,10 +199,11 @@ export class Intelligence {
       local: true,
     }
   }
-  routes(app: string) {
+  routes(app: string): Route[] {
     const { db, gateway, hooks } = this.env,
       result: Route[] = []
-    if (db.policy.profile !== 'Personal') return result
+    if (db.policy.profile !== 'Personal')
+      return hooks.documents && db.policy.attachments ? [this.offline(app)] : result
     result.push(this.offline(app))
     if (!db.policy.externalAI) return result
     const settings = db.get('project', app)?.runtime || db.settings().runtime

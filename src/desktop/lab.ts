@@ -27,6 +27,7 @@ import { migrationPlan } from '../core/semantic'
 import { automaticPreview, privateUpdate } from '../shared/migration'
 import { platformCommands, platformState } from '../core/shell-commands'
 import { developmentRoute, providers, type Provider } from '../shared/agent'
+import { checkCompatibility } from '../shared/compatibility'
 import { exampleNames, type ExampleName } from '../shared/examples'
 import type { Policy } from '../shared/profile'
 import type { ActionMap, ShellEvent, Snapshot, Settings, Project } from '../shared/types'
@@ -593,6 +594,7 @@ export class Lab {
     const bundle = this.db.bundle(hash)
     if (bundle.source.manifest.sdkVersion !== 2)
       throw Error('This is an SDK v1 source backup. Review it in Studio first.')
+    checkCompatibility(bundle.source.manifest, this.broker.inventory())
     if (p.upgrade && !p.upgrade.accepted && (reviewed !== hash || !this.windows.hasPreview(id, hash)))
       throw Error(
         'Open the converted preview in Studio and review this exact draft before installing it.',

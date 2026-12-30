@@ -66,6 +66,38 @@ const examples = [
     cap: 'A small example of a query, action, event and subscription.',
   },
   {
+    key: 'documents',
+    name: 'Document Intelligence',
+    icon: 'lens',
+    tone: 'cobalt',
+    desc: 'Build a searchable library of local documents. Compare versions and trace answers to their sources.',
+    cap: 'Choose individual files · Local search · Optional AI',
+  },
+  {
+    key: 'brief',
+    name: 'Morning Brief',
+    icon: 'sun',
+    tone: 'copper',
+    desc: 'Prepare for meetings and review your day with documents and available connections.',
+    cap: 'Optional calendar, tasks, mail and AI connections',
+  },
+  {
+    key: 'dashboard',
+    name: 'Personal Dashboard',
+    icon: 'planet',
+    tone: 'plum',
+    desc: 'Organize a dashboard around data published by your other installed apps.',
+    cap: 'Shared datasets · Optional Windows readings',
+  },
+  {
+    key: 'quota',
+    name: 'Quota',
+    icon: 'bars',
+    tone: 'pine',
+    desc: 'Follow account usage and reset windows reported by connected providers.',
+    cap: 'Needs a supported usage connection',
+  },
+  {
     key: 'tune',
     name: 'Tune my PC',
     icon: 'pulse',
@@ -127,6 +159,11 @@ export function ExampleShelf() {
         </p>
         {examples.map((x) => {
           const installed = copies[x.key]
+          const work = s.build === 'Work'
+          const unavailable =
+            work &&
+            (['processes', 'tune', 'toolbox', 'quota'].includes(x.key) ||
+              (x.key === 'documents' && !s.policy.attachments))
           return (
             <article className="gw-example" key={x.key}>
               <div className="gw-line">
@@ -147,14 +184,24 @@ export function ExampleShelf() {
                 </div>
               </div>
               <small>{x.cap}</small>
-              <div className="gw-line">
-                <button className="secondary" disabled={!!busy} onClick={() => add(x.key, false)}>
-                  Create in Studio
-                </button>
-                <button className="primary" disabled={!!busy} onClick={() => add(x.key, true)}>
-                  {busy === x.key ? <Spin /> : installed ? 'Open installed copy' : 'Install & open'}
-                </button>
-              </div>
+              {unavailable ? (
+                <small>
+                  {x.key === 'documents'
+                    ? 'File selection is disabled by Work policy.'
+                    : x.key === 'quota'
+                      ? 'Usage connections are unavailable in Work.'
+                      : 'Desktop only · Requires Windows PC Access.'}
+                </small>
+              ) : (
+                <div className="gw-line">
+                  <button className="secondary" disabled={!!busy} onClick={() => add(x.key, false)}>
+                    Create in Studio
+                  </button>
+                  <button className="primary" disabled={!!busy} onClick={() => add(x.key, true)}>
+                    {busy === x.key ? <Spin /> : installed ? 'Open installed copy' : 'Install & open'}
+                  </button>
+                </div>
+              )}
             </article>
           )
         })}
@@ -456,6 +503,25 @@ function ClientSetup({ state, client, apply }: { state: GatewayState; client: Cl
     name = 'lab_' + profile + '_' + client.id.slice(0, 8)
   const args = ['mcp', '--stdio', '--profile', profile, '--client', client.id]
   const flags = ' --profile ' + profile + ' --client ' + client.id
+  if (state.profile === 'Work' && state.helper.endsWith('.cjs')) {
+    const base = 'node ' + quoted(state.helper) + ' --client ' + client.id
+    return (
+      <div className="gw-setup">
+        <b>{client.type === 'mcp' ? 'MCP over standard input' : 'Node client'}</b>
+        <CopyBlock
+          text={
+            client.type === 'mcp'
+              ? print({ mcpServers: { [name]: { command: 'node', args: [state.helper, ...args] } } })
+              : base + ' apps --json'
+          }
+        />
+        <small>
+          Use the approved Node installation. Supply this client’s key through ARTIFACTS_LAB_WORK_KEY in
+          the calling process only. Keep keys out of client configuration.
+        </small>
+      </div>
+    )
+  }
   const config = print({ mcpServers: { [name]: { command: state.helper, args } } })
   if (client.type === 'mcp')
     return (

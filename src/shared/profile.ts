@@ -41,6 +41,8 @@ export type Policy = {
     retentionDays: number
   }
   providers: Provider[]
+  copilotPath?: string
+  copilotModels?: string[]
   copilotLogin?: string
   copilotHost: string
   handover: boolean

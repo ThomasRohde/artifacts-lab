@@ -24,7 +24,16 @@ if (
   if (!process.env.npm_execpath)
     throw Error('Use npm start to install locked Work development dependencies.')
   console.log('Preparing Work development tools · npm ci in work/ with lifecycle scripts disabled')
-  run(process.env.npm_execpath, 'ci', '--prefix', 'work', '--ignore-scripts', '--no-fund', '--no-audit')
+  run(
+    process.env.npm_execpath,
+    'ci',
+    '--prefix',
+    'work',
+    '--omit=optional',
+    '--ignore-scripts',
+    '--no-fund',
+    '--no-audit',
+  )
   writeFileSync(installed, lock)
 }
 const digest = createHash('sha256').update(lock)
@@ -40,8 +49,7 @@ for (const dir of [
   'models',
   'scripts/reference.ts',
   'scripts/source.mjs',
-  'apps/journal',
-  'apps/pulse',
+  'apps',
   'LICENSE',
 ])
   track(dir)

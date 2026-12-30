@@ -677,7 +677,9 @@ function Updates() {
               <code>npm view artifacts-lab version</code>.
             </p>
             <p>
-              Quit {s.policy.profile} from the tray, then run this command in the same npm environment.{' '}
+              {s.build === 'Work'
+                ? 'Save your work, press Ctrl+C in the launching terminal and run this command.'
+                : 'Quit Lab from the tray, then run this command in the same npm environment.'}{' '}
               {s.policy.profile === 'Work' &&
                 'Your organization may limit which versions are available.'}
             </p>
@@ -819,9 +821,13 @@ export function Settings() {
     <main className="scroll">
       <div className="page manage">
         <Heading title="Settings">
-          <button className="secondary" onClick={() => pop('profile')}>
-            Switch profile
-          </button>
+          {s.build === 'Work' ? (
+            <small>Work · Local server</small>
+          ) : (
+            <button className="secondary" onClick={() => pop('profile')}>
+              Switch profile
+            </button>
+          )}
         </Heading>
         <Updates />
         <section className="group">
@@ -870,25 +876,29 @@ export function Settings() {
               </select>
             </label>
           )}
-          <label className="row">
-            <b>Desktop shortcut by default</b>
-            <input
-              type="checkbox"
-              checked={s.settings.desktop}
-              onChange={(e) => call('settings', { desktop: e.target.checked })}
-            />
-          </label>
-          <label className="row">
-            <div className="grow">
-              <b>Windows notifications</b>
-              <small>New issues, approvals and permitted app notifications</small>
-            </div>
-            <input
-              type="checkbox"
-              checked={s.settings.notifications}
-              onChange={(e) => call('settings', { notifications: e.target.checked })}
-            />
-          </label>
+          {s.build !== 'Work' && (
+            <>
+              <label className="row">
+                <b>Desktop shortcut by default</b>
+                <input
+                  type="checkbox"
+                  checked={s.settings.desktop}
+                  onChange={(e) => call('settings', { desktop: e.target.checked })}
+                />
+              </label>
+              <label className="row">
+                <div className="grow">
+                  <b>Windows notifications</b>
+                  <small>New issues, approvals and permitted app notifications</small>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={s.settings.notifications}
+                  onChange={(e) => call('settings', { notifications: e.target.checked })}
+                />
+              </label>
+            </>
+          )}
         </section>
         <LocalSettings />
         {s.jobs.some((j) => !j.enabled && !j.busy) && (
@@ -928,12 +938,14 @@ export function Settings() {
               Artifacts Lab {s.version} · {s.build}
             </b>
             <small>
-              Closing this window leaves jobs running in the tray. Quit stops this profile and its apps.
+              {s.build === 'Work'
+                ? 'Closing this tab leaves the server running. Disconnect to revoke this browser session. Type stop in the terminal to shut down Work.'
+                : 'Closing this window leaves jobs running in the tray. Quit stops this profile and its apps.'}
             </small>
           </div>
           <button className="secondary" onClick={() => call('quit', null)}>
             <Power />
-            Quit {policy.profile}
+            {s.build === 'Work' ? 'Disconnect browser' : 'Quit ' + policy.profile}
           </button>
         </div>
       </div>

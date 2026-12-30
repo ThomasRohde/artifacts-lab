@@ -136,7 +136,7 @@ async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
     observability: { logLevel: 'none' },
     github: { useLoggedInUser: true },
     runtime: RuntimeConnection.forSpawnedStdio({
-      path: executable('copilot'),
+      path: policy.copilotPath || executable('copilot'),
       workingDirectory: cwd,
       baseDirectory: copilotHome(policy),
       env,
@@ -161,7 +161,10 @@ async function connect(cwd: string, policy: Policy, signal: AbortSignal) {
       return []
     })
     const models = list
-      .filter((m) => eligibleModel(m, policy))
+      .filter(
+        (m) =>
+          eligibleModel(m, policy) && (!policy.copilotModels || policy.copilotModels.includes(m.id)),
+      )
       .map((m) => ({
         id: m.id,
         name: m.name,

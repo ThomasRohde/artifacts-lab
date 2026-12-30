@@ -209,7 +209,7 @@ export class Broker {
       pcAdapter(env),
       usageAdapter(env),
       dataAdapter(env),
-      desktopAdapter(env, this.files),
+      this.hooks.documents || desktopAdapter(env, this.files),
       listeningAdapter(env, this.files),
       this.publications.adapter(),
       this.gateway.adapter(),
@@ -536,6 +536,9 @@ export class Broker {
   }
   private blocked(d: Contract) {
     const p = this.db.policy
+    if(this.hooks.documents&&d.id==='ai.embeddings.create')return !p.attachments
+    if (this.hooks.documents?.ids.includes(d.id)) return !p.attachments || !this.adapters.has(d.id)
+    if (this.hooks.documents && !this.adapters.has(d.id)) return true
     return (
       pcBlocked(p, d.id) || !!((d.policy && !p[d.policy]) || (d.personal && p.profile !== 'Personal'))
     )
@@ -796,6 +799,15 @@ export class Broker {
   private async authorize(r: Request, a: Approval, p: Plan, current: () => void) {
     const { caller: c, contract: d } = r,
       id = c.appId
+    if (
+      this.hooks.documents &&
+      this.adapters.get(d.id) === this.hooks.documents &&
+      c.target === 'installed'
+    ) {
+      // This adapter can only use Files already chosen in this tab, or prompt via a trusted browser dialog.
+      if (c.ifGranted && (d.id === 'files.pick' || d.id === 'files.save')) stop('DENIED')
+      return
+    }
     if (d.access === 'private' && !p.confirm && !a.metered) return
     if (d.id === 'documents.extract' && !r.input.handle) return
     // Clearing a fixed report can only update this caller’s app-report slot.

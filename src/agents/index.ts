@@ -46,7 +46,7 @@ export class Gateway {
   ) {
     mkdirSync(root, { recursive: true })
   }
-  async discover() {
+  async discover(startClients = true) {
     return Promise.all(
       providers.map(async (id) => {
         const agent: Agent = {
@@ -64,6 +64,11 @@ export class Gateway {
           this.agents.set(id, agent)
           return agent
         }
+        if (!startClients) {
+          agent.issue = 'Refresh Connections to start the approved agent in this workspace.'
+          this.agents.set(id, agent)
+          return agent
+        }
         const cwd = mkdtempSync(join(this.root, 'discover-'))
         try {
           agent.version =
@@ -74,6 +79,7 @@ export class Gateway {
                 cwd,
                 20000,
                 id === 'copilot' ? copilotEnv(cwd, this.policy) : undefined,
+                id === 'copilot' ? this.policy.copilotPath : undefined,
               )
             ).match(/\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]*[a-zA-Z0-9])?/)?.[0] || 'Installed'
           const signal = AbortSignal.timeout(35000)

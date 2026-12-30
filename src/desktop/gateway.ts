@@ -1,9 +1,9 @@
 import { app, dialog, safeStorage } from 'electron'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join, basename, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { description } from '../contracts/surface'
+import { repositoryInfo, gatewayStatus } from '../gateway/status'
 import { integration, management, type Managed, type Integration } from '../shared/gateway'
 import { PipeHost, replace, uid } from '../gateway/pipe'
 import { Loopback } from '../gateway/http'
@@ -164,126 +164,17 @@ export class DesktopGateway {
     }
   }
   info(id: string) {
-    this.router.service(id)
-    return this.repositories(id).map((r) => {
-      const installed = this.links.inspect(r)
-      const queue = this.queue(r)
-      const access = !r.revoked && this.router.permitted(r, r.grants[0]) && this.router.allowed(r.type)
-      return {
-        id: r.repository,
-        name: r.label,
-        agent: r.agent,
-        installed,
-        enabled: r.enabled && access && !this.router.settings.paused.includes(id),
-        connected: r.lastEvent || null,
-        last: r.lastEvent || null,
-        created: r.created,
-        files: !!r.files,
-        excluded: r.excluded || [],
-        ...queue,
-        status: r.revoked
-          ? 'Access removed'
-          : !access
-            ? 'Review access'
-            : !r.enabled
-              ? 'Paused'
-              : !installed
-                ? 'Repair hooks'
-                : r.error ||
-                  (queue.full
-                    ? 'Queue full'
-                    : queue.dead
-                      ? 'Check delivery'
-                      : queue.queued
-                        ? 'Catching up'
-                        : r.lastEvent
-                          ? 'Receiving'
-                          : 'Waiting for ' + r.agent),
-      }
-    })
+    return repositoryInfo(this.router, id, this.links, (r) => this.queue(r))
   }
   status() {
-    const router = this.router
-    const basic = router.status()
-    const services = basic.services.map((v) => {
-      const s = router.service(v.id)
-      return {
-        ...v,
-        revision: s.fingerprint,
-        background: s.spec.background,
-        maximum: Math.min(s.spec.retentionDays, router.policy.gateway?.retentionDays || 365),
-        maxEvents: s.spec.maxEvents,
-        open: router.opened(v.id),
-        repositories: this.info(v.id),
-        capabilities: s.spec.capabilities.map((c) => ({
-          ...description(c, s.spec),
-          discoverable: c.discoverable,
-          development: !!c.preset,
-          allowed:
-            (c.handler !== 'pc' || router.nativeAvailable(s.id, c.operation)) &&
-            (router.policy.profile === 'Personal' ||
-              !!router.policy.gateway?.capabilities.some(
-                (k) => k === c.name || k === s.id + '/' + c.name,
-              )),
-        })),
-      }
-    })
-    const clients = [...router.clients.values()].map((r) => {
-      const {
-        id,
-        label,
-        type,
-        grants,
-        created,
-        last,
-        expires,
-        enabled,
-        repository,
-        directory,
-        revoked,
-        error,
-      } = r
-      let preferred = false
-      const path = join(this.host.root, type + '.default')
-      try {
-        preferred = existsSync(path) && readFileSync(path, 'utf8') === id
-      } catch {
-        preferred = false
-      }
-      return {
-        id,
-        label,
-        type,
-        grants: grants.map((g) => ({ ...g, valid: router.permitted(r, { ...g, mode: 'always' }) })),
-        created,
-        last,
-        expires,
-        enabled,
-        repository,
-        directory,
-        revoked,
-        error,
-        connected: this.host.connected(id) + this.http.connected(id),
-        subscriptions: router.subscriptions(id),
-        preferred,
-        yolo: router.settings.yolo.includes(id),
-      }
-    })
-    return {
-      ...basic,
-      services,
-      clients,
-      settings: structuredClone(router.settings),
-      allowed: interfaces.filter((i) => router.allowed(i)),
-      background: router.policy.background,
-      allowYolo: router.policy.yolo && router.policy.profile === 'Personal',
-      canWake: this.canWake(),
-      retention: router.policy.gateway?.retentionDays || 365,
-      problem: this.problem,
-      helper: this.host.exe,
-      port: this.http.port,
-      streams: this.http.streams,
-    }
+    return gatewayStatus(
+      this.router,
+      this.host,
+      this.http,
+      (id) => this.info(id),
+      this.canWake(),
+      this.problem,
+    )
   }
   private canWake() {
     return (

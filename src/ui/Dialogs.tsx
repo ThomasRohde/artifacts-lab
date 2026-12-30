@@ -262,8 +262,10 @@ function AppMenu({ p }: { p: Project }) {
     </Modal>
   )
 }
+import { compatibility } from '../shared/compatibility'
 function Install({ p }: { p: Project }) {
   const { s, pop, toast } = useLab()
+  const review = compatibility(p.manifest, s.capabilities)
   const upgrade = !!p.upgrade && !p.upgrade.accepted
   const [reviewed, accept] = useState('')
   const [desktop, toggle] = useState(p.desktop ?? s.settings.desktop),
@@ -279,7 +281,9 @@ function Install({ p }: { p: Project }) {
           </div>
         </div>
         <p>
-          Launch independently from Windows Start or the {s.policy.profile} Library.{' '}
+          {s.build === 'Work'
+            ? 'Launch in a new tab from the Work Library.'
+            : 'Launch independently from Windows Start or the Library.'}{' '}
           {p.installed
             ? 'Your previous version will be backed up.'
             : 'The installed app starts with private storage. Preview data stays in Studio.'}
@@ -313,17 +317,41 @@ function Install({ p }: { p: Project }) {
             </label>
           </div>
         )}
+        {!!review.rows.length && (
+          <details className="well" open={!review.installable}>
+            <summary>
+              {review.installable
+                ? 'Compatibility and connections'
+                : 'Required capabilities unavailable'}{' '}
+              · {review.rows.length}
+            </summary>
+            {review.rows.map((row) => (
+              <div key={row.ids.join('/')}>
+                <b>{row.ids.join(' or ')}</b> · {row.required ? 'Required' : 'Optional'} ·{' '}
+                {row.ready
+                  ? 'Available, permissions still apply'
+                  : row.status === 'connection'
+                    ? 'Connect a provider'
+                    : 'Unavailable in this edition or blocked by policy'}
+              </div>
+            ))}
+          </details>
+        )}
         <PcInstall app={p} />
         <InstallDisclosure p={p} />
         <ServiceReview p={p} />
-        <label className="check">
-          <input type="checkbox" checked={desktop} onChange={(e) => toggle(e.target.checked)} />
-          Add a desktop shortcut
-        </label>
+        {s.build !== 'Work' && (
+          <label className="check">
+            <input type="checkbox" checked={desktop} onChange={(e) => toggle(e.target.checked)} />
+            Add a desktop shortcut
+          </label>
+        )}
         <div className="actions">
           <button onClick={() => pop()}>Cancel</button>
           <button
-            disabled={saving || (upgrade && (!reviewed || reviewed !== p.draftHash))}
+            disabled={
+              !review.installable || saving || (upgrade && (!reviewed || reviewed !== p.draftHash))
+            }
             className="primary"
             onClick={async () => {
               busy(true)
@@ -337,7 +365,7 @@ function Install({ p }: { p: Project }) {
             }}
           >
             {saving ? <Spin /> : <Check />}
-            {p.installed ? 'Update' : 'Install on Windows'}
+            {p.installed ? 'Update' : s.build === 'Work' ? 'Install in Work' : 'Install on Windows'}
           </button>
         </div>
       </section>

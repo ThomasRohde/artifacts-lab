@@ -1,4 +1,5 @@
 import './work.css'
+import { Documents } from './documents'
 const tab = crypto.randomUUID()
 let auth = sessionStorage.getItem('work-session') || ''
 const listeners = new Set<(e: any) => void>()
@@ -57,12 +58,21 @@ function pair() {
   return pairing
 }
 let scene:
-  { frame: HTMLIFrameElement; app: string; id: string; port: MessagePort; target: string } | undefined
+  | {
+      documents: Documents
+      frame: HTMLIFrameElement
+      app: string
+      id: string
+      port: MessagePort
+      target: string
+    }
+  | undefined
 let seq = 0
 function dispose() {
   seq++
   if (!scene) return
   const { id, frame, port } = scene
+  scene.documents.close()
   scene = undefined
   frame.remove()
   port.close()
@@ -83,7 +93,7 @@ async function show(app: string, target: string, reset = false) {
   frame.title = bundle.env.name
   frame.className = 'labView ' + target
   frame.src = '/frame'
-  const active = (scene = { frame, app, id, port, target })
+  const active = (scene = { frame, app, id, port, target, documents: new Documents() })
   let started = false
   frame.onload = () => {
     if (scene !== active) return
@@ -100,7 +110,13 @@ async function show(app: string, target: string, reset = false) {
     if (scene !== active || !Array.isArray(data?.args) || data.args.length > 5) return
     const { method, args } = data
     try {
-      const result = await rpc('guest', { id, method, args })
+      const result = await rpc('guest', {
+        id,
+        method,
+        args,
+        focused: document.hasFocus(),
+        gesture: navigator.userActivation.isActive,
+      })
       if (method === 'invoke') port.postMessage({ key: args[2], result })
     } catch {
       port.postMessage({
@@ -178,6 +194,40 @@ const bridge = {
     return rpc(key, v)
   },
 }
+const reviews = new Map<string, HTMLDialogElement>()
+function review(e: any) {
+  if (e.kind === 'dismissReview') {
+    reviews.get(e.id)?.remove()
+    reviews.delete(e.id)
+    return
+  }
+  const dlg = document.createElement('dialog')
+  dlg.className = 'workPair workReview'
+  const heading = document.createElement('h2'),
+    detail = document.createElement('p'),
+    label = document.createElement('b')
+  label.textContent = 'Artifacts Lab · Work approval'
+  heading.textContent = e.title
+  detail.textContent = e.detail
+  dlg.append(label, heading, detail)
+  const answer = (n: number) => {
+    dlg.remove()
+    reviews.delete(e.id)
+    void rpc('answerReview', { id: e.id, answer: n }).catch(() => {})
+  }
+  e.choices.forEach((s: string, n: number) => {
+    const button = document.createElement('button')
+    button.textContent = s
+    button.onclick = (event) => {
+      if (event.isTrusted) answer(n)
+    }
+    dlg.append(button)
+  })
+  dlg.oncancel = () => answer(0)
+  reviews.set(e.id, dlg)
+  document.body.append(dlg)
+  dlg.showModal()
+}
 async function subscribe() {
   let retry = false
   for (;;) {
@@ -204,6 +254,19 @@ async function subscribe() {
         for (const line of lines) {
           if (!line) continue
           const e = JSON.parse(line)
+          if (e.kind === 'workReview' || e.kind === 'dismissReview') {
+            review(e)
+            continue
+          }
+          if (e.kind === 'document' && scene && scene.id === e.view) {
+            const reply = (value?: unknown, error?: string) =>
+              rpc('documentResult', { ticket: e.ticket, value, error }).catch(() => {})
+            void scene.documents.run(e.action, e.input).then(
+              (value) => reply(value),
+              (err) => reply(undefined, String(err.message).slice(0, 200)),
+            )
+            continue
+          }
           if (e.kind === 'guest') {
             if (scene && scene.id === e.id) scene.port.postMessage(e)
           } else if (e.kind === 'replace') {
@@ -212,6 +275,8 @@ async function subscribe() {
         }
       }
     } catch {}
+    for (const dlg of reviews.values()) dlg.remove()
+    reviews.clear()
     retry = true
     offline.hidden = false
     offline.textContent = 'Work disconnected · Keep this tab open. Trying to reconnect…'

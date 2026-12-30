@@ -18,7 +18,7 @@ export type Publication = {
 }
 export type IntentManifest = {
   sdkVersion?: 2
-  capabilities?: { required: Intent[]; optional: Intent[] }
+  capabilities?: { required: Intent[]; optional: Intent[]; alternatives?: Intent[][] }
   pc?: { operations: import('./pc').PcOperation[] }
   gateway?: import('./surface').Surface
   publishes?: Publication[]
@@ -30,7 +30,11 @@ export type IntentManifest = {
 }
 export const intentId = (intent: Intent) => (typeof intent === 'string' ? intent : intent.id)
 export function intents(m: IntentManifest) {
-  return [...(m.capabilities?.required || []), ...(m.capabilities?.optional || [])]
+  return [
+    ...(m.capabilities?.required || []),
+    ...(m.capabilities?.optional || []),
+    ...(m.capabilities?.alternatives || []).flat(),
+  ]
 }
 export function declared(m: IntentManifest, def: Contract) {
   return (

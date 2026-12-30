@@ -112,10 +112,11 @@ export function brief(
   cwd: string,
   timeout = 20000,
   env: Record<string, string> = cleanEnv(),
+  approvedPath?: string,
 ) {
   return new Promise<string>((resolve, reject) => {
     execFile(
-      executable(id),
+      approvedPath || executable(id),
       args,
       { cwd, env, windowsHide: true, timeout, maxBuffer: 2e6, encoding: 'utf8' },
       (error, stdout, stderr) => {

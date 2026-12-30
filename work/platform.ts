@@ -1,3 +1,5 @@
+import { Reads } from '../src/gateway/reads'
+import { WorkGateway } from './gateway'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -15,23 +17,50 @@ import { archive, hashSource, sourceSchema, unpack } from '../src/core/build'
 import { errorOf } from '../src/contracts/errors'
 import { Explorer } from '../src/core/explore'
 import { starter, type Source } from '../src/shared/project'
-import { intents, intentId } from '../src/contracts/manifest'
+import { checkCompatibility } from '../src/shared/compatibility'
 
 type Emit = (event: unknown, session?: string) => void
 type View = { owner: string; abort: AbortController; ctx: Caller; last: number }
 export async function platform(root: string, emit: Emit) {
+  const config = process.env.ARTIFACTS_LAB_WORK_POLICY
+  const document = config ? JSON.parse(readFileSync(config, 'utf8')) : undefined
+  const approved = document?.agent
+  if (approved) delete document.agent
   const policy = policyFor(
     'Work',
     root,
-    JSON.stringify({
-      localPackages: true,
-      sharing: true,
-      attachments: true,
-      background: true,
-      gateway: { clients: ['artifact'], capabilities: ['*'] },
-    }),
+    config
+      ? JSON.stringify(document)
+      : JSON.stringify({
+          localPackages: true,
+          sharing: true,
+          attachments: true,
+          background: true,
+          gateway: {
+            clients: ['artifact'],
+            capabilities: [
+              'development.summary',
+              'development.toolStatistics',
+              'development.activity',
+              'development.repositories',
+            ],
+          },
+        }),
   )
-  policy.managed = false
+  if (!policy.managed || policy.pc || policy.gateway?.http || policy.tools.length)
+    throw Error('Invalid or unsupported Work policy. Review the policy file.')
+  policy.managed = !!config
+  if (policy.providers.includes('copilot')) {
+    const agent = z
+      .object({
+        path: z.string().regex(/^[A-Za-z]:\\[^\r\n"]+\\copilot\.exe$/i),
+        models: z.array(z.string().min(1).max(128)).min(1),
+      })
+      .strict()
+      .parse(approved)
+    policy.copilotPath = agent.path
+    policy.copilotModels = agent.models
+  }
   const db = new Registry(policy),
     agents = new Gateway(join(policy.storage, 'Sessions'), policy)
   const mcp = new Connectors(db, agents)
@@ -58,10 +87,55 @@ export async function platform(root: string, emit: Emit) {
       if ((!app || ctx.appId === app) && (!target || target === ctx.target))
         emit({ kind: 'guest', id, watch, value }, owner)
   }
-  const broker = new Broker(db, mcp, agents, {
+  const documents = new Map<string, { owner: string; answer: (result: unknown, err?: string) => void }>()
+  const broker: Broker = new Broker(db, mcp, agents, {
     changed,
     theme,
     devices: [],
+    documents: {
+      name: 'Browser documents',
+      ids: [
+        'files.pick',
+        'files.read',
+        'files.save',
+        'files.release',
+        'documents.extract',
+        'documents.generate',
+      ],
+      plan: () => ({ once: true, noYolo: true }),
+      execute: ({ caller, contract, input }) => {
+        const found = [...views].find(
+          ([, v]) => v.ctx.windowId === caller.windowId && v.ctx.target === 'installed',
+        )
+        if (!found || caller.target !== 'installed' || input.folder || documents.size >= 12)
+          throw Error('Use an open Work app and choose a single file.')
+        if (
+          (contract.id === 'files.pick' || contract.id === 'files.save') &&
+          (!caller.focused() || !caller.activated?.())
+        )
+          throw Error('Choose a file using the button in the open app.')
+        const [view, { owner }] = found,
+          ticket = randomUUID()
+        caller.signal.throwIfAborted()
+        return new Promise((ok, fail) => {
+          const cancel = () => {
+            documents.delete(ticket)
+            fail(Error('Document request cancelled'))
+          }
+          caller.signal.addEventListener('abort', cancel, { once: true })
+          documents.set(ticket, {
+            owner,
+            answer: (value, error) => {
+              documents.delete(ticket)
+              caller.signal.removeEventListener('abort', cancel)
+              if (error) fail(Error(error))
+              else ok(value)
+            },
+          })
+          emit({ kind: 'document', action: contract.id, input, ticket, view }, owner)
+        })
+      },
+    },
     approvals: () => {
       changed()
       emit({ kind: 'navigate', page: 'Connections', panel: 'approval' })
@@ -69,15 +143,37 @@ export async function platform(root: string, emit: Emit) {
     event: (app, target, event) => broadcast(app, target, 'event', event),
     storage: (app, target, key) => broadcast(app, target, 'storage', key),
     accessChanged: (id) => broadcast(id, undefined, 'connection-access'),
-    native: async (c, method) => {
-      if (method === 'gateway.info') return []
+    native: async (c, method, args) => {
+      if (method === 'gateway.info') return gateway.info(c.appId)
+      if (method === 'gateway' && c.target === 'installed')
+        return gateway.configure(c.appId, args[0], c.signal)
       throw Error('Unavailable in Work.')
     },
   })
   const router = broker.gateway.router
+  router.reader = new Reads(policy.storage)
   router.opened = (id) =>
     [...views.values()].some((v) => v.ctx.appId === id && v.ctx.target === 'installed')
   router.changed = changed
+  const reviews = new Map<string, (answer: number) => void>()
+  const gateway = new WorkGateway(router, async (title, detail, choices, signal) => {
+    if (signal?.aborted || reviews.size >= 4) return 0
+    const id = randomUUID()
+    return new Promise<number>((resolve) => {
+      const abort = () => finish(0)
+      function finish(n: number) {
+        if (!reviews.delete(id)) return
+        signal?.removeEventListener('abort', abort)
+        clearTimeout(timer)
+        emit({ kind: 'dismissReview', id })
+        resolve(n)
+      }
+      const timer = setTimeout(abort, 55000)
+      signal?.addEventListener('abort', abort, { once: true })
+      reviews.set(id, (n) => finish(Number.isInteger(n) && n >= 0 && n < choices.length ? n : 0))
+      emit({ kind: 'workReview', id, title, detail, choices })
+    })
+  })
   const explorer = new Explorer(broker)
   const studio = new StudioService(db, agents, {
     compiler: ':typescript:',
@@ -125,10 +221,7 @@ export async function platform(root: string, emit: Emit) {
       man = bundle.source.manifest
     if (man.sdkVersion !== 2 || !bundle.js || hashSource(bundle.source) !== hash)
       throw Error('Rebuild this source using SDK 2.')
-    if (man.pc || intents(man).some((v) => intentId(v).startsWith('pc.')))
-      throw Error(
-        'This app needs Windows PC Access. You can review its source here or install it in Desktop.',
-      )
+    checkCompatibility(man, broker.inventory())
     if (p.installed && p.installed.manifest.dataVersion !== man.dataVersion)
       throw Error('Changing the storage format requires a separate data migration.')
     db.release(id, hash, version, false)
@@ -168,7 +261,7 @@ export async function platform(root: string, emit: Emit) {
       hash,
       signal: abort.signal,
       windowId: ++serial,
-      focused: () => true,
+      focused: () => false,
       delta: (key, delta) => emit({ kind: 'guest', id, key, delta }, owner),
     }
     views.set(id, { owner, abort, ctx, last: Date.now() })
@@ -187,6 +280,17 @@ export async function platform(root: string, emit: Emit) {
   async function call(owner: string, key: string, v: any): Promise<unknown> {
     if (Object.hasOwn(commands, key)) return commands[key as keyof typeof commands](v as never)
     switch (key) {
+      case 'documentResult': {
+        const pending = documents.get(v.ticket)
+        if (pending?.owner === owner) pending.answer(v.value, v.error)
+        return
+      }
+      case 'gatewayStatus':
+        return gateway.status()
+      case 'gatewayManage':
+        return gateway.manage(v)
+      case 'answerReview':
+        return reviews.get(v.id)?.(v.answer)
       case 'snapshot':
         return {
           ...platformState({ db, studio, broker }),
@@ -249,7 +353,11 @@ export async function platform(root: string, emit: Emit) {
         )
           throw Error('Request denied')
         view.last = Date.now()
-        const ctx = view.ctx
+        const ctx = {
+          ...view.ctx,
+          focused: () => v.focused === true,
+          activated: () => v.gesture === true,
+        }
         const p = db.require('project', ctx.appId)
         if (p.archived || ctx.hash !== (ctx.target === 'installed' ? p.installed?.hash : p.draftHash))
           throw Error('This view has changed.')
@@ -305,7 +413,8 @@ export async function platform(root: string, emit: Emit) {
         throw Error('This action is unavailable in Work.')
     }
   }
-  await agents.discover()
+  await gateway.start()
+  await agents.discover(false)
   broker.reconcileSharing()
   router.sync()
   const maintenance = setInterval(() => {
@@ -318,6 +427,10 @@ export async function platform(root: string, emit: Emit) {
     close: () => {
       clearInterval(maintenance)
       for (const id of views.keys()) dispose(id)
+      for (const finish of reviews.values()) finish(0)
+      gateway.close()
+      router.reader?.close()
+      broker.gateway.close()
       router.flush()
       db.close()
     },

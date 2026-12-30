@@ -72,6 +72,7 @@ export const manifestFields = {
     .object({
       required: z.array(intent).max(160).default([]),
       optional: z.array(intent).max(160).default([]),
+      alternatives: z.array(z.array(intent).min(2).max(10)).max(32).optional(),
     })
     .strict()
     .optional(),

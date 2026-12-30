@@ -4,21 +4,23 @@
   "version": "4.0.0",
   "type": "module",
   "devDependencies": {
+    "@microsoft/copilot-sdk": "2.0.16",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@types/react": "19.3.4",
-    "esbuild": "0.28.2",
-    "prettier": "3.10.3",
-    "typescript": "5.9.3",
+    "@xmldom/xmldom": "0.9.12",
+    "esbuild": "npm:esbuild-wasm@0.28.2",
+    "fflate": "0.8.4",
+    "ical.js": "2.2.1",
     "lucide-react": "1.96.0",
+    "papaparse": "5.7.2",
+    "pdfjs-dist": "6.5.438",
+    "prettier": "3.10.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
     "rehype-highlight": "7.0.2",
     "remark-gfm": "4.0.1",
-    "zod": "4.6.7",
-    "fflate": "0.8.4",
-    "@xmldom/xmldom": "0.9.12",
-    "ical.js": "2.2.1",
-    "papaparse": "5.7.2"
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
   }
 }

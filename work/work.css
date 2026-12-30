@@ -1,3 +1,23 @@
+.workReview button {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 1px solid #71839852;
+  padding: 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.workReview button:hover {
+  background: #6585e821;
+}
+.workReview {
+  overflow-wrap: anywhere;
+}
 html,
 body {
   height: 100%;

@@ -4,7 +4,11 @@ import { join } from 'node:path'
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'))
 export const allowed = [
   'host.cjs',
+  'lab-work-client.cjs',
+  'gateway-reader.cjs',
   'semantic.cjs',
+  'public/pdf.mjs',
+  'public/pdf.worker.mjs',
   'public/design.css',
   'public/shell.js',
   'public/shell.css',
@@ -26,7 +30,9 @@ export const allowed = [
   'package.json',
 ]
 export function packageWork(out, graph, version) {
-  const deps = new Set(['typescript', '@types/react', 'csstype'].map((x) => 'work/node_modules/' + x))
+  const deps = new Set(
+    ['pdfjs-dist', 'typescript', '@types/react', 'csstype'].map((x) => 'work/node_modules/' + x),
+  )
   for (const input of Object.values(graph).flat()) {
     if (!input.includes('node_modules/')) continue
     const p = input.match(/^(work\/node_modules\/.*?)(?:\/[^/]+)*$/)
@@ -52,7 +58,22 @@ export function packageWork(out, graph, version) {
       const files = readdirSync(dir).filter((x) =>
         /^(?:license|licence|copying|thirdpartynotice|notice)(?:s)?(?:\..*)?$/i.test(x),
       )
-      if (!files.length) throw Error('Missing licence ' + dir)
+      // 2.0.16 declares MIT in package.json and README, omitting a standalone file.
+      // Copyright from https://github.com/microsoft/copilot-sdk/blob/main/LICENSE
+      if (
+        name === '@microsoft/copilot-sdk' &&
+        version === '2.0.16' &&
+        license === 'MIT' &&
+        !files.length
+      ) {
+        licenses +=
+          name +
+          ' ' +
+          version +
+          '\n' +
+          readFileSync('LICENSE', 'utf8').replace(/^Copyright.*$/m, 'Copyright GitHub, Inc.') +
+          '\n'
+      } else if (!files.length) throw Error('Missing licence ' + dir)
       licenses +=
         name +
         ' ' +

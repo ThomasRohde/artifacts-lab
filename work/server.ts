@@ -39,13 +39,32 @@ async function start() {
     return console.log(
       'Artifacts Lab Work ' +
         version +
-        '\nUsage: npx artifacts-lab [--no-open] [--port 4210] [--profile work]\nWork runs in your browser. For Personal, install Artifacts Lab Desktop from GitHub Releases.\nUse Ctrl+C to stop the server. Closing a tab leaves it running.',
+        '\nUsage: npx artifacts-lab [--no-open] [--port 4210] [--profile work]\nWork runs in your browser. For Personal, install Artifacts Lab Desktop from GitHub Releases.\nGateway: apps | gateway status | capabilities <app> | query <app> <name> | invoke <app> <name> --stdin | emit <app> <name> --stdin | subscribe <app> <name> | mcp --stdio. Use --client <id> and a scoped session key.\nUse Ctrl+C to stop the server. Closing a tab leaves it running.',
     )
   const profile = option('--profile')?.toLowerCase()
   if (profile && profile !== 'work')
     throw Error(
       'For Personal, open Artifacts Lab Desktop. Install it from https://github.com/ThomasRohde/artifacts-lab/releases. Work was not started.',
     )
+  if (
+    [
+      'apps',
+      'capabilities',
+      'query',
+      'resource',
+      'invoke',
+      'emit',
+      'subscribe',
+      'gateway',
+      'mcp',
+    ].includes(opts[0])
+  ) {
+    const base = resolve(process.env.ARTIFACTS_LAB_WORK_HOME || join(homedir(), '.artifacts-lab-work'))
+    return require(join(__dirname, 'lab-work-client.cjs')).main(
+      opts,
+      join(base, 'Profiles', 'Work', 'Gateway'),
+    )
+  }
   const requested = Number(option('--port') ?? 0)
   if (
     !Number.isInteger(requested) ||
@@ -156,7 +175,7 @@ async function start() {
         "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; " +
           (guest
             ? "sandbox allow-scripts; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; connect-src 'none'"
-            : "script-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'"),
+            : "script-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; frame-ancestors 'none'"),
       )
       try {
         if (req.headers.host !== '127.0.0.1:' + port || !origin)
@@ -167,9 +186,19 @@ async function start() {
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             return res.end(guest ? frame : shell)
           }
-          if (!['/channel.js', '/runtime.js', '/design.css', '/shell.js', '/shell.css'].includes(path))
+          if (
+            ![
+              '/pdf.mjs',
+              '/pdf.worker.mjs',
+              '/channel.js',
+              '/runtime.js',
+              '/design.css',
+              '/shell.js',
+              '/shell.css',
+            ].includes(path)
+          )
             return send(404, {})
-          res.setHeader('Content-Type', path.endsWith('.js') ? 'text/javascript' : 'text/css')
+          res.setHeader('Content-Type', path.endsWith('js') ? 'text/javascript' : 'text/css')
           return res.end(readFileSync(join(__dirname, 'public', path.slice(1))))
         }
         if (

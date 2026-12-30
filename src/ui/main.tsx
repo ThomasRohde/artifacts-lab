@@ -87,6 +87,12 @@ function App() {
         if (id) lastProject.current = id
         pick(id || lastProject.current)
       }
+      if (location.protocol === 'http:') {
+        const hash =
+          '#' + next + (next === 'Studio' && lastProject.current ? '/' + lastProject.current : '')
+        if (location.hash !== hash && !(next === 'Library' && !location.hash))
+          history.pushState(null, '', hash)
+      }
       setPage(next)
       showPermissions(
         next === 'Connections' && (dialog === 'permissions' || dialog === 'permissionsList'),
@@ -126,6 +132,17 @@ function App() {
       window.removeEventListener('unhandledrejection', error)
     }
   }, [go, pop, refresh, toast])
+  useEffect(() => {
+    if (s?.build !== 'Work') return
+    const navigate = () => {
+      const [key, id] = location.hash.slice(1).split('/')
+      if (Object.hasOwn(nav, key)) go(key as Page, id)
+      else go('Library')
+    }
+    navigate()
+    window.addEventListener('popstate', navigate)
+    return () => window.removeEventListener('popstate', navigate)
+  }, [s?.build, go])
   const apps = s ? available(s) : []
   const p =
     page === 'Studio'
@@ -303,11 +320,17 @@ function App() {
               label="Toggle appearance"
               onClick={() => call('settings', { theme: s.theme === 'light' ? 'Dark' : 'Light' })}
             />
-            <button className="profile" onClick={() => pop('profile')}>
-              <span aria-hidden="true">{profile[0]}</span>
-              {profile}
-              <ChevronDown size={14} />
-            </button>
+            {s.build === 'Work' ? (
+              <span className="profile" title="Connected to your local Work server">
+                <span>W</span>Work
+              </span>
+            ) : (
+              <button className="profile" onClick={() => pop('profile')}>
+                <span aria-hidden="true">{profile[0]}</span>
+                {profile}
+                <ChevronDown size={14} />
+              </button>
+            )}
           </header>
           {page === 'Studio' && p ? (
             <Studio key={p.id} p={p} />

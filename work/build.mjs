@@ -60,8 +60,8 @@ const adapter = {
     b.onResolve({ filter: /^\.\/pc$/ }, (a) =>
       a.importer.endsWith('broker.ts') ? { path: resolve('work/no-pc.ts') } : undefined,
     )
-    b.onResolve({ filter: /^\.\/copilot$/ }, (a) =>
-      a.importer.endsWith('index.ts') ? { path: resolve('work/copilot.ts') } : undefined,
+    b.onResolve({ filter: /\/(?:ffiRuntimeHost|runtimeArtifacts)\.js$/ }, (a) =>
+      a.importer.includes('copilot-sdk') ? { path: resolve('work/copilot.ts') } : undefined,
     )
   },
 }
@@ -69,9 +69,12 @@ await bundle('host.cjs', 'work/server.ts', true, {
   plugins: [adapter],
   banner: { js: '#!/usr/bin/env node' },
 })
+await bundle('gateway-reader.cjs', 'src/gateway/read-worker.ts', true)
 await bundle('shell.js', 'work/browser.ts')
 await bundle('runtime.js', 'src/sdk/runtime.tsx')
 await bundle('channel.js', 'work/channel.ts')
+for (const name of ['pdf', 'pdf.worker'])
+  copyFileSync('work/node_modules/pdfjs-dist/build/' + name + '.min.mjs', web + '/' + name + '.mjs')
 for (const f of [
   'type-libs.json',
   'lab.d.ts',
@@ -87,16 +90,23 @@ writeFileSync(
   web + '/design.css',
   ['design', 'toolkit'].map((x) => readFileSync('src/sdk/' + x + '.css', 'utf8')).join('\n'),
 )
-const examples = Object.fromEntries(['pulse', 'journal'].map((n) => [n, applicationSource('apps/' + n)]))
+const examples = Object.fromEntries(
+  ['pulse', 'journal', 'documents', 'brief', 'dashboard', 'quota'].map((n) => [
+    n,
+    applicationSource('apps/' + n),
+  ]),
+)
 writeFileSync(out + '/examples.json', JSON.stringify(examples))
 writeFileSync('out/work-inputs.json', JSON.stringify(graph, null, 2))
 for (const path of Object.values(graph).flat())
   if (
-    /(?:src\/(?:desktop|devices)\/|node_modules\/(?:electron|koffi|@microsoft\/copilot-sdk)\/|pc-process\.ts)/.test(
+    /(?:ffiRuntimeHost|runtimeArtifacts)\.js$|src\/gateway\/pipe\.ts/.test(path) ||
+    /(?:src\/(?:desktop|devices)\/|node_modules\/(?:electron|koffi|@microsoft\/copilot-sdk-[^/]+)\/|pc-process\.ts)/.test(
       path,
     )
   )
     throw Error('Desktop input ' + path)
+copyFileSync('work/client.cjs', out + '/lab-work-client.cjs')
 copyFileSync('models/potion8.q8', out + '/potion8.q8')
 copyFileSync('models/NOTICE.md', out + '/MODEL.md')
 const { packageWork } = await import('./package.mjs')

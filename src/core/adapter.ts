@@ -53,6 +53,7 @@ export type Connection = {
   issue?: string
 }
 export type Hooks = {
+  documents?: Adapter
   devices?: import('../devices/driver').DeviceDriver[]
   pcHelper?: () => string
   media?: import('../devices/media').MediaHost

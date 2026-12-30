@@ -181,6 +181,7 @@ const answerSchema = {
   additionalProperties: false,
 }
 function App() {
+  const [folderAvailable, allowFolders] = useState(false)
   const [docs, save] = useState<Entry[]>([]),
     [opened, open] = useState(''),
     [parts, readParts] = useState<Piece[]>([]),
@@ -268,7 +269,9 @@ function App() {
           lab.settings.get<string>('selected'),
         ])
         if (!active) return
-        browse(stored)
+        const folderSupport = await lab.capabilities.describe('files.folder.pick')
+        allowFolders(folderSupport.available)
+        if (folderSupport.available) browse(stored)
         if (data.length) await view(data.some((x) => x.id === last) ? last! : data[0].id)
         await detect()
       } catch (e) {
@@ -665,7 +668,7 @@ function App() {
       ＋ Import file
     </button>
   )
-  const folderButton = (
+  const folderButton = folderAvailable && (
     <button
       className={changes ? 'attention' : ''}
       disabled={!!busy}
