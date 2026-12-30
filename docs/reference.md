@@ -1308,7 +1308,7 @@ Invoke one enabled mapping with validated arguments. Treat its response as exter
 await lab.services.invoke({ action: 'sample', input: { day: '2026-12-28' } })
 ```
 
-- No offline guarantee · Foreground only · Personal only
+- No offline guarantee · Foreground only
 - Reviewed local mapping · Managed connection
 - Review · One configured action · sensitive data · Policy `serviceAccess`
 - Simulated unless explicitly reviewed · One request at a time. Review the exact inputs and destination before enabling a custom action.

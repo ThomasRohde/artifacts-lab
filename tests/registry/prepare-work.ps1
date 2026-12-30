@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 foreach($sub in 'tests/registry','work','guide','models','node_modules'){
   New-Item -ItemType Directory -Force -Path "kit/$sub" | Out-Null
 }
-Copy-Item -LiteralPath tests/registry/isolation.ps1,tests/registry/controls.mjs,tests/registry/work.ps1,tests/registry/work-journey.mjs -Destination kit/tests/registry
+Copy-Item -LiteralPath tests/registry/isolation.ps1,tests/registry/controls.mjs,tests/registry/work.ps1,tests/registry/work-cert.ps1,tests/registry/work-journey.mjs -Destination kit/tests/registry
 Copy-Item -LiteralPath tests/work-package.mjs -Destination kit/tests
 Copy-Item -LiteralPath work/package.mjs -Destination kit/work
 Copy-Item -LiteralPath models/potion8.q8 -Destination kit/models

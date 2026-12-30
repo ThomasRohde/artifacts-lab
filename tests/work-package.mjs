@@ -90,10 +90,62 @@ console.log(
   pack.unpackedSize || Array.from(files.values()).reduce((n, b) => n + b.length, 0),
 )
 const paths = []
+let fault = ''
+let rc
+const staged = process.argv.includes('--upgrade')
+if (staged) {
+  // Repackage the reviewed bits under a prerelease identity in the disposable feed only.
+  // This exercises version transitions, not a change to the SQLite schema.
+  const previous = join(fixture, 'canary')
+  mkdirSync(previous)
+  const version = '4.0.0-rc.0'
+  for (const [name, b] of files) {
+    mkdirSync(dirname(join(previous, name)), { recursive: true })
+    writeFileSync(join(previous, name), b)
+  }
+  const pkg = { ...manifest, version }
+  const payload = JSON.stringify(pkg)
+  writeFileSync(join(previous, 'package.json'), payload)
+  writeFileSync(
+    join(previous, 'SBOM.json'),
+    JSON.stringify({
+      ...sbom,
+      version,
+      files: {
+        ...sbom.files,
+        'package.json': {
+          bytes: Buffer.byteLength(payload),
+          sha256: createHash('sha256').update(payload).digest('hex'),
+        },
+      },
+    }),
+  )
+  const [meta] = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [npm, 'pack', '--ignore-scripts', '--json', '--pack-destination', fixture],
+      { cwd: previous, encoding: 'utf8' },
+    ),
+  )
+  rc = { pkg, bytes: readFileSync(join(fixture, meta.filename)), integrity: meta.integrity }
+}
 let registry
 const mock = createServer((req, res) => {
   paths.push(req.url)
-  if (req.url === '/artifacts-lab/-/work.tgz') return res.end(bytes)
+  if (['401', '403', '404'].includes(fault)) {
+    res.writeHead(Number(fault))
+    return res.end('{"error":"Fixture denied access"}')
+  }
+  if (rc && req.url === '/artifacts-lab/-/rc.tgz') return res.end(rc.bytes)
+  if (req.url === '/artifacts-lab/-/work.tgz') {
+    if (fault === 'corrupt') return res.end(Buffer.concat([bytes, Buffer.from('bad')]))
+    if (fault === 'interrupted') {
+      res.writeHead(200, { 'Content-Length': bytes.length })
+      res.write(bytes.subarray(0, 128))
+      return setTimeout(() => res.destroy(), 40)
+    }
+    return res.end(bytes)
+  }
   if (req.url !== '/artifacts-lab') {
     res.writeHead(404)
     res.end()
@@ -106,6 +158,14 @@ const mock = createServer((req, res) => {
       name,
       'dist-tags': { latest: version },
       versions: {
+        ...(rc
+          ? {
+              [rc.pkg.version]: {
+                ...rc.pkg,
+                dist: { integrity: rc.integrity, tarball: registry + 'artifacts-lab/-/rc.tgz' },
+              },
+            }
+          : {}),
         [version]: {
           ...manifest,
           dist: { integrity: pack.integrity, tarball: registry + 'artifacts-lab/-/work.tgz' },
@@ -132,6 +192,8 @@ const env = {
   npm_config_yes: 'true',
   npm_config_update_notifier: 'false',
 }
+for (const k of Object.keys(env))
+  if (/token|password|work_keys?|api.?key|work_policy|_auth/i.test(k)) delete env[k]
 if (process.env.LAB_WORK_EVIDENCE)
   writeFileSync(
     join(process.env.LAB_WORK_EVIDENCE, 'mirror.json'),
@@ -139,12 +201,53 @@ if (process.env.LAB_WORK_EVIDENCE)
   )
 let savedId
 const tab = randomUUID()
-async function check(offline) {
+async function failLaunch(mode, pattern, args = ['artifacts-lab', '--version'], extra = {}) {
+  const child = spawn(process.execPath, [join(dirname(npm), 'npx-cli.js'), ...args], {
+    cwd,
+    env: {
+      ...env,
+      npm_config_cache: join(fixture, 'fault-' + mode),
+      ARTIFACTS_LAB_WORK_HOME: join(fixture, 'error-home'),
+      ...extra,
+    },
+    windowsHide: true,
+    timeout: 35000,
+  })
+  let output = ''
+  for (const s of [child.stderr, child.stdout]) s.on('data', (d) => (output += String(d)))
+  child.stdin.end('stop\n')
+  const [code] = await once(child, 'close')
+  assert.ok(code !== 0 && code !== null, mode + ' failed to stop safely')
+  assert.match(output, pattern, mode + ' ' + output.slice(-330))
+  console.log('Expected refusal:', mode)
+}
+async function certCheck() {
+  const https = await import('node:https')
+  const wrong = https.createServer({ pfx: readFileSync(process.env.WORK_TEST_PFX) }, (_, res) =>
+    res.end('Unexpected'),
+  )
+  wrong.listen(0, '127.0.0.1')
+  await once(wrong, 'listening')
+  try {
+    await failLaunch('certificate', /self.signed|certificate|CERT_/i, undefined, {
+      npm_config_registry: 'https://127.0.0.1:' + wrong.address().port + '/',
+      npm_config_strict_ssl: 'true',
+    })
+  } finally {
+    wrong.close()
+  }
+}
+async function check(offline, prerelease = false, workspace = home) {
   const t = performance.now()
   const child = spawn(
     process.execPath,
-    [join(dirname(npm), 'npx-cli.js'), ...(offline ? ['--offline'] : []), 'artifacts-lab', '--no-open'],
-    { cwd, env, windowsHide: true },
+    [
+      join(dirname(npm), 'npx-cli.js'),
+      ...(offline ? ['--offline'] : []),
+      prerelease ? 'artifacts-lab@' + rc.pkg.version : 'artifacts-lab',
+      '--no-open',
+    ],
+    { cwd, env: { ...env, ARTIFACTS_LAB_WORK_HOME: workspace }, windowsHide: true },
   )
   let output = ''
   for (const s of [child.stderr, child.stdout]) s.on('data', (d) => (output += String(d)))
@@ -186,7 +289,8 @@ async function check(offline) {
     assert.equal((await post('/claim', { id })).status, 410)
     const headers = { authorization: 'Bearer ' + key }
     const snap = await post('/call', { key: 'snapshot' }, headers)
-    assert.equal(snap.status, 200, (await snap.text()).slice(0, 200))
+    assert.equal(snap.status, 200)
+    assert.equal((await snap.json()).value.version, prerelease ? rc.pkg.version : manifest.version)
     assert.equal((await post('/logout', {}, headers)).status, 200)
     assert.equal((await post('/call', { key: 'snapshot' }, headers)).status, 401)
     assert.ok(!output.includes(key) && !output.includes(code))
@@ -202,11 +306,96 @@ async function check(offline) {
   }
 }
 try {
+  if (staged) {
+    await check(false, true)
+    console.log('Prerelease workspace created via npx')
+  }
   const url = await check(false)
+  if (staged) {
+    const storage = join(home, 'Profiles', 'Work')
+    const recovery = join(storage, 'Recovery')
+    const copy = join(
+      recovery,
+      readdirSync(recovery).find((p) => p.startsWith('Before-Work-')),
+    )
+    assert.equal(readFileSync(join(copy, 'host-version.txt'), 'utf8'), rc.pkg.version)
+    assert.equal(
+      createHash('sha256')
+        .update(readFileSync(join(copy, 'library.sqlite')))
+        .digest('hex'),
+      readFileSync(join(copy, 'SHA256SUMS.txt'), 'utf8').split(' ')[0],
+    )
+    await failLaunch(
+      'downgrade',
+      /requires .* or newer/,
+      ['artifacts-lab@' + rc.pkg.version, '--no-open'],
+      { ARTIFACTS_LAB_WORK_HOME: home },
+    )
+    const alternate = join(fixture, 'restored')
+    const { copyFileSync } = await import('node:fs')
+    const restored = join(alternate, 'Profiles', 'Work')
+    mkdirSync(restored, { recursive: true })
+    for (const f of ['library.sqlite', 'host-version.txt'])
+      copyFileSync(join(copy, f), join(restored, f))
+    await check(false, true, alternate)
+    console.log('Verified recovery copy, version guard and restored workspace')
+  }
   assert.ok(paths.includes('/artifacts-lab/-/work.tgz'))
   console.log('Registry paths', paths)
-  assert.ok(paths.every((x) => ['/artifacts-lab', '/artifacts-lab/-/work.tgz'].includes(x)))
+  assert.ok(
+    paths.every((x) =>
+      ['/artifacts-lab', '/artifacts-lab/-/work.tgz', '/artifacts-lab/-/rc.tgz'].includes(x),
+    ),
+  )
+  if (process.argv.includes('--failures')) {
+    for (const [mode, pattern] of [
+      ['401', /E401|401 Unauthorized/],
+      ['403', /E403|403 Forbidden/],
+      ['404', /E404|404 Not Found/],
+      ['interrupted', /ECONNRESET|aborted|terminated|socket hang up/],
+      ['corrupt', /EINTEGRITY|integrity checksum failed/],
+    ]) {
+      fault = mode
+      await failLaunch(mode, pattern)
+    }
+    fault = ''
+    await failLaunch('version', /ETARGET|No matching version/, ['artifacts-lab@99.99.99'])
+    await failLaunch('empty offline', /ENOTCACHED|only-if-cached/, ['--offline', 'artifacts-lab'])
+    if (process.env.WORK_TEST_PFX) await certCheck()
+    // Only the throwaway fault cache is touched. Verify the bytes and reject links before damaging this fixture.
+    const badCache = join(fixture, 'fault-damaged-cache')
+    const result = spawn(process.execPath, [npm, 'cache', 'add', 'artifacts-lab@' + manifest.version], {
+      cwd,
+      env: { ...env, npm_config_cache: badCache },
+      windowsHide: true,
+      stdio: 'ignore',
+      timeout: 30000,
+    })
+    assert.equal((await once(result, 'close'))[0], 0)
+    const hex = createHash('sha512').update(bytes).digest('hex')
+    const body = join(
+      badCache,
+      '_cacache',
+      'content-v2',
+      'sha512',
+      hex.slice(0, 2),
+      hex.slice(2, 4),
+      hex.slice(4),
+    )
+    const { realpathSync, lstatSync } = await import('node:fs')
+    assert.equal(realpathSync(body), body)
+    assert.equal(lstatSync(body).nlink, 1)
+    assert.ok(readFileSync(body).equals(bytes))
+    writeFileSync(body, Buffer.from('damaged fixture'))
+    await failLaunch(
+      'damaged-cache',
+      /EINTEGRITY|ENOTCACHED|checksum|corrupt|TAR_BAD_ARCHIVE|ENOENT|Z_DATA_ERROR/i,
+      ['--offline', 'artifacts-lab@' + manifest.version],
+    )
+  }
   mock.close()
+  if (process.argv.includes('--failures'))
+    await failLaunch('unavailable', /ECONNREFUSED|connect refused/)
   assert.equal(await check(true), url)
   assert.ok(!readdirSync(home, { recursive: true }).some((p) => /\.(exe|node|dll|wasm|ps1)$/i.test(p)))
   assert.equal(readdirSync(cwd).length, 0)

@@ -21,6 +21,7 @@ import type { Tool } from '../shared/types'
 import './service.css'
 
 function MappingForm({ close, tools }: { close: () => void; tools: Tool[] }) {
+  const work = useLab().s.build === 'Work'
   const [index, select] = useState(0),
     [issue, fail] = useState(''),
     tool = tools[index]
@@ -55,8 +56,9 @@ function MappingForm({ close, tools }: { close: () => void; tools: Tool[] }) {
         }}
       >
         <p>
-          Only expose an operation you trust. Actions require review each time. Choose a sensor only for
-          a trusted local reader with no arguments. Apps can ask to remember sensor access.
+          Only expose an operation you trust. Actions require review each time.{' '}
+          {!work &&
+            'Choose a sensor only for a trusted local reader with no arguments. Apps can ask to remember sensor access.'}
         </p>
         <label>
           Operation
@@ -74,8 +76,9 @@ function MappingForm({ close, tools }: { close: () => void; tools: Tool[] }) {
             Available to
             <select name="type">
               <option value="service">Services</option>
-              <option value="device">Device command</option>
-              {tool.readOnly &&
+              {!work && <option value="device">Device command</option>}
+              {!work &&
+                tool.readOnly &&
                 tool.source === 'local' &&
                 (tool.inputSchema as { type?: string }).type === 'object' &&
                 !Object.keys((tool.inputSchema as { properties?: object }).properties || {}).length && (
@@ -339,7 +342,7 @@ export function ServiceHub({ children }: { children: ReactNode }) {
             Custom connectors<small>Review servers and map actions to services or devices</small>
           </span>
         </summary>
-        {enabled && (
+        {s.policy.serviceAccess && (
           <>
             <div className="row">
               <Braces />

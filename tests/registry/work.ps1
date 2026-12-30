@@ -21,7 +21,7 @@ $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD='1'
 try {
   Start-BlockedNetwork
   Watch-PersonalFolder $personal
-  & $node tests/work-package.mjs --browser
+  & "$PSScriptRoot\work-cert.ps1"
   if ($LASTEXITCODE) {throw 'Work npx/browser journey failed'}
   Confirm-WorkOnly
   $details=Get-Content -Raw -LiteralPath "$reports\mirror.json" | ConvertFrom-Json

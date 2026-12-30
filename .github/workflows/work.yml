@@ -42,6 +42,11 @@ jobs:
           if((Test-Path node_modules/electron) -or (Test-Path work/node_modules/electron)){throw 'Unexpected Desktop dependency'}
       - name: Install test instrumentation only after clean launch
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Browser Studio and MCP on synthetic data
+        run: |
+          node tests/work-studio.mjs
+          if ($LASTEXITCODE) {throw 'Studio failed'}
+          node tests/work-mcp.mjs
       - name: Prepare offline test kit
         env:
           WORK_REGISTRY_VERSION: ${{ inputs.version }}

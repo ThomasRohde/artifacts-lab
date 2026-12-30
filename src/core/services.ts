@@ -108,7 +108,15 @@ export class Services {
       .map((row) => JSON.parse(String(row.spec)))
   }
   state(): ServiceState {
-    if (!this.allowed) return { imports: [], mappings: [] }
+    if (!this.allowed)
+      return {
+        imports: [],
+        mappings: this.env.mcp.managed?.servers.length
+          ? this.mappings()
+              .filter((m) => m.type === 'service')
+              .map((m) => ({ ...m, available: this.fingerprint(m) === m.fingerprint }))
+          : [],
+      }
     return {
       imports: this.imports(),
       mappings: this.mappings().map((m) => ({ ...m, available: this.fingerprint(m) === m.fingerprint })),
@@ -179,9 +187,14 @@ export class Services {
     this.db.prepare('DELETE FROM service_mapping WHERE id=?').run(id)
   }
   private fingerprint(m: MappingSpec) {
-    if (!this.allowed) return
+    const managed = this.env.mcp.managed
+    if (!this.allowed && (!managed || m.type !== 'service')) return
     const t = this.env.mcp.tools.find((t) => t.server === m.server && t.tool === m.operation)
     if (!t || t.source === 'built-in') return
+    if (managed)
+      return managed.servers.some((s) => s.id === m.server && s.enabled)
+        ? opaque('work', m.server, t)
+        : undefined
     if (t.source === 'codex') {
       const link = this.env.gateway.connections.find(
         (l) => l.public.server === m.server && l.public.tool === m.operation,
@@ -200,7 +213,7 @@ export class Services {
     }
   }
   map(spec: MappingSpec) {
-    this.check()
+    if (!this.env.mcp.managed || spec.type !== 'service' || spec.reading !== undefined) this.check()
     safeJSON(spec, 49000)
     serviceData(spec)
     if (

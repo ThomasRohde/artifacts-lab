@@ -47,6 +47,10 @@ export class Connectors {
   constructor(
     public db: Registry,
     private gateway?: Gateway,
+    readonly managed?: {
+      servers: Server[]
+      transport: (server: Server, cwd: string) => StdioClientTransport
+    },
   ) {}
   get tools(): Tool[] {
     const tools = this.localTools.slice()
@@ -57,6 +61,7 @@ export class Connectors {
     return tools.filter((t) => canUseTool(this.db.policy, t.server, t.tool))
   }
   servers() {
+    if (this.managed) return this.managed.servers
     const list = this.db.policy.customMcp ? this.db.all('server') : []
     if (canUseTool(this.db.policy, 'lab-device', 'vitals'))
       list.unshift({
@@ -114,20 +119,22 @@ export class Connectors {
         await local.connect(s)
         await client.connect(c)
       } else {
-        requireOption(this.db.policy, 'customMcp')
+        if (!this.managed) requireOption(this.db.policy, 'customMcp')
         const cwd = join(this.db.policy.storage, 'Connectors', id)
         mkdirSync(cwd, { recursive: true })
-        const transport = new StdioClientTransport({
-          command: server.command,
-          args: server.args,
-          env: cleanEnv(),
-          cwd,
-          stderr: 'ignore',
-        })
+        const transport = this.managed
+          ? this.managed.transport(server, cwd)
+          : new StdioClientTransport({
+              command: server.command,
+              args: server.args,
+              env: cleanEnv(),
+              cwd,
+              stderr: 'ignore',
+            })
         await client.connect(transport, { timeout: 10000 })
       }
       const available = await client.listTools({}, { timeout: 10000 })
-      if (!canUseTool(this.db.policy, id, id === deviceId ? 'vitals' : '*')) {
+      if (!this.managed && !canUseTool(this.db.policy, id, id === deviceId ? 'vitals' : '*')) {
         await client.close()
         return
       }
@@ -155,13 +162,22 @@ export class Connectors {
             inputSchema: t.inputSchema,
           })),
       )
+      if (this.managed) {
+        server.enabled = true
+        client.onclose = () => {
+          if (this.clients.get(id) !== client) return
+          server.enabled = false
+          server.error = 'Disconnected. Review and reconnect the server.'
+          void this.closeOne(id)
+        }
+      }
       this.clients.set(id, client)
       delete server.error
     } catch (e) {
       server.error = redact(e)
       await client.close().catch(() => {})
     }
-    if (id !== deviceId) this.db.put('server', server)
+    if (id !== deviceId && !this.managed) this.db.put('server', server)
   }
   async add(name: string, command: string, args: string[]) {
     requireOption(this.db.policy, 'customMcp')

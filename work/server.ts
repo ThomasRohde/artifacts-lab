@@ -10,8 +10,8 @@ import { createInterface } from 'node:readline'
 import { platform } from './platform'
 import { redact } from '../src/agents/process'
 
-const version = '4.0.0',
-  opts = process.argv.slice(2)
+import { version } from './upgrade'
+const opts = process.argv.slice(2)
 function option(name: string) {
   const i = opts.indexOf(name)
   if (i < 0) {
@@ -344,15 +344,17 @@ async function start() {
       }
     console.log('No active pairing matches.')
   })
+  let stopping = false
   const stop = () => {
+    if (stopping) return
+    stopping = true
     clearInterval(heartbeat)
     clearInterval(reset)
     server.close()
     server.closeAllConnections()
     terminal.close()
-    app.close()
-    lock.close(() => process.exit(0))
-    setTimeout(() => process.exit(0), 1000).unref()
+    void app.close().finally(() => lock.close(() => process.exit(0)))
+    setTimeout(() => process.exit(0), 5500).unref()
   }
   terminal.once('close', () => {
     if (server.listening) stop()

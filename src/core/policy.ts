@@ -151,7 +151,9 @@ export function canUseTool(policy: Policy, server: string, tool: string) {
     )
   if (server.startsWith('codex.'))
     return policy.profile === 'Personal' && policy.codexTools && policy.providers.includes('codex')
-  return policy.customMcp
+  return (
+    policy.customMcp || (policy.profile === 'Work' && policy.serviceAccess && server.startsWith('work.'))
+  )
 }
 export function requireTool(policy: Policy, server: string, tool: string) {
   if (!canUseTool(policy, server, tool)) throw Error('Tool blocked by ' + policy.profile + ' policy.')

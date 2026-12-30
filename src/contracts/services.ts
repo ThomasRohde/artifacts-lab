@@ -297,7 +297,7 @@ export const serviceContracts = [
     obj({ action: id, input: record }),
     json,
     { action: 'sample', input: { day } },
-    { ...service, generic: true, fixture: { visitors: 51 } },
+    { ...service, personal: false, generic: true, fixture: { visitors: 51 } },
   ),
   cap(
     'secrets.references',

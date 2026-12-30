@@ -314,7 +314,13 @@ function Servers() {
             <div className="grow">
               <h3>{server.name}</h3>
               <small>
-                {server.command === 'Built-in MCP' ? 'Built in' : server.command}
+                {s.build === 'Work'
+                  ? server.enabled
+                    ? 'Connected this session'
+                    : 'Approved by policy · Disconnected'
+                  : server.command === 'Built-in MCP'
+                    ? 'Built in'
+                    : server.command}
                 {server.id === 'lab-codex' &&
                   ' · ' +
                     (s.discovering
@@ -330,14 +336,16 @@ function Servers() {
                 <>
                   <Glyph
                     icon={RefreshCw}
-                    label="Reconnect"
+                    label={s.build === 'Work' && !server.enabled ? 'Connect this session' : 'Reconnect'}
                     onClick={() => call('server', { id: server.id, action: 'retry' })}
                   />
-                  <Glyph
-                    label="Remove server"
-                    icon={Trash2}
-                    onClick={() => call('server', { id: server.id, action: 'remove' })}
-                  />
+                  {(s.build !== 'Work' || server.enabled) && (
+                    <Glyph
+                      label={s.build === 'Work' ? 'Disconnect this session' : 'Remove server'}
+                      icon={Trash2}
+                      onClick={() => call('server', { id: server.id, action: 'remove' })}
+                    />
+                  )}
                 </>
               )}
           </div>

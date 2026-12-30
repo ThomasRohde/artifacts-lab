@@ -1,3 +1,5 @@
+import { protectWork, version } from './upgrade'
+import { workServers } from './connectors'
 import { migration } from './migration'
 import { Reads } from '../src/gateway/reads'
 import { WorkGateway } from './gateway'
@@ -25,6 +27,8 @@ type View = { owner: string; abort: AbortController; ctx: Caller; last: number }
 export async function platform(root: string, emit: Emit, availableTab: () => string | undefined) {
   const config = process.env.ARTIFACTS_LAB_WORK_POLICY
   const document = config ? JSON.parse(readFileSync(config, 'utf8')) : undefined
+  const mcpInput = document?.connectors
+  if (document) delete document.connectors
   const codex = document?.codex
   if (document) delete document.codex
   const approved = document?.agent
@@ -78,9 +82,11 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       .parse(codex)
     policy.providers.push('codex')
   }
+  const managed = workServers(mcpInput, policy)
+  await protectWork(policy.storage)
   const db = new Registry(policy),
     agents = new Gateway(join(policy.storage, 'Sessions'), policy)
-  const mcp = new Connectors(db, agents)
+  const mcp = new Connectors(db, agents, managed)
   const tests = new Map<string, (issue: string) => void>()
   const views = new Map<string, View>()
   let serial = 0,
@@ -174,7 +180,12 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
     [...views.values()].some((v) => v.ctx.appId === id && v.ctx.target === 'installed')
   router.changed = changed
   const reviews = new Map<string, (answer: number) => void>()
-  const gateway = new WorkGateway(router, async (title, detail, choices, signal) => {
+  const review: ConstructorParameters<typeof WorkGateway>[1] = async (
+    title,
+    detail,
+    choices,
+    signal,
+  ) => {
     if (signal?.aborted || reviews.size >= 4) return 0
     const id = randomUUID()
     return new Promise<number>((resolve) => {
@@ -191,7 +202,8 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       reviews.set(id, (n) => finish(Number.isInteger(n) && n >= 0 && n < choices.length ? n : 0))
       emit({ kind: 'workReview', id, title, detail, choices })
     })
-  })
+  }
+  const gateway = new WorkGateway(router, review)
   const explorer = new Explorer(broker)
   const studio = new StudioService(db, agents, {
     compiler: ':typescript:',
@@ -381,9 +393,23 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
             .filter((x) => x.ctx.target === 'installed')
             .map((x) => x.ctx.appId),
           distribution: 'npm',
-          version: '4.0.0',
+          version,
           build: 'Work',
         }
+      case 'server':
+        await managed.change(mcp, v, review)
+        broker.refreshConnections()
+        changed()
+        return
+      case 'service':
+        if (!policy.serviceAccess) throw Error('Blocked by Work policy.')
+        if (v?.type === 'map' && v.spec?.type === 'service') broker.services.map(v.spec)
+        else if (v?.type === 'remove' && broker.services.state().mappings.some((m) => m.id === v.id))
+          broker.services.remove(v.id)
+        else throw Error('Only reviewed Work actions are available.')
+        broker.hooks.accessChanged?.()
+        changed()
+        return
       case 'refresh':
         await agents.discover()
         broker.refreshConnections()
@@ -575,6 +601,7 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       broker.gateway.close()
       router.flush()
       db.close()
+      return mcp.close()
     },
   }
 }
