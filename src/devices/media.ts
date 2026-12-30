@@ -43,9 +43,8 @@ export interface MediaHost {
     radius?: number,
   ): Promise<number | void>
 }
-export function audioFile(path: string) {
-  return /\.(mp3|wav|m4a|m4b|flac|aac)$/i.test(path)
-}
+import { audioFile } from '../shared/audio-file'
+export { audioFile }
 export function nativeBinary(dir: string, resources: string, name: string) {
   const filename = join(resources, name)
   const expected = JSON.parse(readFileSync(join(dir, 'native.json'), 'utf8'))[name]

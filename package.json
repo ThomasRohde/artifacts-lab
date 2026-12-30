@@ -9,7 +9,7 @@
   "type": "module",
   "scripts": {
     "build": "node --import tsx scripts/icons.ts && node --import tsx scripts/reference.ts && node scripts/build.mjs",
-    "start": "electron .",
+    "start": "node work/start.mjs",
     "dev": "npm run build && electron .",
     "check": "tsc --noEmit",
     "lint": "eslint src tests/*.ts",
@@ -36,9 +36,14 @@
     "test:sessions": "node --import tsx tests/studio-sessions.mjs",
     "test:experience": "node --import tsx tests/experience.mjs",
     "test:codex-connection": "node --import tsx tests/codex-connection.mjs",
-    "test:desktop": "node tests/desktop.mjs",
+    "test:desktop": "npm test",
     "test:offline": "node --import tsx tests/offline.mjs && node --import tsx tests/profiles.mjs && node tests/scales.mjs",
-    "test:copilot": "node --import tsx tests/copilot-local.ts"
+    "test:copilot": "node --import tsx tests/copilot-local.ts",
+    "dev:desktop": "npm run build && electron .",
+    "build:desktop": "node --import tsx scripts/icons.ts && node --import tsx scripts/reference.ts && node scripts/build.mjs",
+    "dev:work": "node work/start.mjs",
+    "build:work": "node work/start.mjs --build-only",
+    "test:work": "node tests/work-package.mjs"
   },
   "dependencies": {
     "@microsoft/copilot-sdk": "2.0.16",

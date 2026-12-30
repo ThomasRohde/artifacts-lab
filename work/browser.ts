@@ -1,4 +1,5 @@
 import './work.css'
+const tab = crypto.randomUUID()
 let auth = sessionStorage.getItem('work-session') || ''
 const listeners = new Set<(e: any) => void>()
 const emit = (event: any) => listeners.forEach((fn) => fn(event))
@@ -8,7 +9,12 @@ const request = (path: string, data: unknown) =>
     method: 'POST',
     cache: 'no-store',
     credentials: 'omit',
-    headers: { 'Content-Type': 'application/json', 'X-Lab-Work': '4', Authorization: 'Bearer ' + auth },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Lab-Work': '4',
+      'X-Lab-Tab': tab,
+      Authorization: 'Bearer ' + auth,
+    },
     body: JSON.stringify(data),
   })
 async function json(path: string, data: unknown) {

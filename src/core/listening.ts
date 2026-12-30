@@ -1,7 +1,8 @@
 import { basename } from 'node:path'
 import { listeningContracts } from '../contracts/listening'
 import { stop } from '../contracts/errors'
-import { audioFile, type MediaSession } from '../devices/media'
+import { audioFile } from '../shared/audio-file'
+import type { MediaSession } from '../devices/media'
 import {
   audioSegments,
   audioSource,

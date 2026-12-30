@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { createServer as pipe, connect } from 'node:net'
-import { readFileSync, mkdirSync, realpathSync } from 'node:fs'
+import { readFileSync, mkdirSync, realpathSync, writeFileSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
@@ -57,6 +57,16 @@ async function start() {
   const base = resolve(process.env.ARTIFACTS_LAB_WORK_HOME || join(homedir(), '.artifacts-lab-work'))
   mkdirSync(base, { recursive: true, mode: 0o700 })
   const root = realpathSync(base)
+  const legacy = process.env.LOCALAPPDATA && resolve(process.env.LOCALAPPDATA, 'Artifacts Lab')
+  if (legacy && (root + '\\').toLowerCase().startsWith((legacy + '\\').toLowerCase()))
+    throw Error('Choose a Work data folder outside Desktop.')
+  for (const directory of [join(root, 'Profiles'), join(root, 'Profiles', 'Work')]) {
+    if (
+      existsSync(directory) &&
+      realpathSync.native(directory).toLowerCase() !== directory.toLowerCase()
+    )
+      throw Error('Work data folders must not be directory links.')
+  }
   const name = createHash('sha256')
     .update(process.platform === 'win32' ? root.toLowerCase() : root)
     .digest('hex')
@@ -96,7 +106,7 @@ async function start() {
     }
     throw Error('Workspace is starting. Retry shortly.')
   }
-  const sessions = new Map<string, { until: number; key: string }>(),
+  const sessions = new Map<string, { until: number; tabs: Map<string, string> }>(),
     challenges = new Map<string, { until: number; code: string; approved: boolean }>()
   const streams = new Set<{ owner: string; send: (s: string) => void; end: () => void }>()
   function emit(event: unknown, owner?: string) {
@@ -105,9 +115,13 @@ async function start() {
   }
   const app = await platform(root, emit)
   const revoke = (id: string) => {
+    const session = sessions.get(id)
     sessions.delete(id)
-    for (const s of streams) if (s.owner === id) s.end()
-    app.disconnect(id)
+    if (session)
+      for (const owner of session.tabs.values()) {
+        for (const s of streams) if (s.owner === owner) s.end()
+        app.disconnect(owner)
+      }
   }
   const heartbeat = setInterval(() => {
     for (const [id, s] of sessions) if (s.until <= Date.now()) revoke(id)
@@ -186,14 +200,20 @@ async function start() {
           if (!c.approved) return send(200, {})
           challenges.delete(data.id)
           const key = token()
-          sessions.set(key, { until: Date.now() + 8 * 3600000, key: token() })
+          sessions.set(key, { until: Date.now() + 8 * 3600000, tabs: new Map() })
           return send(200, { key })
         }
         const auth = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1] || ''
         const session = sessions.get(auth)
         if (!session || session.until <= Date.now())
           return send(401, { error: 'Pair this browser with the Work terminal.' })
-        const owner = session.key
+        const tab = String(req.headers['x-lab-tab'] || '')
+        if (!/^[a-f0-9-]{36}$/.test(tab)) return send(403, { error: 'Missing tab identity' })
+        if (!session.tabs.has(tab)) {
+          if (session.tabs.size >= 64) return send(429, { error: 'Close unused tabs first.' })
+          session.tabs.set(tab, token())
+        }
+        const owner = session.tabs.get(tab)!
         if (path === '/logout') {
           revoke(auth)
           return send(200, {})
@@ -211,7 +231,13 @@ async function start() {
             end: () => res.end(),
           }
           streams.add(s)
-          res.once('close', () => streams.delete(s))
+          res.once('close', () => {
+            streams.delete(s)
+            if (!Array.from(streams).some((x) => x.owner === owner)) {
+              session.tabs.delete(tab)
+              app.disconnect(owner)
+            }
+          })
           return
         }
         if (path !== '/call' || typeof data.key !== 'string') return send(404, {})
@@ -224,13 +250,30 @@ async function start() {
     },
   )
   server.maxConnections = 120
-  await new Promise<void>((ok, fail) => {
-    server.once('error', fail)
-    server.listen(requested, '127.0.0.1', () => ok())
-  })
+  const portPath = join(root, 'work-port')
+  let previous = 0
+  try {
+    const n = Number(readFileSync(portPath, 'utf8'))
+    if (Number.isInteger(n) && n >= 1024 && n <= 65535) previous = n
+  } catch {}
+  const listen = (n: number) =>
+    new Promise<void>((ok, fail) => {
+      server.once('error', fail)
+      server.listen(n, '127.0.0.1', () => {
+        server.off('error', fail)
+        ok()
+      })
+    })
+  try {
+    await listen(requested || previous)
+  } catch (e: any) {
+    if (requested || !previous || !['EADDRINUSE', 'EACCES'].includes(e.code)) throw e
+    await listen(0)
+  }
   const addr = server.address()
   if (!addr || typeof addr === 'string') throw Error('No loopback port available')
   port = addr.port
+  writeFileSync(portPath, String(port), { mode: 0o600 })
   origin = 'http://127.0.0.1:' + port
   console.log(
     'Artifacts Lab Work ' +
@@ -241,6 +284,7 @@ async function start() {
   )
   const terminal = createInterface({ input: process.stdin, terminal: false })
   terminal.on('line', (line) => {
+    if (line.trim() === 'stop') return stop()
     if (line.trim() === 'revoke') {
       challenges.clear()
       for (const id of sessions.keys()) revoke(id)
@@ -265,6 +309,9 @@ async function start() {
     lock.close(() => process.exit(0))
     setTimeout(() => process.exit(0), 1000).unref()
   }
+  terminal.once('close', () => {
+    if (server.listening) stop()
+  })
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   browser(origin)

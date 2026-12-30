@@ -6,11 +6,42 @@ import { applicationSource } from '../scripts/source.mjs'
 const out = resolve('out/work'),
   web = out + '/public'
 mkdirSync(web, { recursive: true })
+process.env.LAB_BUILD_WORK = '1'
+await build({
+  entryPoints: ['scripts/reference.ts'],
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  bundle: true,
+  packages: 'external',
+  outfile: 'work/node_modules/.lab-reference.mjs',
+})
+await import('./node_modules/.lab-reference.mjs')
 const graph = {}
+const dev = JSON.parse(readFileSync('work/package.json', 'utf8'))
+
 async function bundle(name, entry, server = false, options = {}) {
   const result = await build({
     entryPoints: [entry],
     bundle: true,
+    nodePaths: [resolve('work/node_modules')],
+    ...options,
+    plugins: [
+      ...(options.plugins || []),
+      {
+        name: 'work-dependencies',
+        setup(b) {
+          b.onResolve({ filter: /^[a-z@]/ }, (a) => {
+            if (!a.importer || a.pluginData?.resolved || a.importer.includes('node_modules')) return
+            return b.resolve(a.path, {
+              kind: a.kind,
+              resolveDir: resolve('work'),
+              pluginData: { resolved: true },
+            })
+          })
+        },
+      },
+    ],
     format: server ? 'cjs' : 'iife',
     platform: server ? 'node' : 'browser',
     target: server ? 'node24' : 'chrome130',
@@ -20,7 +51,6 @@ async function bundle(name, entry, server = false, options = {}) {
     legalComments: 'eof',
     metafile: true,
     define: { 'process.env.NODE_ENV': '"production"' },
-    ...options,
   })
   graph[name] = Object.keys(result.metafile.inputs)
 }
@@ -35,7 +65,10 @@ const adapter = {
     )
   },
 }
-await bundle('host.cjs', 'work/server.ts', true, { plugins: [adapter] })
+await bundle('host.cjs', 'work/server.ts', true, {
+  plugins: [adapter],
+  banner: { js: '#!/usr/bin/env node' },
+})
 await bundle('shell.js', 'work/browser.ts')
 await bundle('runtime.js', 'src/sdk/runtime.tsx')
 await bundle('channel.js', 'work/channel.ts')
@@ -59,9 +92,13 @@ writeFileSync(out + '/examples.json', JSON.stringify(examples))
 writeFileSync('out/work-inputs.json', JSON.stringify(graph, null, 2))
 for (const path of Object.values(graph).flat())
   if (
-    /(?:src\/desktop\/|node_modules\/(?:electron|koffi|@microsoft\/copilot-sdk)\/|pc-process\.ts)/.test(
+    /(?:src\/(?:desktop|devices)\/|node_modules\/(?:electron|koffi|@microsoft\/copilot-sdk)\/|pc-process\.ts)/.test(
       path,
     )
   )
     throw Error('Desktop input ' + path)
+copyFileSync('models/potion8.q8', out + '/potion8.q8')
+copyFileSync('models/NOTICE.md', out + '/MODEL.md')
+const { packageWork } = await import('./package.mjs')
+packageWork(out, graph, dev.version)
 console.log('Built Work in', out)

@@ -58,21 +58,24 @@ writeFileSync(
     declaration(),
 )
 writeFileSync('dist/catalog.json', JSON.stringify(registry, null, 2))
+const modules = process.env.LAB_BUILD_WORK === '1' ? 'work/node_modules' : 'node_modules'
 const files: Record<string, string> = {}
 function standard(name: string) {
   const key = '/lib.' + name + '.d.ts'
   if (files[key]) return
-  const text = (files[key] = readFileSync('node_modules/typescript/lib' + key, 'utf8'))
+  const text = (files[key] = readFileSync(modules + '/typescript/lib' + key, 'utf8'))
   for (const match of text.matchAll(/<reference lib="([a-z0-9.]+)"/gi)) standard(match[1].toLowerCase())
 }
 for (const name of ['es2023', 'dom', 'dom.iterable', 'dom.asynciterable']) standard(name)
-files['/react.d.ts'] = readFileSync('node_modules/@types/react/index.d.ts', 'utf8')
-files['/global.d.ts'] = readFileSync('node_modules/@types/react/global.d.ts', 'utf8')
-files['/css.d.ts'] = readFileSync('node_modules/csstype/index.d.ts', 'utf8')
+files['/react.d.ts'] = readFileSync(modules + '/@types/react/index.d.ts', 'utf8')
+files['/global.d.ts'] = readFileSync(modules + '/@types/react/global.d.ts', 'utf8')
+files['/css.d.ts'] = readFileSync(modules + '/csstype/index.d.ts', 'utf8')
 files['/lab.d.ts'] = readFileSync('dist/lab.d.ts', 'utf8')
 writeFileSync('dist/type-libs.json', JSON.stringify(files))
 await build({
   entryPoints: ['src/core/semantic-worker.ts'],
+  nodePaths: [modules],
+  alias: { typescript: './' + modules + '/typescript' },
   bundle: true,
   format: 'cjs',
   platform: 'node',
