@@ -1,6 +1,6 @@
-# Artifacts Lab 4.0.0 release candidate
+# Artifacts Lab 4.0.0 release guide
 
-**Not yet released.** Desktop starts in Personal. Work runs in an existing browser. SDK 2 packages move between editions subject to capability checks. Personal applications, permissions and native hooks remain in the original Desktop library. Work uses a new root. [Review migration steps](work.md) before updating. An npm upgrade to 4 changes what the command starts. Use `npx artifacts-lab@3` only for the historical native launcher.
+Check the [release channel](https://github.com/ThomasRohde/artifacts-lab/releases) and your configured registry for availability. Desktop starts in Personal. Work runs in an existing browser. SDK 2 packages move between editions subject to capability checks. Personal applications, permissions and native hooks remain in the original Desktop library. Work uses a new root. [Review migration steps](work.md) before updating. An npm upgrade to 4 changes what the command starts. Use `npx artifacts-lab@3` only for the historical native launcher.
 
 ## Reproduce the candidate
 
