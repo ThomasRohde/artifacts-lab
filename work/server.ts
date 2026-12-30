@@ -1,3 +1,4 @@
+import { checkProfilePaths } from '../src/core/launch'
 import { createServer } from 'node:http'
 import { createServer as pipe, connect } from 'node:net'
 import { readFileSync, mkdirSync, realpathSync, writeFileSync, existsSync } from 'node:fs'
@@ -57,7 +58,7 @@ async function start() {
       'subscribe',
       'gateway',
       'mcp',
-    ].includes(opts[0])
+    ].includes(opts[0] === '--client' ? opts[2] : opts[0])
   ) {
     const base = resolve(process.env.ARTIFACTS_LAB_WORK_HOME || join(homedir(), '.artifacts-lab-work'))
     return require(join(__dirname, 'lab-work-client.cjs')).main(
@@ -86,6 +87,7 @@ async function start() {
     )
       throw Error('Work data folders must not be directory links.')
   }
+  checkProfilePaths(root, 'Work')
   const name = createHash('sha256')
     .update(process.platform === 'win32' ? root.toLowerCase() : root)
     .digest('hex')
@@ -132,7 +134,7 @@ async function start() {
     const line = JSON.stringify(event) + '\n'
     for (const s of streams) if (!owner || s.owner === owner) s.send(line)
   }
-  const app = await platform(root, emit)
+  const app = await platform(root, emit, () => Array.from(streams)[0]?.owner)
   const revoke = (id: string) => {
     const session = sessions.get(id)
     sessions.delete(id)
@@ -163,6 +165,7 @@ async function start() {
         res.end(JSON.stringify(data))
       }
       const guest = path === '/frame'
+      const guide = path === '/guide'
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('Referrer-Policy', 'no-referrer')
       res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -172,7 +175,9 @@ async function start() {
       )
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; " +
+        "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src data: blob:; media-src data: blob: " +
+          (guide ? "'self'" : '') +
+          '; font-src data:; ' +
           (guest
             ? "sandbox allow-scripts; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; connect-src 'none'"
             : "script-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; frame-ancestors 'none'"),
@@ -182,6 +187,14 @@ async function start() {
           return send(403, { error: 'Invalid host' })
         if (++budget > 320) return send(429, { error: 'Too many requests' })
         if (req.method === 'GET') {
+          if (guide) {
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            return res.end(shell.replaceAll('/shell.', '/guide.'))
+          }
+          if (/^\/(0|5|9)\.ogg$/.test(path)) {
+            res.setHeader('Content-Type', 'audio/ogg')
+            return res.end(readFileSync(join(__dirname, 'public', path.slice(1))))
+          }
           if (path === '/' || /^\/app\/[a-f0-9-]{36}$/.test(path) || guest) {
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             return res.end(guest ? frame : shell)
@@ -193,6 +206,8 @@ async function start() {
               '/channel.js',
               '/runtime.js',
               '/design.css',
+              '/guide.js',
+              '/guide.css',
               '/shell.js',
               '/shell.css',
             ].includes(path)

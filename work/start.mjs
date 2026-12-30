@@ -47,6 +47,7 @@ for (const dir of [
   'work',
   'src',
   'models',
+  'guide',
   'scripts/reference.ts',
   'scripts/source.mjs',
   'apps',

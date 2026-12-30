@@ -325,11 +325,9 @@ function App() {
                 <span>W</span>Work
               </span>
             ) : (
-              <button className="profile" onClick={() => pop('profile')}>
-                <span aria-hidden="true">{profile[0]}</span>
-                {profile}
-                <ChevronDown size={14} />
-              </button>
+              <span className="profile" title="Artifacts Lab Desktop">
+                <span aria-hidden="true">P</span>Personal
+              </span>
             )}
           </header>
           {page === 'Studio' && p ? (

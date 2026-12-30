@@ -4,7 +4,7 @@ import type { RuntimeTask, Credential, CredentialChange } from './credentials'
 import type { Flow, Execution, Recipe, Control } from './workflow'
 import type { Source, Manifest, JobPlan } from './project'
 import type { Provider, Agent, AgentSettings, Attachment, KeyRecord, Billing } from './agent'
-import type { Policy, Profile, Switch } from './profile'
+import type { Policy, Switch } from './profile'
 
 export type Media = { name: string; mime: string; hash: string }
 export type Selection = { path: string; tag: string; text: string }
@@ -315,7 +315,6 @@ export type ActionMap = {
   snapshot: [null, Snapshot]
   studio: [{ id: string; limit: number }, StudioData]
   refresh: [null, void]
-  profile: [Profile, void]
   settings: [Partial<Settings>, void]
   policy: [{ key: Switch; enabled: boolean }, void]
   retention: [Retention, void]
@@ -398,7 +397,19 @@ export type ActionMap = {
   labUpdate: ['check' | 'download' | 'install' | 'update' | 'notes', void]
   quit: [null, void]
 }
+export type LegacyRow = {
+  id: string
+  hash: string
+  name: string
+  build: string
+  issue: string
+  convert?: boolean
+}
 export type Shell = {
+  legacy?: {
+    review: () => Promise<LegacyRow[]>
+    import: (source: { id: string; hash: string }) => Promise<string>
+  }
   call: <K extends keyof ActionMap>(key: K, value: ActionMap[K][0]) => Promise<ActionMap[K][1]>
   on: (handler: (event: ShellEvent) => void) => () => void
 }

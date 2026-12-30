@@ -1,5 +1,7 @@
 import { chromium } from 'playwright'
-import { randomBytes } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { deflateSync } from 'node:zlib'
+import { randomUUID, randomBytes } from 'node:crypto'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -54,10 +56,35 @@ if (gateway) {
     }),
   )
 }
+const local = join(root, 'old')
+const legacy = join(local, 'Artifacts Lab', 'Profiles', 'Work', 'library.sqlite')
+const migrate = process.argv.includes('--migration')
+const sample = JSON.parse(readFileSync('examples/v2/Daybreak.artifact.json', 'utf8'))
+const project = randomUUID()
+if (migrate) {
+  mkdirSync(join(legacy, '..'), { recursive: true })
+  const db = new DatabaseSync(legacy)
+  db.exec(
+    'CREATE TABLE records(kind TEXT,id TEXT,at INTEGER,value TEXT);CREATE TABLE blobs(kind TEXT,hash TEXT,payload BLOB);',
+  )
+  db.prepare("INSERT INTO records VALUES('project',?,0,?)").run(
+    project,
+    JSON.stringify({
+      installed: { hash: sample.hash },
+      goal: 'PRIVATE DO NOT COPY',
+      permissions: ['unsafe'],
+    }),
+  )
+  db.prepare("INSERT INTO blobs VALUES('bundle',?,?)").run(
+    sample.hash,
+    deflateSync(JSON.stringify({ ...sample, js: "throw Error('Legacy code must never run')" })),
+  )
+  db.close()
+}
 const start = performance.now()
 const host = spawn(process.execPath, [resolve('out/work/host.cjs'), '--no-open'], {
   cwd: root,
-  env: { ...process.env, ...scoped, ARTIFACTS_LAB_WORK_HOME: root },
+  env: { ...process.env, ...scoped, LOCALAPPDATA: local, ARTIFACTS_LAB_WORK_HOME: root },
   windowsHide: true,
 })
 host.stderr.on('data', (d) => console.log('server', String(d).slice(-600)))
@@ -90,6 +117,72 @@ try {
   host.stdin.write((await p.locator('.workPair strong').textContent()).replaceAll(' ', '') + '\n')
   await p.locator('.gw-examples').waitFor({ timeout: 8000 })
   await shot(p, 'library')
+  if (process.argv.includes('--guide')) {
+    const next = p.waitForEvent('popup', { timeout: 5000 })
+    await p.keyboard.press('F1')
+    const guide = await next
+    await guide.getByRole('button',{name:'Save lesson'}).click({ timeout: 4000 })
+    for (const text of ['Create an app', 'Search a document', 'Connect Developer Pulse']) {
+      await guide.locator('.courseList button').filter({ hasText: text }).first().click()
+      await guide.locator('audio').evaluate(async (a) => {
+        a.muted = true
+        await a.play()
+      })
+      await guide.waitForFunction(() => document.querySelector('audio').currentTime > 0.5, null, {
+        timeout: 3500,
+      })
+    }
+    await shot(guide, 'guide')
+    await guide.close()
+    console.log('Work guide · F1 and all three local audio tracks advanced while muted')
+  }
+  if (migrate) {
+    const old = readFileSync(legacy)
+    await p.getByRole('button', { name: 'Settings', exact: true }).click()
+    await p.getByText('Review old library').click()
+    await p.getByText('Import draft').waitFor({ timeout: 4000 })
+    await p
+      .getByText('Import draft')
+      .evaluate((el) => el.closest('section').scrollIntoView({ block: 'center' }))
+    await shot(p, 'migration')
+    await p.getByText('Import draft').click()
+    await p.waitForURL(/#Studio\//, { timeout: 16000 })
+    await p.frameLocator('iframe').locator('h1').first().waitFor({ timeout: 8000 })
+    await shot(p, 'studio')
+    await p.getByRole('button', { name: 'Select', exact: true }).click()
+    await p.frameLocator('iframe').locator('html[data-lab-pick]').waitFor({ timeout: 3500 })
+    await p.frameLocator('iframe').locator('h1').first().click()
+    await p.waitForFunction(
+      () => document.activeElement?.getAttribute('aria-label') === 'Studio prompt',
+      null,
+      { timeout: 3500 },
+    )
+    await shot(p, 'selection')
+    const state = await p.evaluate(() => window.desktop.call('snapshot', null))
+    assert.ok(!JSON.stringify(state).includes('PRIVATE DO NOT COPY'))
+    assert.equal(state.projects.length, 1)
+    assert.equal(state.projects[0].draftHash, sample.hash)
+    assert.equal(state.projects[0].installed, undefined)
+    assert.notEqual(state.projects[0].id, project)
+    assert.deepEqual(old, readFileSync(legacy))
+    assert.deepEqual(
+      JSON.parse(
+        readFileSync(
+          join(root, 'Profiles', 'Work', 'Recovery', 'Legacy-Work-' + sample.hash + '.artifact.json'),
+          'utf8',
+        ),
+      ),
+      sample,
+    )
+    assert.equal(
+      await p.evaluate((v) => window.desktop.legacy.import(v), { id: project, hash: sample.hash }),
+      state.projects[0].id,
+    )
+    console.log(
+      'Work migration preview, backup, recompile, verification, repeat and original unchanged passed',
+    )
+    await p.getByRole('button', { name: 'Library', exact: true }).first().click()
+  }
   await p.locator('.gw-examples').click()
   const pulse = p.locator('.gw-example').filter({ hasText: 'Developer Pulse' }).first()
   await shot(p, 'examples')

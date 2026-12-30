@@ -12,7 +12,6 @@ import { nativeAction } from './native'
 import { app, BrowserWindow, clipboard, dialog, nativeTheme, shell, ipcMain } from 'electron'
 import { existsSync, readFileSync, writeFileSync, statSync, unlinkSync } from 'node:fs'
 import { join, dirname } from 'node:path'
-import { spawn } from 'node:child_process'
 import { z } from 'zod'
 import { Registry } from '../core/registry'
 import { Connectors } from '../core/connectors'
@@ -549,26 +548,6 @@ export class Lab {
     void host.loadURL(this.fileUrl)
     if (!this.agents.agents.size) void this.discover()
   }
-  private async profile(profile: 'Personal' | 'Work') {
-    if (profile === this.policy.profile) return
-    z.enum(['Personal', 'Work']).parse(profile)
-    this.studio.pauseAll()
-    const args = [...(app.isPackaged ? [] : [app.getAppPath()]), ...hostArgs(profile, this.npm)]
-    const proc = spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: false })
-    proc.on('spawn', () => {
-      if (
-        !this.closing &&
-        this.db.activity.recover(undefined, { source: 'host' }, 'Profile could not open')
-      )
-        this.changed()
-    })
-    proc.on('error', () => {
-      this.db.log('error', 'Profile could not open')
-      this.changed()
-    })
-    proc.unref()
-    this.host?.hide()
-  }
   private bundledExample(name: ExampleName) {
     requireOption(this.policy, 'localPackages')
     const examples = JSON.parse(readFileSync(join(this.dist, 'examples.json'), 'utf8'))
@@ -817,7 +796,6 @@ export class Lab {
     refresh: async () => {
       await this.discover()
     },
-    profile: (profile) => this.profile(profile),
     policy: async (raw) => {
       const { key, enabled } = z
         .object({ key: z.enum(switches), enabled: z.boolean() })

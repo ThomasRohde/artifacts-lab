@@ -22,10 +22,7 @@ import {
   Download,
   PencilLine,
   Archive,
-  SquareArrowOutUpRight,
   Plus,
-  UserRound,
-  BriefcaseBusiness,
   ArrowRightLeft,
   ZoomIn,
   ZoomOut,
@@ -496,7 +493,7 @@ function History({ p }: { p: Project }) {
   )
 }
 function SourceEditor({ p, hash, proposal = false }: { p: Project; hash?: string; proposal?: boolean }) {
-  const { pop, toast } = useLab()
+  const { pop, toast, s } = useLab()
   const [files, edit] = useState<string[]>(),
     [native, rename] = useState<string[]>([]),
     [creating, add] = useState(false),
@@ -588,10 +585,16 @@ function SourceEditor({ p, hash, proposal = false }: { p: Project; hash?: string
             </button>
           )}
           <div className="grow" />
-          <button className="secondary" disabled={!p.draftHash} onClick={() => call('openFolder', p.id)}>
-            <Folder />
-            Draft folder
-          </button>
+          {s.build !== 'Work' && (
+            <button
+              className="secondary"
+              disabled={!p.draftHash}
+              onClick={() => call('openFolder', p.id)}
+            >
+              <Folder />
+              Draft folder
+            </button>
+          )}
         </div>
         {files && creating && (
           <div className="line">
@@ -741,42 +744,6 @@ export function Dialogs() {
   const { name, id, version, media, before } = panel
   const p = s.projects.find((x) => x.id === id && !x.archived)
   if (name === 'examples') return <ExampleShelf />
-  if (name === 'profile')
-    return (
-      <Modal title="Choose profile">
-        <section className="form">
-          <p>
-            Switching pauses queued work in this profile. Active requests finish here. Running apps and
-            jobs stay with their original profile.
-          </p>
-          {(['Personal', 'Work'] as const).map((x) => (
-            <button
-              key={x}
-              aria-label={'Open ' + x + ' profile'}
-              className={'profileChoice ' + (s.policy.profile === x ? 'selected' : 'secondary')}
-              onClick={() => {
-                pop()
-                void call('profile', x)
-              }}
-            >
-              {x === 'Work' ? <BriefcaseBusiness /> : <UserRound />}
-              <div className="grow">
-                <b>{x}</b>
-                <small>
-                  {x === 'Work'
-                    ? 'Policy-controlled connections and separate data'
-                    : 'Your local library, agent accounts and keys'}
-                </small>
-              </div>
-              {x === s.policy.profile ? <Check /> : <SquareArrowOutUpRight />}
-            </button>
-          ))}
-          <button className="link" onClick={() => go('Settings')}>
-            Profile settings
-          </button>
-        </section>
-      </Modal>
-    )
   if (name === 'approval') {
     const a = s.approvals.find((x) => x.preview) || s.approvals.find((x) => !x.job) || s.approvals[0]
     return (

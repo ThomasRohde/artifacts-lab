@@ -71,6 +71,8 @@ await bundle('host.cjs', 'work/server.ts', true, {
 })
 await bundle('gateway-reader.cjs', 'src/gateway/read-worker.ts', true)
 await bundle('shell.js', 'work/browser.ts')
+await bundle('guide.js', 'guide/work.jsx')
+for (const id of [0, 5, 9]) copyFileSync('guide/' + id + '.ogg', web + '/' + id + '.ogg')
 await bundle('runtime.js', 'src/sdk/runtime.tsx')
 await bundle('channel.js', 'work/channel.ts')
 for (const name of ['pdf', 'pdf.worker'])

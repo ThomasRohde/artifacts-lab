@@ -13,6 +13,11 @@ export const allowed = [
   'public/shell.js',
   'public/shell.css',
   'public/channel.js',
+  'public/guide.js',
+  'public/guide.css',
+  'public/0.ogg',
+  'public/5.ogg',
+  'public/9.ogg',
   'public/runtime.js',
   'examples.json',
   'type-libs.json',
@@ -118,7 +123,13 @@ export function packageWork(out, graph, version) {
       .replaceAll('\\', '/')
     if (!allowed.includes(file) || !path.isFile()) throw Error('Unexpected Work output ' + file)
     const bytes = readFileSync(join(out, file))
-    if (file !== 'potion8.q8' && (bytes.includes(0) || bytes.toString().startsWith('MZ')))
+    if (file.endsWith('.ogg')) {
+      if (
+        !bytes.equals(readFileSync('guide/' + file.slice(7))) ||
+        bytes.subarray(0, 4).toString() !== 'OggS'
+      )
+        throw Error('Unexpected narration asset')
+    } else if (file !== 'potion8.q8' && (bytes.includes(0) || bytes.toString().startsWith('MZ')))
       throw Error('Unexpected binary ' + file)
     files[file] = { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
   }

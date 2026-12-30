@@ -78,11 +78,62 @@ function dispose() {
   port.close()
   void rpc('closeView', id).catch(() => {})
 }
-async function show(app: string, target: string, reset = false) {
+const checking = new Map<string, () => void>()
+function check(data: any) {
+  const frame = document.createElement('iframe')
+  const { port1: port, port2 } = new MessageChannel()
+  const id = data.id
+  frame.setAttribute('sandbox', 'allow-scripts')
+  frame.className = 'workCheck'
+  frame.inert = true
+  frame.title = 'Isolated preview check'
+  let active = true
+  const stop = () => {
+    active = false
+    checking.delete(id)
+    frame.remove()
+    port.close()
+    clearTimeout(timer)
+  }
+  const finish = (error: string) => {
+    if (active) {
+      stop()
+      void rpc('checked', { id, error: error.slice(0, 800) }).catch(() => {})
+    }
+  }
+  const timer = setTimeout(() => finish('Browser check timed out.'), 8500)
+  checking.set(id, stop)
+  port.onmessage = async ({ data: d }) => {
+    if (!active) return
+    if (typeof d?.problem === 'string') return finish(d.problem || 'Error')
+    if (Array.isArray(d?.missing))
+      return finish(
+        d.missing
+          .slice(0, 12)
+          .map((v: unknown) => String(v).slice(0, 130))
+          .join(', '),
+      )
+    if (!Array.isArray(d?.args)) return
+    try {
+      const result = await rpc('guest', { id, method: d.method, args: d.args })
+      if (d.method === 'invoke') port.postMessage({ key: d.args[2], result })
+    } catch {
+      finish('Preview operation failed.')
+    }
+  }
+  frame.onload = () => {
+    frame.onload = () => finish('Check navigated away.')
+    frame.contentWindow!.postMessage('lab:start', '*', [port2])
+    port.postMessage({ ...data, start: true })
+  }
+  frame.src = '/frame'
+  document.body.append(frame)
+}
+async function show(app: string, target: string, reset = false, clear = false) {
   if (!reset && scene?.app === app && scene.target === target) return scene
   dispose()
   const serial = seq
-  const { id, ...bundle } = await rpc('openView', { app, target })
+  const { id, ...bundle } = await rpc('openView', { app, target, reset: clear })
   if (serial !== seq) {
     void rpc('closeView', id)
     return
@@ -107,7 +158,28 @@ async function show(app: string, target: string, reset = false) {
     emit({ kind: 'preview', appId: app, state: 'ready' })
   }
   port.onmessage = async ({ data }) => {
-    if (scene !== active || !Array.isArray(data?.args) || data.args.length > 5) return
+    if (scene !== active || !data) return
+    if (target === 'preview' && typeof data.problem === 'string') {
+      emit({ kind: 'preview', appId: app, state: data.problem.slice(0, 800) })
+      return
+    }
+    if (target === 'preview' && 'selection' in Object(data)) {
+      const s = data.selection
+      if (
+        s === null ||
+        (typeof s?.path === 'string' && typeof s?.tag === 'string' && typeof s?.text === 'string')
+      ) {
+        emit({
+          kind: 'selection',
+          appId: app,
+          value: s
+            ? { tag: s.tag.slice(0, 30), path: s.path.slice(0, 350), text: s.text.slice(0, 200) }
+            : null,
+        })
+      }
+      return
+    }
+    if (!Array.isArray(data?.args) || data.args.length > 5) return
     const { method, args } = data
     try {
       const result = await rpc('guest', {
@@ -147,7 +219,12 @@ const bridge = {
     listeners.add(fn)
     return () => listeners.delete(fn)
   },
+  legacy: { review: () => rpc('legacyReview'), import: (value: unknown) => rpc('legacyImport', value) },
   async call(key: string, v: any) {
+    if (key === 'guide') {
+      window.open('/guide', '_blank')
+      return
+    }
     if (key === 'launch') {
       const url = '/app/' + encodeURIComponent(v)
       window.open(url, '_blank')
@@ -162,7 +239,7 @@ const bridge = {
         if (scene) scene.frame.hidden = true
         return
       }
-      const view = await show(v.id, 'preview', v.restart)
+      const view = await show(v.id, 'preview', v.restart, v.reset)
       if (!view || view !== scene) return
       const { x, y, width, height } = v.bounds
       Object.assign(view.frame.style, {
@@ -171,9 +248,16 @@ const bridge = {
         width: width + 'px',
         height: height + 'px',
       })
+      view.port.postMessage({ pick: !!v.select })
       view.frame.hidden = false
       return
     }
+    if (
+      key === 'remove' &&
+      v.erase &&
+      !confirm('Permanently delete this Work app, its data, source versions and conversations?')
+    )
+      throw Error('Deletion cancelled.')
     if (key === 'importApp') return upload()
     if (key === 'exportApp') {
       const file = await rpc(key, v),
@@ -254,6 +338,25 @@ async function subscribe() {
         for (const line of lines) {
           if (!line) continue
           const e = JSON.parse(line)
+          if (e.kind === 'check') {
+            check(e)
+            continue
+          }
+          if (e.kind === 'checkClosed') {
+            checking.get(e.id)?.()
+            continue
+          }
+          if (e.kind === 'theme') {
+            scene?.port.postMessage({
+              theme:
+                e.theme === 'System'
+                  ? matchMedia('(prefers-color-scheme: dark)').matches
+                    ? 'dark'
+                    : 'light'
+                  : e.theme.toLowerCase(),
+            })
+            continue
+          }
           if (e.kind === 'workReview' || e.kind === 'dismissReview') {
             review(e)
             continue
@@ -267,6 +370,11 @@ async function subscribe() {
             )
             continue
           }
+          if (e.kind === 'closed' && scene?.id === e.id) {
+            dispose()
+            location.replace('/')
+            return
+          }
           if (e.kind === 'guest') {
             if (scene && scene.id === e.id) scene.port.postMessage(e)
           } else if (e.kind === 'replace') {
@@ -275,6 +383,7 @@ async function subscribe() {
         }
       }
     } catch {}
+    for (const cancel of checking.values()) cancel()
     for (const dlg of reviews.values()) dlg.remove()
     reviews.clear()
     retry = true

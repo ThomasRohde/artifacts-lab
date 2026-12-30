@@ -53,6 +53,11 @@ for (const key of [
 for (const [name, b] of files) {
   if (name !== 'SBOM.json')
     assert.equal(createHash('sha256').update(b).digest('hex'), sbom.files[name]?.sha256)
+  if (/^public\/[059]\.ogg$/.test(name)) {
+    assert.equal(b.subarray(0, 4).toString(), 'OggS')
+    assert.ok(b.equals(readFileSync('guide/' + name.slice(7))))
+    continue
+  }
   if (name === 'potion8.q8') {
     assert.ok(b.equals(readFileSync('models/potion8.q8')))
     continue

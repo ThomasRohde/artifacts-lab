@@ -158,6 +158,21 @@ export class WorkGateway extends PipeSessions {
   refresh(_r: Registration) {
     this.write()
   }
+  async forget(id: string, erase: boolean) {
+    for (const client of [...this.router.clients.values()]) {
+      if (!client.grants.some((g) => g.app === id) && client.consumer !== id) continue
+      if (client.type === 'repository') {
+        try {
+          await this.links.remove(client)
+        } catch {
+          this.revoke(client.id)
+        }
+      } else if (client.consumer === id || client.grants.every((g) => g.app === id))
+        this.revoke(client.id)
+    }
+    this.router.forget(id, erase)
+    if (this.server.listening) this.write()
+  }
   revoke(id: string) {
     this.router.revoke(id)
     this.keys.delete(id)

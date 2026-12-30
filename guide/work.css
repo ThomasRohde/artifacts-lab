@@ -1,0 +1,109 @@
+html,
+body,
+#app {
+  height: auto;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+}
+.workCourse {
+  max-width: 1080px;
+  padding: 20px;
+  margin: auto;
+}
+.workCourse .courseGrid {
+  display: grid;
+  grid-template-columns: 215px minmax(0, 1fr);
+  gap: 38px;
+  padding: 25px 0;
+}
+.workCourse .courseBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.workCourse a {
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+.workCourse article {
+  display: block;
+  color: var(--ink);
+  padding: 0;
+  margin: 0;
+}
+.workCourse h1 {
+  font-size: 26px;
+  letter-spacing: -0.03em;
+}
+.workCourse h2 {
+  margin: 18px 0 10px;
+  font-size: 16px;
+}
+.workCourse h2:first-child {
+  margin-top: 0;
+}
+.workCourse article > p,
+.workCourse details p,
+.workCourse .courseList p {
+  color: var(--muted);
+  margin: 8px 0;
+  font-size: 14px;
+}
+.workCourse .courseList button,
+.workCourse .courseBar button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.workCourse .courseList button {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.workCourse button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.workFilm {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  aspect-ratio: 16/9;
+  background: var(--tint);
+  margin-top: 18px;
+  color: var(--ink);
+}
+.workCourse audio {
+  width: 100%;
+  margin: 12px 0;
+}
+.workCourse details {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.workCourse summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+@media (max-width: 740px) {
+  .workCourse .courseGrid {
+    display: block;
+  }
+  .courseList {
+    margin-bottom: 20px;
+  }
+  .workCourse {
+    padding: 12px;
+  }
+}

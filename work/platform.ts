@@ -1,3 +1,4 @@
+import { migration } from './migration'
 import { Reads } from '../src/gateway/reads'
 import { WorkGateway } from './gateway'
 import { readFileSync } from 'node:fs'
@@ -21,11 +22,13 @@ import { checkCompatibility } from '../src/shared/compatibility'
 
 type Emit = (event: unknown, session?: string) => void
 type View = { owner: string; abort: AbortController; ctx: Caller; last: number }
-export async function platform(root: string, emit: Emit) {
+export async function platform(root: string, emit: Emit, availableTab: () => string | undefined) {
   const config = process.env.ARTIFACTS_LAB_WORK_POLICY
   const document = config ? JSON.parse(readFileSync(config, 'utf8')) : undefined
   const approved = document?.agent
   if (approved) delete document.agent
+  const allowMigration = !config || document?.legacyImport === true
+  if (document) delete document.legacyImport
   const policy = policyFor(
     'Work',
     root,
@@ -64,6 +67,7 @@ export async function platform(root: string, emit: Emit) {
   const db = new Registry(policy),
     agents = new Gateway(join(policy.storage, 'Sessions'), policy)
   const mcp = new Connectors(db, agents)
+  const tests = new Map<string, (issue: string) => void>()
   const views = new Map<string, View>()
   let serial = 0,
     dirty = false
@@ -184,9 +188,52 @@ export async function platform(root: string, emit: Emit) {
     capture: async () => undefined,
     inventory: () =>
       broker.inventory().map(({ id, blocked, available }) => ({ id, blocked, available })),
-    check: async (_, bundle) => {
-      if (!bundle.js) throw Error('Compilation produced no JavaScript.')
-      return ['TypeScript and manifest validated']
+    check: async (appId, bundle) => {
+      const owner = availableTab()
+      if (!owner) throw Error('Open a paired browser tab to verify the app before saving.')
+      if (!bundle.js || tests.size >= 4) throw Error('Unable to start a preview check. Try again.')
+      const id = randomUUID(),
+        abort = new AbortController(),
+        { manifest } = bundle.source
+      const ctx: Caller = {
+        appId,
+        target: 'check',
+        hash: bundle.hash,
+        manifest,
+        signal: abort.signal,
+        windowId: ++serial,
+        focused: () => false,
+        delta: () => {},
+      }
+      views.set(id, { owner, ctx, abort, last: Date.now() })
+      await new Promise<void>((ok, fail) => {
+        const timer = setTimeout(() => finish('Preview timed out. Keep the paired browser open.'), 10000)
+        function finish(message: string) {
+          clearTimeout(timer)
+          tests.delete(id)
+          dispose(id)
+          emit({ kind: 'checkClosed', id }, owner)
+          if (message) fail(Error('Preview check failed · ' + message))
+          else ok()
+        }
+        tests.set(id, finish)
+        emit(
+          {
+            kind: 'check',
+            id,
+            js: bundle.js,
+            css: bundle.source.css,
+            env: { name: manifest.name, theme: theme(), preview: true, version: 0 },
+            test: { checks: manifest.checks, interactions: manifest.interactions },
+          },
+          owner,
+        )
+      })
+      return [
+        'React mounted',
+        ...manifest.checks.map((q) => 'Found ' + q),
+        ...(manifest.interactions || []).map((x) => (x.click || x.fill) + ' → ' + x.expect),
+      ]
     },
     refresh: async (id) => {
       invalidate(id, 'preview')
@@ -207,6 +254,7 @@ export async function platform(root: string, emit: Emit) {
     const v = views.get(id)
     views.delete(id)
     v?.abort.abort()
+    tests.get(id)?.('Browser disconnected.')
   }
   function disconnect(owner: string) {
     for (const [id, v] of views) if (v.owner === owner) dispose(id)
@@ -224,9 +272,11 @@ export async function platform(root: string, emit: Emit) {
     checkCompatibility(man, broker.inventory())
     if (p.installed && p.installed.manifest.dataVersion !== man.dataVersion)
       throw Error('Changing the storage format requires a separate data migration.')
+    const previous = router.services.get(id)?.fingerprint
     db.release(id, hash, version, false)
     invalidate(id)
     router.sync()
+    if (previous && router.services.get(id)?.fingerprint !== previous) await gateway.forget(id, false)
     broker.reconcile(id)
     broker.reconcileSharing(id)
     changed()
@@ -251,6 +301,7 @@ export async function platform(root: string, emit: Emit) {
     const p = db.require('project', appId),
       hash = target === 'installed' ? p.installed?.hash : p.draftHash
     if (!hash || p.archived) throw Error('This app has no available build.')
+    if (target === 'preview') db.ensurePreview(appId)
     const b = db.bundle(hash)
     if (!b.js || b.source.manifest.sdkVersion !== 2) throw Error('Build this source in Studio.')
     const id = randomUUID(),
@@ -277,9 +328,18 @@ export async function platform(root: string, emit: Emit) {
       },
     }
   }
+  const legacy = migration(db, () => broker.inventory(), add, allowMigration)
   async function call(owner: string, key: string, v: any): Promise<unknown> {
     if (Object.hasOwn(commands, key)) return commands[key as keyof typeof commands](v as never)
     switch (key) {
+      case 'checked': {
+        if (views.get(v.id)?.owner === owner) tests.get(v.id)?.(z.string().max(800).parse(v.error))
+        return
+      }
+      case 'legacyReview':
+        return legacy.review()
+      case 'legacyImport':
+        return legacy.import(v)
       case 'documentResult': {
         const pending = documents.get(v.ticket)
         if (pending?.owner === owner) pending.answer(v.value, v.error)
@@ -315,11 +375,47 @@ export async function platform(root: string, emit: Emit) {
         broker.refreshConnections()
         changed()
         return
+      case 'remove': {
+        const { id, erase = false } = z
+          .object({ id: z.string().uuid(), erase: z.boolean().optional() })
+          .strict()
+          .parse(v)
+        const p = db.require('project', id)
+        if (p.active || broker.flows.running(id)) throw Error('Stop active work first.')
+        for (const [key, view] of views)
+          if (view.ctx.appId === id) {
+            emit({ kind: 'closed', id: key }, view.owner)
+            dispose(key)
+          }
+        broker.publications.reconcile(id, true)
+        broker.flows.reconcile(id, true)
+        broker.files.forget(id)
+        broker.reconcile(id)
+        for (const job of db.all('job', id)) await broker.manage(job.id, 'remove')
+        await gateway.forget(id, erase)
+        db.archive(id, erase)
+        router.sync()
+        changed()
+        return
+      }
+      case 'recover': {
+        const p = db.require('project', z.string().uuid().parse(v))
+        if (!p.archived) throw Error('Select an archived app.')
+        p.archived = false
+        db.put('project', p)
+        router.sync()
+        changed()
+        return
+      }
       case 'settings': {
         const patch = z
           .object({
             theme: z.enum(['System', 'Light', 'Dark']),
             notifications: z.boolean(),
+            developmentModels: z.partialRecord(
+              z.enum(['copilot', 'codex', 'claude', 'agy']),
+              z.string().max(120),
+            ),
             preferred: z.enum(['copilot', 'codex', 'claude', 'agy']),
             recovery: z.enum(['stop', 'ask']),
           })
@@ -328,11 +424,39 @@ export async function platform(root: string, emit: Emit) {
           .parse(v)
         if (patch.preferred && !policy.providers.includes(patch.preferred))
           throw Error('Agent unavailable under Work policy.')
+        if (patch.developmentModels) {
+          const updated = { ...db.settings().developmentModels }
+          for (const [row, id] of Object.entries(patch.developmentModels)) {
+            const provider = z.enum(['copilot', 'codex', 'claude', 'agy']).parse(row)
+            if (
+              !policy.providers.includes(provider) ||
+              (id && !agents.agents.get(provider)?.models.some((model) => model.id === id))
+            )
+              throw Error('Choose a model available under Work policy.')
+            if (id) updated[provider] = id
+            else delete updated[provider]
+          }
+          patch.developmentModels = updated
+        }
         db.saveSettings({ ...db.settings(), ...patch })
+        if (patch.theme) emit({ kind: 'theme', theme: patch.theme })
         changed()
         return
       }
+      case 'policy':
+      case 'retention':
+      case 'access':
+      case 'key':
+      case 'credential':
+      case 'runtime':
+        throw Error('This action is blocked by Work policy.')
       case 'openView':
+        if (v.reset === true && v.target === 'preview') {
+          const id = z.string().uuid().parse(v.app)
+          db.require('project', id)
+          db.ensurePreview(id, true)
+          invalidate(id, 'preview')
+        }
         return open(
           owner,
           z.string().uuid().parse(v.app),
@@ -359,7 +483,11 @@ export async function platform(root: string, emit: Emit) {
           activated: () => v.gesture === true,
         }
         const p = db.require('project', ctx.appId)
-        if (p.archived || ctx.hash !== (ctx.target === 'installed' ? p.installed?.hash : p.draftHash))
+        if (
+          p.archived ||
+          (ctx.target !== 'check' &&
+            ctx.hash !== (ctx.target === 'installed' ? p.installed?.hash : p.draftHash))
+        )
           throw Error('This view has changed.')
         try {
           return { value: await broker.call(ctx, v.method, v.args) }

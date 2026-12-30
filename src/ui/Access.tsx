@@ -158,8 +158,8 @@ export function LocalSettings() {
         {locked ? (
           <p className="warn">
             {policy.managed
-              ? 'Managed by your organization. These settings are read-only.'
-              : 'No valid machine policy. Work connections are blocked by default.'}
+              ? 'Set by the Work policy file. These settings are read-only.'
+              : 'Local defaults. External agents and clients need a Work policy file.'}
           </p>
         ) : (
           <div className="accessDefault">

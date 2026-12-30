@@ -1,3 +1,4 @@
+import { describe } from '../shared/preview-dom'
 import { contextBridge, ipcRenderer } from 'electron'
 const options = JSON.parse(
   decodeURIComponent(process.argv.find((arg) => arg.startsWith('--lab-view='))!.slice(11)),
@@ -72,27 +73,6 @@ window.addEventListener(
   },
   true,
 )
-function describe(node: Element) {
-  const parts = []
-  for (let n: Element | null = node; n && parts.length < 5; n = n.parentElement) {
-    const tag = n.tagName.toLowerCase()
-    if (n.id) {
-      parts.unshift('#' + CSS.escape(n.id))
-      break
-    }
-    parts.unshift(
-      tag +
-        ':nth-child(' +
-        (n.parentElement ? Array.from(n.parentElement.children).indexOf(n) + 1 : 1) +
-        ')',
-    )
-  }
-  return {
-    path: parts.join(' > ').slice(0, 350),
-    tag: node.tagName.slice(0, 30),
-    text: (node.getAttribute('aria-label') || node.textContent || '').trim().slice(0, 200),
-  }
-}
 window.addEventListener(
   'click',
   (e) => {

@@ -147,9 +147,9 @@ export function Scene({ i, t, playing }) {
                 <em />
               </div>
               <div className="meta">
-                <b {...at('agent')}>Codex ⌄</b>
+                <b {...at('agent')}>{location.pathname==='/guide'?'Copilot':'Codex'} ⌄</b>
                 <span {...at('account')}>Alex</span>
-                <span {...at('billing')}>Subscription</span>
+                <span {...at('billing')}>{location.pathname==='/guide'?'Organization':'Subscription'}</span>
                 <b {...at('send')} className="bluebtn">
                   <I n="arrow" />
                 </b>

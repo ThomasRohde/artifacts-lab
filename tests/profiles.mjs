@@ -1,3 +1,4 @@
+import { browserWork } from './work-fixture.mjs'
 import { desktop, isolated, until, delay } from './electron.mjs'
 import { Registry } from '../src/core/registry.ts'
 import { policyFor } from '../src/core/policy.ts'
@@ -23,13 +24,6 @@ const proof = []
 const check = (msg) => {
   console.log(msg)
   proof.push(msg)
-}
-const visible = (test) =>
-  test.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.isVisible()))
-const switchTo = async (test, name) => {
-  await test.page.locator('header .profile').click()
-  await test.page.locator('.profileChoice').filter({ hasText: name }).click()
-  await until(async () => !(await visible(test)))
 }
 try {
   await personal.ready()
@@ -98,10 +92,10 @@ try {
   check(
     'Windows encrypted key read back in Personal and queued metered model identified. Zero requests submitted.',
   )
-  work = await desktop(root, { args: ['.', '--lab-profile=Work'] })
-  await work.ready()
-  await switchTo(personal, 'Work')
-  await until(() => visible(work))
+  await call('queue', { id: p.id, action: 'pause' })
+  await personal.shot('desktop-4', '.local/w4')
+  assert.equal(await personal.page.locator('button.profile').count(), 0)
+  work = await browserWork(root)
   assert.ok((await state()).projects[0].paused)
   let b = await work.state()
   assert.equal(b.policy.profile, 'Work')
@@ -135,16 +129,16 @@ try {
     'background',
     'localPackages',
   ]) {
-    await assert.rejects(work.call('policy', { key, enabled: true }), /Personal|managed/)
+    await assert.rejects(work.call('policy', { key, enabled: true }), /Personal|managed|policy/)
   }
-  await assert.rejects(work.call('retention', { historyDays: 60, previewDays: 14 }), /managed/)
-  await assert.rejects(work.call('access', { id: p.id, mode: 'everyday' }), /managed/)
+  await assert.rejects(work.call('retention', { historyDays: 60, previewDays: 14 }), /managed|policy/)
+  await assert.rejects(work.call('access', { id: p.id, mode: 'everyday' }), /managed|policy/)
   assert.ok(b.agents.length === 4 && b.agents.every((a) => !a.available && a.auth === 'Policy blocked'))
   assert.ok(!JSON.stringify(b).includes(a.key.id))
   await work.click('Connections')
   await work.shot('work-connections', '.local')
   check(
-    'Switched using the profile picker. Personal queue paused. Work opened its own empty library, no inherited jobs, permissions, keys, activity or runtime route.',
+    'Desktop and browser run together. Personal queue paused explicitly. Work opened its own empty library, no inherited jobs, permissions, keys, activity or runtime route.',
   )
   const denied = [
     ['source', { id: p.id }],
@@ -153,11 +147,11 @@ try {
     ['launch', p.id],
     ['media', media.hash],
     ['key', { command: 'save', value: dummy, model: 'gpt-5.4', label: 'blocked' }],
-    ['settings', { runtime: route }],
+    ['runtime', { id: p.id, route }],
     ['settings', { preferred: 'codex' }],
     ['server', { action: 'add' }],
     ['importApp'],
-    ['copy', 'test'],
+    ['legacyReview', null],
     ['credential', { command: 'remove', kind: 'github', id: a.credentials[0].id }],
     ['credential', { command: 'save', kind: 'github', label: 'Personal', value: dummy }],
     ['service', { type: 'import' }],
@@ -166,7 +160,7 @@ try {
   ]
   for (const [cmd, v] of denied)
     await assert.rejects(
-      () => work.call(cmd, v),
+      () => work.hostCall(cmd, v),
       cmd === 'automation'
         ? /Check the selected item|in this profile|policy/i
         : /policy|in this profile|unavailable|blocked/i,
@@ -208,8 +202,8 @@ try {
     .waitFor()
   await work.shot('work-blocked')
   await work.call('draft', { id: w, input: { text: 'Work only', media: [] } })
-  await switchTo(work, 'Personal')
-  await until(() => visible(personal))
+  await personal.page.bringToFront()
+  assert.ok(await personal.page.isVisible('header'))
   await delay(500)
   a = await state()
   assert.equal(a.projects.length, 1)
@@ -228,7 +222,7 @@ try {
   check('Removing credentials invalidates the old route.')
   writeFileSync('evidence/profiles.json', JSON.stringify(proof, null, 2))
 } finally {
-  await work?.app.close()
+  await work?.close()
   await personal.app.close()
 }
 const confirm = new Registry(policyFor('Personal', root))

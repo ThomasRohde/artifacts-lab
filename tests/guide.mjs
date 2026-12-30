@@ -1,3 +1,4 @@
+import { browserWork } from './work-fixture.mjs'
 import assert from 'node:assert/strict'
 import { desktop, isolated, until, delay } from './electron.mjs'
 const root = isolated('builtin-guide', { fresh: true })
@@ -177,14 +178,18 @@ try {
   await again.getByRole('button', { name: /Bookmarks/ }).click()
   assert.equal(await again.locator('article').count(), 1)
   await d.app.close()
-  d = await desktop(root, { args: ['.', '--lab-profile=Work'] })
-  await d.ready()
-  const work = await show(d, true)
-  assert.equal(await work.title(), 'Lab Guide · Work')
-  assert.equal(await work.locator('.playlistTop span').innerText(), '0/11')
-  await work.getByRole('button', { name: /Bookmarks/ }).click()
-  assert.equal(await work.locator('article').count(), 0)
-  await d.app.close()
+  const web = await browserWork(root)
+  try {
+    const next = web.page.waitForEvent('popup')
+    await web.page.keyboard.press('F1')
+    const guide = await next
+    await guide.getByText('Watch and try').waitFor({ timeout: 5000 })
+    assert.equal(await guide.title(), 'Lab Guide · Work')
+    assert.equal(await guide.locator('.courseList button').count(), 3)
+    assert.equal(await guide.getByText('Remove bookmark').count(), 0)
+  } finally {
+    await web.close()
+  }
   d = await desktop(root)
   await d.ready()
   const saved = await show(d, true)

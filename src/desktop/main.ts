@@ -7,13 +7,17 @@ import { hostAppId } from '../core/launch-links'
 import { notifier } from './notifications'
 import { protectProfile } from '../core/profile-upgrade'
 import { Lab } from './lab'
-import { machinePolicy, policyFor } from '../core/policy'
+import { policyFor } from '../core/policy'
 import { redact } from '../agents/process'
 app.enableSandbox()
 app.setName('Artifacts Lab')
 function bootstrap() {
   try {
     const { profile, npm } = entryPoint(process.argv.slice(1))
+    if (profile === 'Work')
+      throw Error(
+        'Work now opens in your browser. Run npx artifacts-lab@4 and use Settings to review the old Work library. To open it in the previous edition, use npx artifacts-lab@3 --profile work.',
+      )
     const receipt = npm ? process.env.ARTIFACTS_LAB_RECEIPT : undefined
     delete process.env.ARTIFACTS_LAB_RECEIPT
     const testRoot = process.env.ARTIFACTS_LAB_TEST_ROOT
@@ -23,7 +27,7 @@ function bootstrap() {
     const isolatedRoot = testRoot || (!app.isPackaged ? join(installedRoot, 'Development') : undefined)
     const base = isolatedRoot || installedRoot
     checkProfilePaths(base, profile)
-    const policy = policyFor(profile, base, profile === 'Work' ? machinePolicy() : undefined)
+    const policy = policyFor(profile, base)
     const root = join(policy.storage, 'Shell')
     mkdirSync(root, { recursive: true })
     app.setPath('userData', root)

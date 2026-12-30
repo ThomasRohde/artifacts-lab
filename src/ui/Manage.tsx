@@ -813,23 +813,85 @@ function DevelopmentPicker() {
     </div>
   )
 }
+function LegacyWork() {
+  const { go, refresh } = useLab()
+  const [rows, list] = useState<import('../shared/types').LegacyRow[]>()
+  const [busy, working] = useState(false)
+  const [error, fail] = useState('')
+  const bridge = window.desktop.legacy
+  if (!bridge) return null
+  async function run(row?: import('../shared/types').LegacyRow) {
+    working(true)
+    fail('')
+    try {
+      if (!row) {
+        list(undefined)
+        list(await bridge!.review())
+        return
+      }
+      const id = await bridge!.import({ id: row.id, hash: row.hash })
+      await refresh()
+      go('Studio', id)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      working(false)
+    }
+  }
+  return (
+    <section className="group">
+      <div className="row">
+        <div>
+          <h2>Bring apps from Work 3 or earlier</h2>
+          <small>
+            Check the old Work library on this PC. Close its windows and quit the old host first.
+          </small>
+        </div>
+        <button className="secondary" disabled={busy} onClick={() => run()}>
+          Review old library
+        </button>
+      </div>
+      {rows && (
+        <>
+          <p>
+            {rows.length
+              ? 'Choose a version to back up in Recovery and open as a new Studio draft. Review it before installation. Data, accounts, access and schedules stay in the original library.'
+              : 'No apps found in the old Work library.'}
+          </p>
+          {rows.map((r) => (
+            <div className="row" key={r.id + r.hash}>
+              <div>
+                <b>{r.name}</b>
+                <small>
+                  {r.build} · {r.hash.slice(0, 8)} ·{' '}
+                  {r.issue || (r.convert ? 'Needs local SDK conversion' : 'Compatible with Work')}
+                </small>
+              </div>
+              {!r.issue && (
+                <button className="secondary" disabled={busy} onClick={() => run(r)}>
+                  {r.convert ? 'Convert and import' : 'Import draft'}
+                </button>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+      <div role="status">{busy ? 'Checking local source…' : error}</div>
+    </section>
+  )
+}
 export function Settings() {
-  const { s, pop } = useLab(),
+  const { s } = useLab(),
     policy = s.policy
   const archived = s.projects.filter((x) => x.archived)
   return (
     <main className="scroll">
       <div className="page manage">
         <Heading title="Settings">
-          {s.build === 'Work' ? (
-            <small>Work · Local server</small>
-          ) : (
-            <button className="secondary" onClick={() => pop('profile')}>
-              Switch profile
-            </button>
-          )}
+          <small>{s.build === 'Work' ? 'Work · Local server' : 'Desktop · Personal'}</small>
         </Heading>
         <Updates />
+        {s.build === 'Work' && policy.localPackages && <LegacyWork />}
         <section className="group">
           <h2>{policy.profile}</h2>
           <div className="row">
