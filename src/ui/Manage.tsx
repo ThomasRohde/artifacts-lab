@@ -266,7 +266,10 @@ function AgentRow({ id }: { id: Provider }) {
               <small>
                 {
                   {
-                    codex: 'codex login',
+                    codex:
+                      s.build === 'Work'
+                        ? 'Use the dedicated Work workspace and OS keyring'
+                        : 'codex login',
                     claude: 'claude auth login',
                     agy: 'agy login',
                     copilot:
@@ -665,7 +668,8 @@ function Updates() {
   const { s } = useLab()
   const u = s.update
   if (s.distribution === 'npm') {
-    const command = 'npx artifacts-lab@latest --profile ' + s.policy.profile.toLowerCase()
+    const command =
+      s.build === 'Work' ? 'npx artifacts-lab@latest' : 'npx artifacts-lab@3 --profile personal'
     return (
       <section className="group">
         <h2>Lab updates</h2>

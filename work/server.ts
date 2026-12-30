@@ -171,7 +171,8 @@ async function start() {
       res.setHeader('X-Content-Type-Options', 'nosniff')
       res.setHeader(
         'Permissions-Policy',
-        'camera=(), microphone=(), geolocation=(), usb=(), bluetooth=()',
+        'camera=(), microphone=(), geolocation=(), usb=(), bluetooth=()' +
+          (guest ? ', display-capture=()' : ''),
       )
       res.setHeader(
         'Content-Security-Policy',

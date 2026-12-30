@@ -79,6 +79,31 @@ body {
   border: 0;
   pointer-events: none;
 }
+.appNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  background: Canvas;
+  color: CanvasText;
+  border-bottom: 1px solid #8794ab40;
+  color-scheme: light dark;
+  box-sizing: border-box;
+}
+.appNav a {
+  padding: 5px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+.appNav a:hover {
+  text-decoration: underline;
+}
+.labView.installed {
+  top: 32px;
+  height: calc(100% - 32px);
+}
 .labView {
   position: fixed;
   inset: 0;

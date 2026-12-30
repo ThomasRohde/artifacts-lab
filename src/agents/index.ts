@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { inspectAgy, antigravity } from './antigravity'
 import { auth, inspectClaude, claude } from './claude'
+import { workCodex } from './work-codex'
 import { inspectCodex, codex, readUsage, readCodexTool } from './codex'
 import type { CodexTool } from './codex-services'
 import { brief, redact } from './process'
@@ -71,6 +72,7 @@ export class Gateway {
         }
         const cwd = mkdtempSync(join(this.root, 'discover-'))
         try {
+          const approved = id === 'codex' ? workCodex(this.policy, cwd) : undefined
           agent.version =
             (
               await brief(
@@ -78,8 +80,8 @@ export class Gateway {
                 ['--version'],
                 cwd,
                 20000,
-                id === 'copilot' ? copilotEnv(cwd, this.policy) : undefined,
-                id === 'copilot' ? this.policy.copilotPath : undefined,
+                id === 'copilot' ? copilotEnv(cwd, this.policy) : approved?.env,
+                id === 'copilot' ? this.policy.copilotPath : approved?.path,
               )
             ).match(/\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]*[a-zA-Z0-9])?/)?.[0] || 'Installed'
           const signal = AbortSignal.timeout(35000)
@@ -89,9 +91,14 @@ export class Gateway {
             id === 'copilot'
               ? await inspectCopilot(cwd, signal, this.policy)
               : id === 'codex'
-                ? await inspectCodex(cwd, signal, (tools) => {
-                    if (this.policy.codexTools) this.connections = tools
-                  })
+                ? await inspectCodex(
+                    cwd,
+                    signal,
+                    (tools) => {
+                      if (this.policy.codexTools) this.connections = tools
+                    },
+                    this.policy,
+                  )
                 : await { agy: inspectAgy, claude: inspectClaude }[id](cwd, signal),
           )
           if (agent.available && !agent.models.length) {
@@ -257,7 +264,9 @@ export class Gateway {
       const run =
         t.provider === 'copilot'
           ? (request: Turn) => copilot(request, this.policy, info.identity)
-          : { codex, agy: antigravity, claude }[t.provider]
+          : t.provider === 'codex'
+            ? (request: Turn) => codex(request, this.policy)
+            : { agy: antigravity, claude }[t.provider]
       const result = await run({
         ...t,
         model: model?.id,

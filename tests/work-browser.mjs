@@ -121,7 +121,7 @@ try {
     const next = p.waitForEvent('popup', { timeout: 5000 })
     await p.keyboard.press('F1')
     const guide = await next
-    await guide.getByRole('button',{name:'Save lesson'}).click({ timeout: 4000 })
+    await guide.getByRole('button', { name: 'Save lesson' }).click({ timeout: 4000 })
     for (const text of ['Create an app', 'Search a document', 'Connect Developer Pulse']) {
       await guide.locator('.courseList button').filter({ hasText: text }).first().click()
       await guide.locator('audio').evaluate(async (a) => {

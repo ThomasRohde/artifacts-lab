@@ -220,6 +220,11 @@ export function Studio({ p }: { p: Project }) {
   useLayoutEffect(() => {
     const el = frame.current
     if (!el) return
+    if (!p.draftHash) {
+      report('')
+      void call('preview', {})
+      return
+    }
     if (!blocked) frameImage('')
     const show = () => {
       const r = el.getBoundingClientRect()
@@ -375,10 +380,20 @@ export function Studio({ p }: { p: Project }) {
                   <>
                     <FileButton add={files} />
                     <Glyph
-                      label="Attach preview screenshot"
+                      label={
+                        s.build === 'Work'
+                          ? 'Attach preview screenshot · Choose this tab in the browser'
+                          : 'Attach preview screenshot'
+                      }
                       icon={Camera}
                       disabled={!p.draftHash || legacy}
-                      onClick={async () => attach([await call('capture', id)])}
+                      onClick={async () => {
+                        try {
+                          attach([await call('capture', id)])
+                        } catch (error) {
+                          toast((error as Error).message)
+                        }
+                      }}
                     />
                   </>
                 )}
@@ -548,7 +563,7 @@ export function Studio({ p }: { p: Project }) {
                   focus()
                 }}
               />
-            ) : problem ? (
+            ) : problem && p.draftHash ? (
               <Empty icon={RefreshCw} title="Preview unavailable">
                 <p>{problem}</p>
                 <button className="secondary" onClick={() => restart()}>

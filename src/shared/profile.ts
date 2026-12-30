@@ -41,6 +41,7 @@ export type Policy = {
     retentionDays: number
   }
   providers: Provider[]
+  workCodex?: { path: string; models: string[]; binding: string; workspace: string }
   copilotPath?: string
   copilotModels?: string[]
   copilotLogin?: string

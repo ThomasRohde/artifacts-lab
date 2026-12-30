@@ -1,3 +1,5 @@
+import { workCodex } from './work-codex'
+import type { Policy } from '../shared/profile'
 import { accountId, Pipe, redact, validateResult } from './process'
 import type { Agent, Turn } from '../shared/agent'
 import {
@@ -28,12 +30,20 @@ const base = [
   'web_search="disabled"',
 ]
 let exclude: string[] = []
-async function open(cwd: string, signal: AbortSignal, skip: string[]) {
+async function open(cwd: string, signal: AbortSignal, skip: string[], policy?: Policy) {
+  const approved = workCodex(policy, cwd)
   const p = new Pipe(
     'codex',
-    [...base, ...skip.flatMap((name) => ['-c', 'mcp_servers.' + name + '.enabled=false'])],
+    [
+      ...base,
+      ...(approved?.options || []),
+      ...skip.flatMap((name) => ['-c', 'mcp_servers.' + name + '.enabled=false']),
+    ],
     cwd,
     signal,
+    false,
+    600000,
+    approved,
   )
   try {
     await p.request('initialize', { clientInfo })
@@ -41,6 +51,7 @@ async function open(cwd: string, signal: AbortSignal, skip: string[]) {
     const auth = await p.request('account/read', { refreshToken: false })
     if (auth.account?.type !== 'chatgpt')
       throw Error('Use codex login with ChatGPT, then refresh. No API billing fallback.')
+    approved?.verify(accountBinding(auth))
     return {
       p,
       owner: accountBinding(auth),
@@ -75,14 +86,17 @@ export async function inspectCodex(
   cwd: string,
   signal: AbortSignal,
   report?: (tools: CodexTool[]) => void,
+  policy?: Policy,
 ): Promise<Partial<Agent>> {
-  const { p, identity, plan, owner } = await open(cwd, signal, [])
+  const { p, identity, plan, owner } = await open(cwd, signal, [], policy)
   try {
     const [servers, list] = await Promise.all([inventory(p), p.request('model/list', {})])
+    if (policy?.profile === 'Work' && servers.length)
+      throw Error('Turn off external tool servers in the dedicated Work agent.')
     exclude = servers.map((s) => s.name).filter((k) => /^[\w-]+$/.test(k))
     report?.(codexCatalog(servers, owner))
     const models = list.data
-      .filter((m: any) => !m.hidden)
+      .filter((m: any) => !m.hidden && (!policy?.workCodex || policy.workCodex.models.includes(m.model)))
       .map((m: any) => ({
         id: m.model,
         name: m.displayName || m.model,
@@ -90,7 +104,13 @@ export async function inspectCodex(
         efforts: m.supportedReasoningEfforts.map((x: any) => x.reasoningEffort),
         default: m.isDefault,
       }))
-    return { identity, models, auth: 'ChatGPT · ' + plan, available: true, runtime: true }
+    return {
+      identity,
+      models,
+      auth: 'ChatGPT · ' + plan,
+      available: true,
+      runtime: policy?.profile !== 'Work',
+    }
   } finally {
     p.close()
   }
@@ -156,8 +176,10 @@ export async function readCodexTool(
     p.close()
   }
 }
-export async function codex(t: Turn) {
-  const { p, identity } = await open(t.cwd, t.signal, exclude)
+export async function codex(t: Turn, policy?: Policy) {
+  if (policy?.profile === 'Work' && (!t.model || !policy.workCodex?.models.includes(t.model)))
+    throw Error('Select an approved Codex model first.')
+  const { p, identity } = await open(t.cwd, t.signal, exclude, policy)
   try {
     if (t.identity && t.identity !== identity)
       throw Error('ChatGPT identity changed. Review the account in Connections.')
@@ -174,6 +196,8 @@ export async function codex(t: Turn) {
     })
     if (th.sandbox?.type !== 'readOnly' || th.sandbox.networkAccess || th.modelProvider !== 'openai')
       throw Error('Codex did not confirm the requested read-only session.')
+    if (policy?.profile === 'Work' && th.model !== t.model)
+      throw Error('Codex did not confirm the requested model. No prompt was sent.')
     const threadId = th.thread.id
     t.emit({ kind: 'session', model: th.model, id: threadId })
     return await new Promise<string>((resolve, reject) => {

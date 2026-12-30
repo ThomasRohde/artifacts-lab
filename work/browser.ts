@@ -213,6 +213,51 @@ async function loadView(app: string, target: string, reset = false, clear = fals
   if (target === 'installed') document.title = frame.title + ' · Work'
   return active
 }
+async function capture(app: string) {
+  const view = scene
+  if (!view || view.target !== 'preview' || view.app !== app || view.frame.hidden)
+    throw Error('Open the preview before taking a screenshot.')
+  const crop = (window as any).CropTarget
+  if (!crop || !navigator.mediaDevices?.getDisplayMedia)
+    throw Error('Paste a screenshot instead. This browser cannot isolate the preview.')
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: true,
+    audio: false,
+    preferCurrentTab: true,
+    monitorTypeSurfaces: 'exclude',
+    surfaceSwitching: 'exclude',
+  } as DisplayMediaStreamOptions)
+  const video = document.createElement('video')
+  try {
+    const track = stream.getVideoTracks()[0] as MediaStreamTrack & { cropTo(t: unknown): Promise<void> }
+    if (!track?.cropTo || track.getSettings().displaySurface !== 'browser')
+      throw Error('Choose the Studio tab to capture just its preview.')
+    await track.cropTo(await crop.fromElement(view.frame))
+    video.muted = true
+    video.srcObject = stream
+    await Promise.race([
+      video.play(),
+      pause(4000).then(() => {
+        throw Error('Preview capture timed out.')
+      }),
+    ])
+    if (view !== scene || view.frame.hidden || !video.videoWidth)
+      throw Error('Preview changed. Please try again.')
+    const canvas = document.createElement('canvas'),
+      scale = Math.min(1, 1920 / video.videoWidth, 1600 / video.videoHeight)
+    canvas.width = video.videoWidth * scale
+    canvas.height = video.videoHeight * scale
+    canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height)
+    return rpc('attach', {
+      name: 'Preview.png',
+      mime: 'image/png',
+      data: canvas.toDataURL('image/png').split(',')[1],
+    })
+  } finally {
+    stream.getTracks().forEach((t) => t.stop())
+    video.srcObject = null
+  }
+}
 async function upload() {
   const input = document.createElement('input')
   input.type = 'file'
@@ -233,6 +278,7 @@ const bridge = {
   },
   legacy: { review: () => rpc('legacyReview'), import: (value: unknown) => rpc('legacyImport', value) },
   async call(key: string, v: any) {
+    if (key === 'capture') return capture(v)
     if (key === 'guide') {
       window.open('/guide', '_blank')
       return
@@ -410,7 +456,21 @@ async function start() {
   void subscribe()
   if (location.pathname.startsWith('/app/')) {
     document.body.className = 'workApp'
-    await show(location.pathname.split('/')[2], 'installed')
+    const id = location.pathname.split('/')[2]
+    const nav = document.createElement('nav')
+    nav.className = 'appNav'
+    nav.setAttribute('aria-label', 'Artifacts Lab Work')
+    for (const [text, href] of [
+      ['‹  Library', '/'],
+      ['Open in Studio', '/#Studio/' + encodeURIComponent(id)],
+    ]) {
+      const a = document.createElement('a')
+      a.href = href
+      a.textContent = text
+      nav.append(a)
+    }
+    document.body.prepend(nav)
+    await show(id, 'installed')
   } else await import('../src/ui/main')
 }
 start().catch((e) => {

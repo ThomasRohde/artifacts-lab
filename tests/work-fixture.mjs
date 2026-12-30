@@ -17,11 +17,19 @@ export async function browserWork(root, options = {}) {
   }
   for (const k of Object.keys(env))
     if (/TOKEN|SECRET|API.?KEY|PASSWORD|PRIVATE_KEY|WORK_KEYS?/i.test(k)) delete env[k]
-  const child = spawn(process.execPath, [resolve('out/work/host.cjs'), '--no-open'], {
-    cwd: home,
-    env,
-    windowsHide: true,
-  })
+  const child = spawn(
+    process.execPath,
+    [
+      ...(options.syntheticAgent ? ['--require', resolve('tests/registry/agent-fixture.cjs')] : []),
+      resolve('out/work/host.cjs'),
+      '--no-open',
+    ],
+    {
+      cwd: home,
+      env,
+      windowsHide: true,
+    },
+  )
   const url = new Promise((ok, fail) => {
     const timer = setTimeout(() => fail(Error('No browser address. Build Work first.')), 10000)
     child.stdout.on('data', (data) => {

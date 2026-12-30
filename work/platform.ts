@@ -25,6 +25,8 @@ type View = { owner: string; abort: AbortController; ctx: Caller; last: number }
 export async function platform(root: string, emit: Emit, availableTab: () => string | undefined) {
   const config = process.env.ARTIFACTS_LAB_WORK_POLICY
   const document = config ? JSON.parse(readFileSync(config, 'utf8')) : undefined
+  const codex = document?.codex
+  if (document) delete document.codex
   const approved = document?.agent
   if (approved) delete document.agent
   const allowMigration = !config || document?.legacyImport === true
@@ -63,6 +65,18 @@ export async function platform(root: string, emit: Emit, availableTab: () => str
       .parse(approved)
     policy.copilotPath = agent.path
     policy.copilotModels = agent.models
+  }
+  if (codex !== undefined) {
+    policy.workCodex = z
+      .object({
+        path: z.string().regex(/^[A-Za-z]:\\[^\r\n"]+\\codex\.exe$/i),
+        models: z.array(z.string().min(1).max(128)).min(1).max(100),
+        binding: z.string().regex(/^[0-9a-f]{64}$/),
+        workspace: z.string().uuid(),
+      })
+      .strict()
+      .parse(codex)
+    policy.providers.push('codex')
   }
   const db = new Registry(policy),
     agents = new Gateway(join(policy.storage, 'Sessions'), policy)

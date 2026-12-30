@@ -151,9 +151,15 @@ export class Pipe {
     private signal: AbortSignal,
     private rpc = false,
     ms = 600000,
+    approved?: { path: string; env: Record<string, string> },
   ) {
     signal.throwIfAborted()
-    this.child = spawn(executable(id), args, { cwd, windowsHide: true, env: cleanEnv(), stdio: 'pipe' })
+    this.child = spawn(approved?.path || executable(id), args, {
+      cwd,
+      windowsHide: true,
+      env: approved?.env || cleanEnv(),
+      stdio: 'pipe',
+    })
     this.timeout = setTimeout(
       () => this.close(Error('Provider timeout. No further work was submitted.')),
       ms,
