@@ -10,6 +10,12 @@ import { join, resolve, dirname } from 'node:path'
 import { chromium } from 'playwright'
 
 const channel = process.argv[2] || 'chrome'
+const osInstall = process.argv.includes('--os-install')
+if (osInstall) {
+  assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
+  assert.equal(process.env.GITHUB_ACTIONS, 'true')
+  assert.equal(channel, 'chrome')
+}
 const root = mkdtempSync(join(tmpdir(), 'Lab browser Ø '))
 const env = {
   ...process.env,
@@ -54,7 +60,7 @@ async function launch(path) {
   await context?.close()
   context = await chromium.launchPersistentContext(join(root, 'profile'), {
     channel,
-    headless: true,
+    headless: !osInstall || !!path,
     viewport: { width: 1440, height: 879 },
     args: path ? ['--app=' + origin + path] : [],
   })
@@ -146,29 +152,62 @@ async function connect(p, file) {
 // This test creates and removes a real Windows web app. Never run it in a
 // developer's user account, even when the flag is passed accidentally.
 async function installOnRunner(page) {
-  assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
-  assert.equal(process.env.GITHUB_ACTIONS, 'true')
-  assert.equal(channel, 'chrome')
   const browser = await context.browser().newBrowserCDPSession()
+  const tab = await context.newCDPSession(page)
   const manifestId = origin + '/'
-  await browser.send('PWA.install', { manifestId, installUrlOrBundleUrl: manifestId })
+  // Install from the actual Library tab. Record modes and response status
+  // only. Never print keys, claims, request bodies or authentication headers.
+  await tab.send('PWA.install', { manifestId })
+  console.log('Chrome installed the Library manifest in Windows')
+  const traced = new Set()
+  context.on('response', (r) => {
+    const path = new URL(r.url()).pathname
+    if (/^\/(window\/(challenge|resume|link)|pair|stream)$/.test(path) && !traced.has(path)) {
+      traced.add(path)
+      console.log('Installed window', path, r.status())
+    }
+  })
+  async function launchInstalled(url) {
+    const opened = context.waitForEvent('page', (p) => p !== page)
+    const { targetId } = await browser.send('PWA.launch', { manifestId, url })
+    const launched = await opened
+    const dev = await context.newCDPSession(launched)
+    assert.equal((await dev.send('Target.getTargetInfo')).targetInfo.targetId, targetId)
+    await launched.waitForURL((u) => u.origin === origin && u.pathname === '/')
+    const report = await launched.evaluate(async () => ({
+      standalone: matchMedia('(display-mode: standalone)').matches,
+      browser: matchMedia('(display-mode: browser)').matches,
+      keyDatabase: (await indexedDB.databases()).some((x) => x.name === 'artifacts-lab-window'),
+      session: !!sessionStorage.getItem('work-session'),
+      waiting: !!document.querySelector('.workPair'),
+    }))
+    console.log('Chrome installed launch', report)
+    return launched
+  }
   try {
     const status = await browser.send('PWA.getOsAppState', { manifestId })
     assert.equal(status.badgeCount, 0)
-    // DevTools installation may use a different tab than the install button.
-    // Revisit the authenticated page to check the platform's installed-app list.
+    // Check that an ordinary new visit recognizes the install, even when
+    // the browser did not reparent the original Library tab.
     await page.reload()
     await page.waitForFunction(() => window.desktop?.browser?.snapshot().linked)
-    const launched = context.waitForEvent('page')
-    await browser.send('PWA.launch', { manifestId })
-    const app = await launched
+    console.log('Library recognized and linked the installation')
+    let app = await launchInstalled()
+    // DevTools can default to "open as browser tab". This setting is
+    // distinct from the app manifest. Exercise the user's window choice.
+    if (!(await app.evaluate(() => matchMedia('(display-mode: standalone)').matches))) {
+      await app.locator('.workPair strong').waitFor()
+      assert.equal(await app.evaluate(() => sessionStorage.getItem('work-session')), null)
+      await app.close()
+      await browser.send('PWA.changeAppUserSettings', { manifestId, displayMode: 'standalone' })
+      console.log('Unrelated tab denied. Selected Open as window in disposable Chrome profile.')
+      app = await launchInstalled()
+    }
     await library(app)
     assert.equal(await app.evaluate(() => window.desktop.browser.snapshot().install), 'standalone')
     assert.equal(await app.locator('.workPair').count(), 0)
     await app.close()
-    const another = context.waitForEvent('page')
-    await browser.send('PWA.launch', { manifestId, url: manifestId + '#Examples' })
-    const examples = await another
+    const examples = await launchInstalled(manifestId + '#Examples')
     await examples.getByRole('dialog', { name: 'Examples' }).waitFor()
     await examples.close()
     console.log(
@@ -266,7 +305,7 @@ try {
     'manifest, icons, installability, responsive gallery, Escape and dark theme passed',
   )
 
-  if (process.argv.includes('--os-install')) {
+  if (osInstall) {
     await page.keyboard.press('Escape')
     await installOnRunner(page)
     host.stdin.write('revoke\n')

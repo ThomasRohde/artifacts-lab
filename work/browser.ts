@@ -64,6 +64,9 @@ function pair() {
     const wake = () => {
       retryWindow = true
     }
+    // Chrome can attach an already loading tab to an app window.
+    // Retry the same proof when it enters standalone mode.
+    pwa.mode.addEventListener('change', wake)
     pwa.channel.addEventListener('message', wake)
     const dialog = document.createElement('dialog')
     dialog.className = 'workPair'
@@ -95,6 +98,7 @@ function pair() {
         }
       }
     } finally {
+      pwa.mode.removeEventListener('change', wake)
       pwa.channel.removeEventListener('message', wake)
       dialog.close()
       dialog.remove()
