@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { spawn, execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { once } from 'node:events'
@@ -19,7 +19,9 @@ mkdirSync(dest, { recursive: true })
 const packed = process.argv.includes('--packed')
 const root = mkdtempSync(join(packed ? tmpdir() : dest, 'profile-Work-'))
 const gateway = process.argv.includes('--gateway')
-const dir = join(root, 'Studio sample Ø')
+const canonical = realpathSync.native(root)
+console.log('Workspace path expanded:', canonical.toLowerCase() !== root.toLowerCase())
+const dir = join(canonical, 'Studio sample Ø')
 const policy = join(root, 'policy.json')
 const randomKey = () => randomBytes(32).toString('base64url')
 const cliKey = randomKey(),
@@ -418,7 +420,16 @@ try {
 } catch (e) {
   for (const [i, page] of context.pages().entries()) {
     await shot(page, 'failure' + i)
-    console.log((await page.locator('body').innerText()).slice(-400))
+    for (const frame of page.frames()) {
+      console.log(
+        (
+          await frame
+            .locator('body')
+            .innerText({ timeout: 1500 })
+            .catch(() => 'No frame text')
+        ).slice(-700),
+      )
+    }
   }
   throw e
 } finally {

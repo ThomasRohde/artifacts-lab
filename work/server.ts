@@ -76,9 +76,14 @@ async function start() {
     throw Error('Check the port and arguments with --help.')
   const base = resolve(process.env.ARTIFACTS_LAB_WORK_HOME || join(homedir(), '.artifacts-lab-work'))
   mkdirSync(base, { recursive: true, mode: 0o700 })
-  const root = realpathSync(base)
+  // Expand Windows short names once, before deriving storage paths, handle checks or the lock.
+  const root = realpathSync.native(base)
   const legacy = process.env.LOCALAPPDATA && resolve(process.env.LOCALAPPDATA, 'Artifacts Lab')
-  if (legacy && (root + '\\').toLowerCase().startsWith((legacy + '\\').toLowerCase()))
+  if (
+    legacy &&
+    existsSync(legacy) &&
+    (root + '\\').toLowerCase().startsWith((realpathSync.native(legacy) + '\\').toLowerCase())
+  )
     throw Error('Choose a Work data folder outside Desktop.')
   for (const directory of [join(root, 'Profiles'), join(root, 'Profiles', 'Work')]) {
     if (
